@@ -26,14 +26,13 @@ export function DutsPromoBanner({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      className="mt-4 overflow-hidden"
-      style={({ pressed }) => ({
-        opacity: pressed ? 0.94 : 1,
-        backgroundColor: bg,
-        borderRadius: DUTS_RADIUS.lg
-      })}
+      className="mt-4"
+      style={({ pressed }) => ({ opacity: pressed ? 0.94 : 1 })}
     >
-      <View className="px-4 py-3.5">
+      <View
+        className="px-4 py-3.5"
+        style={{ backgroundColor: bg, borderRadius: DUTS_RADIUS.lg, overflow: "hidden" }}
+      >
         <Text className="text-base font-extrabold" style={{ color: titleColor }}>
           {title}
         </Text>
