@@ -1648,6 +1648,7 @@ export const api = {
         merchantName: string;
         itemCount: number;
         productSummary?: string | null;
+        fulfillmentHint?: string | null;
         createdAt: string;
         paymentStatus: string;
       }>;
