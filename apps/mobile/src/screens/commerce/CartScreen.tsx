@@ -155,6 +155,8 @@ export function CartScreen() {
   }
 
   async function continuePrimary() {
+    const listedOnly = shoppingList.length > 0 && useCommerceCartStore.getState().lines.length === 0;
+    if (!sellerCart && !listedOnly && quoteError) return;
     setQuoteError("");
     setWorking(true);
     try {
@@ -170,7 +172,7 @@ export function CartScreen() {
         navigation.navigate("CommerceCheckout");
         return;
       }
-      if (shoppingList.length && !useCommerceCartStore.getState().lines.length) {
+      if (listedOnly) {
         await continueCatalogDemand();
         return;
       }
@@ -219,7 +221,9 @@ export function CartScreen() {
     return (
       <View className={lines.length ? "mb-8" : undefined}>
         <Text className="text-2xl font-black text-ink">Your shopping list</Text>
-        <Text className="mt-1 text-sm text-muted">Add products, then continue.</Text>
+        <Text className="mt-1 text-sm leading-5 text-muted">
+          Prices starting with From are not tied to one shop yet. Checkout uses one shop that can fill this list.
+        </Text>
         {shoppingList.map((line) => (
           <View key={desiredLineKey(line)} className="mt-4 flex-row gap-3 border-b border-border pb-4">
             <View className="h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-surface">
@@ -314,11 +318,8 @@ export function CartScreen() {
       subtotalCents: group.lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0)
     }))
   );
-  const canContinue = sellerCart
-    ? !working
-    : shoppingList.length && !lines.length
-      ? !working
-      : Boolean(quote) && !quoteMut.isPending && !quoteError && !working;
+  const waitingOnQuote = !sellerCart && lines.length > 0 && quoteMut.isPending && !quoteError;
+  const canContinue = !working && !waitingOnQuote;
 
   function renderLine(line: (typeof lines)[number]) {
     const priced = quotedLine(line);
@@ -379,8 +380,12 @@ export function CartScreen() {
       ? "Sign in to continue"
       : browse.isGuest
         ? "Continue with WhatsApp"
-        : "Continue";
+        : "Proceed to checkout";
   const sellerSubtotalCents = sellerCart ? lines.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0) : 0;
+  const lineSubtotalCents = lines.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0);
+  const pricedList = shoppingList.filter((line) => line.fromPriceCents != null);
+  const listEstimateCents = pricedList.reduce((sum, line) => sum + (line.fromPriceCents ?? 0) * line.quantity, 0);
+  const checkoutBlocked = Boolean(quoteError) && !sellerCart && !catalogDemand;
 
   return (
     <View className="flex-1 bg-background">
@@ -400,7 +405,6 @@ export function CartScreen() {
           ) : null}
 
           {quoteMut.isPending ? <ActivityIndicator className="mt-4" color={DUTS.purple} /> : null}
-          {quoteError ? <Text className="mt-3 text-sm text-danger">{quoteError}</Text> : null}
 
           {sellerCart ? (
             <View className="mt-6 gap-1 rounded-2xl border border-border bg-surface p-4">
@@ -420,6 +424,31 @@ export function CartScreen() {
                 <Text className="mt-2 text-lg font-black text-ink">Total          {moneyLabel(quote.totalCents)}</Text>
               ) : null}
             </View>
+          ) : catalogDemand ? (
+            <View className="mt-6 gap-1 rounded-2xl border border-border bg-surface p-4">
+              <Text className="text-sm text-muted">
+                Estimated subtotal    {pricedList.length ? moneyLabel(listEstimateCents) : "Choose a shop at checkout"}
+              </Text>
+              {pricedList.length && pricedList.length !== shoppingList.length ? (
+                <Text className="text-xs leading-5 text-muted">
+                  Estimated from From prices. Items without a From price are not included.
+                </Text>
+              ) : pricedList.length ? (
+                <Text className="text-xs leading-5 text-muted">
+                  Estimated from From prices. The shop total is confirmed at checkout.
+                </Text>
+              ) : (
+                <Text className="text-xs leading-5 text-muted">
+                  These items are not tied to one shop yet.
+                </Text>
+              )}
+              <Text className="text-sm text-muted">Delivery              Calculated at checkout</Text>
+            </View>
+          ) : lines.length ? (
+            <View className="mt-6 gap-1 rounded-2xl border border-border bg-surface p-4">
+              <Text className="text-sm text-muted">Subtotal       {moneyLabel(lineSubtotalCents)}</Text>
+              <Text className="text-sm text-muted">Delivery       Calculated at checkout</Text>
+            </View>
           ) : null}
 
           <Pressable
@@ -432,12 +461,15 @@ export function CartScreen() {
         </ScrollView>
         <View
           className={`border-t border-border bg-background px-1 pt-3${ctaCue ? " duts-cta-ready" : ""}`}
-          style={{ paddingBottom: footerBottom }}
+          style={{ paddingBottom: footerBottom + (checkoutBlocked ? 4 : 0) }}
         >
           {lines.length ? (
             <Pressable onPress={() => clear()} className="mb-3 items-center" accessibilityRole="button">
               <Text className="text-sm font-semibold text-muted">Clear basket</Text>
             </Pressable>
+          ) : null}
+          {checkoutBlocked ? (
+            <Text className="mb-3 text-sm leading-5 text-danger">{quoteError}</Text>
           ) : null}
           {Platform.OS === "web" && browse.isGuest && lines.length > 0 ? (
             <View className="gap-3">
@@ -460,8 +492,19 @@ export function CartScreen() {
                 label={primaryLabel}
                 onPress={() => void continuePrimary()}
                 disabled={!canContinue}
-                loading={working}
+                loading={working || waitingOnQuote}
               />
+              {checkoutBlocked ? (
+                <Pressable
+                  onPress={() => navigation.navigate("MainTabs", { screen: "Home" })}
+                  className="mt-3 items-center"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-sm font-semibold" style={{ color: DUTS.purple }}>
+                    Continue shopping
+                  </Text>
+                </Pressable>
+              ) : null}
               {browse.isGuest ? (
                 <Pressable onPress={chooseAccount} className="mt-3 items-center" accessibilityRole="button">
                   <Text className="text-sm font-semibold text-muted">Sign in or create account</Text>

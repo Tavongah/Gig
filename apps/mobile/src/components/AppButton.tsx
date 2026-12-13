@@ -37,6 +37,8 @@ export function AppButton({
   const textSize = size === "lg" ? "text-base" : "text-sm";
   const radius = DUTS_RADIUS.md;
   const isPrimary = resolved === "primary";
+  // className fill is required on web: a Pressable style function does not paint the button background.
+  const fillClass = isPrimary ? "bg-brand" : "border border-brand bg-card";
 
   return (
     <Pressable
@@ -45,15 +47,11 @@ export function AppButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      className="duts-cta min-h-[44px] justify-center"
+      className={`duts-cta min-h-[44px] items-center justify-center rounded-[14px] ${fillClass} ${isDisabled ? "opacity-70" : ""}`}
       style={({ pressed }) => ({
-        opacity: isDisabled ? 0.55 : pressed ? 0.9 : 1,
+        opacity: isDisabled ? 0.7 : pressed ? 0.9 : 1,
         borderRadius: radius,
-        backgroundColor: isPrimary
-          ? isDisabled
-            ? DUTS.disabledBg
-            : DUTS.purple
-          : DUTS.card,
+        backgroundColor: isPrimary ? DUTS.purple : DUTS.card,
         borderWidth: isPrimary ? 0 : 1,
         borderColor: isPrimary ? "transparent" : DUTS.purple,
         transform: [{ scale: pressed && !isDisabled ? 0.98 : 1 }]
@@ -63,7 +61,7 @@ export function AppButton({
         <ActivityIndicator color={isPrimary ? "#FFFFFF" : DUTS.purple} />
       ) : (
         <Text
-          className={`text-center font-extrabold ${textSize} ${padding}`}
+          className={`text-center font-extrabold ${textSize} ${padding} ${isPrimary ? "text-white" : "text-brand"}`}
           style={{ color: isPrimary ? "#FFFFFF" : DUTS.purple }}
         >
           {label}
