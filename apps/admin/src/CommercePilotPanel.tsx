@@ -33,6 +33,8 @@ type Readiness = {
   checks: Record<string, string>;
 };
 
+type ListingImageDraft = { url: string; isPrimary: boolean };
+
 type ProductRow = {
   id: string;
   name: string;
@@ -42,7 +44,18 @@ type ProductRow = {
   searchAliases: string[];
   catalogProductId?: string | null;
   imageUrl?: string | null;
+  images?: Array<{ url: string; sortOrder: number; isPrimary: boolean }>;
 };
+
+const LISTING_IMAGE_LIMIT = 10;
+
+function draftsFromProduct(product: ProductRow): ListingImageDraft[] {
+  const rows = [...(product.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+  if (rows.length) {
+    return rows.map((row, index) => ({ url: row.url, isPrimary: row.isPrimary || (index === 0 && !rows.some((item) => item.isPrimary)) }));
+  }
+  return product.imageUrl ? [{ url: product.imageUrl, isPrimary: true }] : [];
+}
 
 type CatalogHit = {
   id: string;
@@ -119,6 +132,8 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const [editingOffer, setEditingOffer] = useState<ProductRow | null>(null);
   const [editPrice, setEditPrice] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
+  const [editImages, setEditImages] = useState<ListingImageDraft[]>([]);
+  const [extraImageUrls, setExtraImageUrls] = useState<string[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -208,13 +223,34 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
         })
       });
     },
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       if (res.requiresConfirmation && res.matches?.length) {
         setSimilarMatches(res.matches);
         setNotice("Possible match — is this the product?");
         return;
       }
+      if (res.product?.id && selectedId) {
+        const urls = [newCatalogForm.primaryImageUrl.trim(), ...extraImageUrls].filter(Boolean);
+        if (urls.length) {
+          await apiRequest(`/admin/commerce/merchants/${selectedId}/products/${res.product.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: res.product.name,
+              priceCents: res.product.priceCents,
+              available: res.product.available,
+              currency: "usd",
+              searchAliases: res.product.searchAliases ?? [],
+              images: urls.slice(0, LISTING_IMAGE_LIMIT).map((url, index) => ({
+                url,
+                sortOrder: index,
+                isPrimary: index === 0
+              }))
+            })
+          });
+        }
+      }
       setNotice("✓ Added to shop");
+      setExtraImageUrls([]);
       setShowNewCatalog(false);
       setSimilarMatches([]);
       setLocalPhotoPreview(null);
@@ -327,6 +363,11 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       if (!editingOffer) throw new Error("No product selected");
       const priceCents = Math.round(Number(editPrice) * 100);
       if (!Number.isFinite(priceCents) || priceCents < 1) throw new Error("Enter a valid selling price");
+      const images = editImages.map((image, index) => ({
+        url: image.url,
+        sortOrder: index,
+        isPrimary: image.isPrimary
+      }));
       return apiRequest(`/admin/commerce/merchants/${selectedId}/products/${editingOffer.id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -334,7 +375,8 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
           priceCents,
           available: editAvailable,
           currency: "usd",
-          searchAliases: editingOffer.searchAliases ?? []
+          searchAliases: editingOffer.searchAliases ?? [],
+          images
         })
       });
     },
@@ -372,6 +414,7 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
     setSelectedCatalog(null);
     setShowNewCatalog(false);
     setOfferPrice("");
+    setExtraImageUrls([]);
     setSimilarMatches([]);
     setNotice("");
   }
@@ -677,6 +720,100 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                       onChange={(e) => setEditAvailable(e.target.checked)}
                     />
                   </label>
+                  <div>
+                    <span>Photos ({editImages.length}/{LISTING_IMAGE_LIMIT})</span>
+                    <div className="product-card-list">
+                      {editImages.map((image, index) => (
+                        <div key={`${image.url}-${index}`} className="product-card static">
+                          <ProductThumb src={image.url} alt="" size="sm" />
+                          <div className="product-card-body">
+                            <span className="muted">{image.isPrimary ? "Primary" : `Photo ${index + 1}`}</span>
+                            <div className="row-actions">
+                              <button type="button" className="btn-secondary" onClick={() => setEditImages((rows) => rows.map((row, i) => ({ ...row, isPrimary: i === index })))}>
+                                Primary
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                disabled={index === 0}
+                                onClick={() =>
+                                  setEditImages((rows) => {
+                                    const next = [...rows];
+                                    const [item] = next.splice(index, 1);
+                                    next.splice(index - 1, 0, item!);
+                                    return next;
+                                  })
+                                }
+                              >
+                                Up
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                disabled={index === editImages.length - 1}
+                                onClick={() =>
+                                  setEditImages((rows) => {
+                                    const next = [...rows];
+                                    const [item] = next.splice(index, 1);
+                                    next.splice(index + 1, 0, item!);
+                                    return next;
+                                  })
+                                }
+                              >
+                                Down
+                              </button>
+                              <button type="button" className="btn-secondary" onClick={() => setEditImages((rows) => {
+                                const next = rows.filter((_, i) => i !== index);
+                                if (next.length && !next.some((row) => row.isPrimary)) next[0] = { ...next[0]!, isPrimary: true };
+                                return next;
+                              })}>
+                                Remove
+                              </button>
+                            </div>
+                            <label className="btn-secondary">
+                              Replace
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0] ?? null;
+                                  e.target.value = "";
+                                  if (!file) return;
+                                  void uploadCatalogImage(apiRequest, file).then((url) => {
+                                    setEditImages((rows) => rows.map((row, i) => (i === index ? { ...row, url } : row)));
+                                  }).catch((err: unknown) => setNotice(friendlyApiError(err, "Photo couldn't be uploaded. Please try again.")));
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {editImages.length < LISTING_IMAGE_LIMIT ? (
+                      <label className="btn-secondary">
+                        Add photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] ?? null;
+                            e.target.value = "";
+                            if (!file) return;
+                            void uploadCatalogImage(apiRequest, file).then((url) => {
+                              setEditImages((rows) => {
+                                if (rows.length >= LISTING_IMAGE_LIMIT) return rows;
+                                return [...rows, { url, isPrimary: rows.length === 0 }];
+                              });
+                            }).catch((err: unknown) => setNotice(friendlyApiError(err, "Photo couldn't be uploaded. Please try again.")));
+                          }}
+                        />
+                      </label>
+                    ) : (
+                      <p className="muted">10 photo limit</p>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -867,6 +1004,36 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                           </button>
                         </div>
                         {photoUploading ? <p className="muted">Uploading photo…</p> : null}
+                        {extraImageUrls.length ? (
+                          <div className="product-card-list">
+                            {extraImageUrls.map((url, index) => (
+                              <div key={`${url}-${index}`} className="product-card static">
+                                <ProductThumb src={url} alt="" size="sm" />
+                                <button type="button" className="btn-secondary" onClick={() => setExtraImageUrls((rows) => rows.filter((_, i) => i !== index))}>
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        {extraImageUrls.length + 1 < LISTING_IMAGE_LIMIT ? (
+                          <label className="btn-secondary">
+                            Add another photo
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] ?? null;
+                                e.target.value = "";
+                                if (!file) return;
+                                void uploadCatalogImage(apiRequest, file)
+                                  .then((url) => setExtraImageUrls((rows) => (rows.length >= LISTING_IMAGE_LIMIT - 1 ? rows : [...rows, url])))
+                                  .catch((err: unknown) => setNotice(friendlyApiError(err, "Photo couldn't be uploaded. Please try again.")));
+                              }}
+                            />
+                          </label>
+                        ) : null}
                         {!photoUploading && localPhotoPreview && !newCatalogForm.primaryImageUrl.trim() ? (
                           <button
                             type="button"
@@ -1018,6 +1185,7 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                           setEditingOffer(p);
                           setEditPrice((p.priceCents / 100).toFixed(2));
                           setEditAvailable(p.available);
+                          setEditImages(draftsFromProduct(p));
                           setShopView("edit-offer");
                           setNotice("");
                         }}

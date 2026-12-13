@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../lib/api";
 import { logDutsFlow } from "../../lib/flow-log";
 import { useShopBrowse } from "../../lib/shop-browse";
@@ -13,6 +12,7 @@ import { addStorefrontProduct, tryAddOfferToCart } from "../../lib/storefront-ca
 import { useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { storefrontVisitSeed } from "../../lib/storefront-home-rotate";
 import { pickMoreLikeThis, relatedSearchQuery } from "../../lib/storefront-related";
+import { ListingGallery } from "../../components/ListingGallery";
 import { ProductRail } from "../../components/ProductGrid";
 import type { ProductCardData } from "../../components/ProductCard";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
@@ -26,7 +26,6 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const browse = useShopBrowse();
   const addToShoppingListStore = useDesiredBasketStore((s) => s.addItem);
   const smartBasket = isSmartBasketEnabled();
-  const [imgFailed, setImgFailed] = useState(false);
   const [addedKey, setAddedKey] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const pendingRef = useRef<string | null>(null);
@@ -68,7 +67,6 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const purchasable = Boolean(detailQuery.data?.purchasable && offers.length && alcoholOk);
   const fromPriceCents = detailQuery.data?.fromPriceCents ?? null;
   const heroImage = product?.imageUrl || pilot?.imageUrl || null;
-  const showImage = Boolean(heroImage) && !imgFailed;
   const meta = product ? productCardMeta(product.name, product.brand, product.sizeLabel) : "";
   const visitSeed = useMemo(() => storefrontVisitSeed(), []);
   const relatedQ = product ? relatedSearchQuery(product) : "";
@@ -269,29 +267,18 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   );
   const columns = webColumns;
 
-  const gallery = (
-    <View
-      className="items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
-      style={{ aspectRatio: 1, width: "100%", maxHeight: columns ? 420 : undefined, backgroundColor: "#FFFFFF", padding: 12 }}
-    >
-      {detailQuery.isLoading || pilotQuery.isLoading ? (
-        <ActivityIndicator color={DUTS.purple} />
-      ) : showImage ? (
-        <Image
-          source={{ uri: heroImage! }}
-          style={{ width: "100%", height: "100%" }}
-          resizeMode="contain"
-          accessibilityLabel={product?.name ?? pilot?.productName}
-          {...({ loading: "lazy" } as object)}
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <View className="items-center">
-          <Ionicons name="image-outline" size={28} color={DUTS.placeholder} />
-          <Text className="mt-1 text-sm text-muted">No photo</Text>
-        </View>
-      )}
+  const galleryImages =
+    product?.images?.length
+      ? product.images
+      : heroImage
+        ? [{ url: heroImage, isPrimary: true }]
+        : [];
+  const gallery = detailQuery.isLoading || pilotQuery.isLoading ? (
+    <View className="items-center justify-center rounded-2xl border border-border bg-card" style={{ aspectRatio: 1 }}>
+      <ActivityIndicator color={DUTS.purple} />
     </View>
+  ) : (
+    <ListingGallery images={galleryImages} name={product?.name ?? pilot?.productName ?? "Product"} />
   );
 
   const flavorPicker = flavors.length ? (

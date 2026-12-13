@@ -1308,6 +1308,7 @@ export const api = {
         category: string | null;
         description: string | null;
         imageUrl: string | null;
+        images?: Array<{ url: string; sortOrder: number; isPrimary: boolean }>;
         priceCents?: number | null;
         currency?: string | null;
         available?: boolean;

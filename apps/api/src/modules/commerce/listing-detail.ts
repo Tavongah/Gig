@@ -24,6 +24,7 @@ import {
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { browserAccessibleMediaUrl } from "../../lib/catalog-media.js";
+import { presentListingImages } from "./listing-images.js";
 import { presentStorefrontCard, type StorefrontAcc } from "./storefront-catalog.js";
 
 export type ListingRecommendRow = {
@@ -109,6 +110,7 @@ export async function getMerchantListingDetail(input: {
     where: { id: input.productId },
     include: {
       merchant: true,
+      images: { orderBy: { sortOrder: "asc" } },
       catalogProduct: { include: { flavorOptions: { where: { active: true }, orderBy: { sortOrder: "asc" } } } }
     }
   });
@@ -135,7 +137,8 @@ export async function getMerchantListingDetail(input: {
   const purchasable = Boolean(alcoholOk && eligible && geoOk);
   const name = product.name?.trim() || catalog?.name || "Product";
   const description = product.description?.trim() ? product.description : catalog?.description ?? null;
-  const imageUrl = browserAccessibleMediaUrl(product.imageUrl ?? catalog?.primaryImageUrl ?? null);
+  const images = presentListingImages(product.images, product.imageUrl ?? catalog?.primaryImageUrl ?? null);
+  const imageUrl = images.find((image) => image.isPrimary)?.url ?? images[0]?.url ?? null;
   const { flavorOptionsEnabled, listFlavorOptions, presentFlavorOption } = await import("./flavor.service.js");
   const flavorRows =
     flavorOptionsEnabled() && catalog?.id ? await listFlavorOptions(catalog.id, true) : [];
@@ -228,6 +231,7 @@ export async function getMerchantListingDetail(input: {
       category,
       description,
       imageUrl,
+      images,
       priceCents: product.priceCents,
       currency: product.currency,
       available: product.available && merchantOpen,

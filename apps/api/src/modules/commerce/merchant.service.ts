@@ -10,6 +10,7 @@ import {
 } from "@gigflow/shared";
 import { MerchantCategory, type Merchant, type Product } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
+import { replaceListingImages } from "./listing-images.js";
 import { AppError } from "../../lib/errors.js";
 import { normalizePhoneNumber } from "../auth/access.service.js";
 
@@ -219,7 +220,11 @@ export async function upsertProductForMerchant(
       const { ensureCatalogLinkForProduct } = await import("./catalog.service.js");
       await ensureCatalogLinkForProduct(updated.id);
     }
-    return prisma.product.findUniqueOrThrow({ where: { id: updated.id } });
+    if (parsed.images) await replaceListingImages(updated.id, parsed.images);
+    return prisma.product.findUniqueOrThrow({
+      where: { id: updated.id },
+      include: { images: { orderBy: { sortOrder: "asc" } } }
+    });
   }
 
   const created = await prisma.product.create({
@@ -240,7 +245,11 @@ export async function upsertProductForMerchant(
   });
   const { ensureCatalogLinkForProduct } = await import("./catalog.service.js");
   await ensureCatalogLinkForProduct(created.id);
-  return prisma.product.findUniqueOrThrow({ where: { id: created.id } });
+  if (parsed.images) await replaceListingImages(created.id, parsed.images);
+  return prisma.product.findUniqueOrThrow({
+    where: { id: created.id },
+    include: { images: { orderBy: { sortOrder: "asc" } } }
+  });
 }
 
 export async function setProductAvailability(merchantId: string, productId: string, available: boolean) {
@@ -266,6 +275,7 @@ export async function listMerchantProducts(merchantId: string, includeUnavailabl
       archived: false,
       ...(includeUnavailable ? {} : { available: true })
     },
+    include: { images: { orderBy: { sortOrder: "asc" } } },
     orderBy: { name: "asc" }
   });
 }

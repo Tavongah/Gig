@@ -240,6 +240,15 @@ export const updateMerchantSchema = z.object({
   acceptsOrders: z.boolean().optional()
 });
 
+/** Seller gallery cap. Existing products with only imageUrl do not need a re-upload. */
+export const LISTING_IMAGE_LIMIT = 10;
+
+export const listingImageInputSchema = z.object({
+  url: z.string().url().max(2048),
+  sortOrder: z.number().int().min(0).max(LISTING_IMAGE_LIMIT - 1).optional(),
+  isPrimary: z.boolean().optional()
+});
+
 export const upsertProductSchema = z.object({
   name: z.string().min(1).max(160),
   description: z.string().max(500).optional(),
@@ -250,6 +259,8 @@ export const upsertProductSchema = z.object({
   quantityApprox: z.number().int().min(0).max(100_000).optional(),
   unit: z.string().max(40).optional(),
   imageUrl: z.string().url().max(2048).optional(),
+  /** Omitted leaves the current gallery alone. An empty array clears it. */
+  images: z.array(listingImageInputSchema).max(LISTING_IMAGE_LIMIT).optional(),
   searchAliases: z.array(z.string().max(80)).max(20).default([])
 });
 
