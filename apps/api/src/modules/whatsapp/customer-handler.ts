@@ -5,7 +5,7 @@ import {
   WhatsAppParty
 } from "@prisma/client";
 import type { Server } from "socket.io";
-import { normalizeProductSearchName, resolveSupportedPackagePricingCity } from "@gigflow/shared";
+import { normalizeProductSearchName } from "@gigflow/shared";
 import { matchPublicCatalogDemand } from "../commerce/catalog.service.js";
 import {
   buildOneStoreBasket,
@@ -97,7 +97,6 @@ import {
   formatCanRequestProduct,
   formatCatalogDemandAck,
   formatMerchantQuoteProposal,
-  formatOutsideDeliveryTerritory,
   formatPriceNeedsSource,
   formatProductNotIdentified,
   formatResolvedSourcePrice,
@@ -1356,16 +1355,6 @@ async function decideCatalogDemand(query: string): Promise<
   return { kind: "many", options: pool.slice(0, 5).map(shown) };
 }
 
-function deliveryTerritory(ctx: ConversationContext) {
-  if (ctx.deliveryLat == null || ctx.deliveryLng == null) return null;
-  return resolveSupportedPackagePricingCity({
-    typedAddress: ctx.originalTypedAddress || ctx.deliveryLabel,
-    deliveryLabel: ctx.deliveryLabel,
-    customerLatitude: ctx.deliveryLat,
-    customerLongitude: ctx.deliveryLng
-  });
-}
-
 async function answerPriceQuestion(
   phone: string,
   convId: string,
@@ -1390,12 +1379,7 @@ async function answerPriceQuestion(
     await wa.sendText(phone, formatResolvedSourcePrice(decision.product.name, resolved.unitPriceCents));
     return { handled: true };
   }
-  const territory = deliveryTerritory(ctx);
-  if (ctx.deliveryLat != null && territory == null) {
-    await wa.sendText(phone, formatOutsideDeliveryTerritory());
-    return { handled: true };
-  }
-  if (territory) {
+  if (ctx.deliveryLat != null) {
     ctx.requestedItems = [{ query: decision.product.name, quantity: 1 }];
     return buildAndPresentQuote(phone, convId, ctx);
   }
@@ -1420,12 +1404,7 @@ async function answerAvailability(
     ctx.requestedItems = [{ query: intent.targetQuery!, quantity: 1 }];
     return resolveProductsThenContinue(phone, convId, ctx);
   }
-  const territory = deliveryTerritory(ctx);
-  if (ctx.deliveryLat != null && territory == null) {
-    await wa.sendText(phone, formatOutsideDeliveryTerritory());
-    return { handled: true };
-  }
-  if (territory) {
+  if (ctx.deliveryLat != null) {
     ctx.requestedItems = [{ query: decision.product.name, quantity: 1 }];
     return buildAndPresentQuote(phone, convId, ctx);
   }
@@ -1643,10 +1622,6 @@ async function buildAndPresentQuote(
       };
     } catch (err) {
       if (err instanceof AppError && err.code === "SHOP_NOT_NEARBY" && ctx.lockedProductLines?.length) {
-        if (!deliveryTerritory(ctx)) {
-          await wa.sendText(phone, formatOutsideDeliveryTerritory());
-          return { handled: true };
-        }
         const accepted = await acceptUnresolvedProductRequest({
           phone,
           lat: ctx.deliveryLat,
@@ -1675,10 +1650,6 @@ async function buildAndPresentQuote(
   }
 
   if (!basket.ok) {
-    if (!deliveryTerritory(ctx)) {
-      await wa.sendText(phone, formatOutsideDeliveryTerritory());
-      return { handled: true };
-    }
     const accepted = await acceptUnresolvedTextRequest({
       phone,
       lat: ctx.deliveryLat,

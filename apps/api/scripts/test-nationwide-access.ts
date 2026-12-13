@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseZimbabweDeliveryText } from "../src/modules/location/zimbabwe-delivery-text.ts";
 import {
   acceptFlexibleAddress,
   customerAccessAllowed,
@@ -28,6 +29,9 @@ const workflow = read("apps/api/src/modules/gigs/gig-workflow.service.ts");
 const offer = read("apps/api/src/modules/bigie/offer.service.ts");
 const mobileApi = read("apps/mobile/src/lib/api.ts");
 const doc = read("docs/duts-nationwide-access.md");
+const handler = read("apps/api/src/modules/whatsapp/customer-handler.ts");
+const demand = read("apps/api/src/modules/commerce/customer-commerce.service.ts");
+const proposal = read("apps/api/src/modules/commerce/quote-proposal.service.ts");
 
 assert.equal(customerActionsNeedClientRole(), false);
 assert.equal(
@@ -75,5 +79,13 @@ if (saved.ok) {
   assert.equal(saved.address.longitude, null);
   assert.equal(saved.address.coordinatesConfirmed, false);
 }
+
+assert.equal(handler.includes("formatOutsideDeliveryTerritory"), false);
+assert.equal(demand.includes("OUTSIDE_DELIVERY_TERRITORY"), false);
+assert.equal(proposal.includes("UNSUPPORTED_CITY"), false);
+assert.equal(parseZimbabweDeliveryText("Avondale, Harare").city, "Harare");
+assert.equal(parseZimbabweDeliveryText("Senga, Gweru").city, "Gweru");
+assert.equal(parseZimbabweDeliveryText("Growth point, Murewa").city, "Murewa");
+assert.equal(parseZimbabweDeliveryText("the baobab, Chivi village").city, "Chivi Village");
 
 console.log("PASS nationwide customer access");

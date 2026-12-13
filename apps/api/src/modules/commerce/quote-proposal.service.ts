@@ -5,7 +5,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { CommerceCheckoutStatus, type CatalogProductStatus } from "@prisma/client";
-import { distanceKmBetween, resolveSupportedPackagePricingCity } from "@gigflow/shared";
+import {
+  distanceKmBetween,
+  resolveSupportedPackagePricingCity,
+  SUPPORTED_PACKAGE_PRICING_MATCH_KM
+} from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 
 const PRICEABLE_CATALOG = new Set<CatalogProductStatus>(["APPROVED", "PENDING"]);
@@ -176,14 +180,20 @@ async function loadOffers(catalogIds: string[]): Promise<Offer[]> {
 function selectFullCoverageMerchant(input: {
   checkoutLat: number;
   checkoutLng: number;
-  checkoutCity: NonNullable<ReturnType<typeof cityFor>>;
+  checkoutCity: ReturnType<typeof cityFor>;
   lines: LineRow[];
   offers: Offer[];
+  maxDistanceKm?: number | null;
 }): Selection | null {
   const needed = neededQuantities(input.lines);
   const grouped = new Map<string, Offer[]>();
   for (const offer of input.offers) {
-    if (cityFor(offer.merchantLabel, offer.merchantLat, offer.merchantLng) !== input.checkoutCity) continue;
+    if (
+      input.checkoutCity &&
+      cityFor(offer.merchantLabel, offer.merchantLat, offer.merchantLng) !== input.checkoutCity
+    ) {
+      continue;
+    }
     const rows = grouped.get(offer.merchantId) ?? [];
     rows.push(offer);
     grouped.set(offer.merchantId, rows);
@@ -207,14 +217,16 @@ function selectFullCoverageMerchant(input: {
     }
     if (!covers) continue;
     const sample = rows[0]!;
+    const distanceKm = distanceKmBetween(
+      { latitude: input.checkoutLat, longitude: input.checkoutLng },
+      { latitude: sample.merchantLat, longitude: sample.merchantLng }
+    );
+    if (input.maxDistanceKm != null && distanceKm > input.maxDistanceKm) continue;
     winners.push({
       merchantId,
       byCatalog,
       merchandiseCents,
-      distanceKm: distanceKmBetween(
-        { latitude: input.checkoutLat, longitude: input.checkoutLng },
-        { latitude: sample.merchantLat, longitude: sample.merchantLng }
-      )
+      distanceKm
     });
   }
   winners.sort((a, b) => {
@@ -276,15 +288,14 @@ export async function proposeMerchantPriceForCheckout(checkoutId: string): Promi
   const checkoutLat = Number(row.deliveryLatitude);
   const checkoutLng = Number(row.deliveryLongitude);
   const checkoutCity = cityFor(row.deliveryLabel, checkoutLat, checkoutLng);
-  if (!checkoutCity) return present(row, "NOT_PRICED", "UNSUPPORTED_CITY");
-
   const offers = await loadOffers([...new Set(row.lines.map((line) => line.catalogProductId))]);
   const selected = selectFullCoverageMerchant({
     checkoutLat,
     checkoutLng,
     checkoutCity,
     lines: row.lines,
-    offers
+    offers,
+    maxDistanceKm: checkoutCity ? null : SUPPORTED_PACKAGE_PRICING_MATCH_KM
   });
   if (!selected) return present(row, "NOT_PRICED", "NO_FULL_MERCHANT");
 

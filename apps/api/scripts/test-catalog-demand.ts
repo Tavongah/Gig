@@ -165,12 +165,8 @@ async function main() {
     assert.notEqual(harare.checkoutId, gweru.checkoutId);
     assert.ok(harare.lines?.every((line) => basket.some((item) => item.id === line.catalogProductId)));
 
-    const beforeBulawayo = await prisma.commerceCheckout.count({ where: { customerId: user.id } });
-    await assert.rejects(
-      () => demand(user.id, BULAWAYO.lat, BULAWAYO.lng, BULAWAYO.label, basket),
-      (error: unknown) => error instanceof AppError && error.code === "OUTSIDE_DELIVERY_TERRITORY"
-    );
-    assert.equal(await prisma.commerceCheckout.count({ where: { customerId: user.id } }), beforeBulawayo);
+    const bulawayo = await demand(user.id, BULAWAYO.lat, BULAWAYO.lng, BULAWAYO.label, basket);
+    assert.equal(bulawayo.fulfillment, "UNRESOLVED");
 
     await assert.rejects(
       () =>

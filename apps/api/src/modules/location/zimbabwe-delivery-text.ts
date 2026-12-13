@@ -43,7 +43,19 @@ function findCity(text: string): { city?: string; withoutCity: string } {
     const re = new RegExp(`\\b${city}\\b`, "i");
     return re.test(lower);
   });
-  if (!found) return { withoutCity: text };
+  if (!found) {
+    const chunks = text
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (chunks.length >= 2) {
+      const last = chunks[chunks.length - 1]!.replace(/\bzimbabwe\b/gi, "").trim();
+      if (last.length >= 2 && !/^(near|close to|opposite|next to)\b/i.test(last) && !/^\d+$/.test(last)) {
+        return { city: titlePlace(last), withoutCity: chunks.slice(0, -1).join(", ") };
+      }
+    }
+    return { withoutCity: text };
+  }
   const withoutCity = text.replace(new RegExp(`\\b${found}\\b`, "ig"), " ").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s+/g, " ").replace(/^,|,$/g, "").trim();
   return { city: titlePlace(found), withoutCity };
 }

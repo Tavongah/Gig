@@ -13,7 +13,6 @@ import {
   isPublicStorefrontCatalogProduct,
   normalizeProductSearchName,
   parseAlcoholCommerceEnabled,
-  resolveSupportedPackagePricingCity,
   formatSourcePriceConfirmation,
   sourceRequestCustomerStatusLabel,
   type CommerceOrderStatus
@@ -59,7 +58,7 @@ import {
   isAcceptedUnresolvedRequest,
   type AcceptedUnresolvedRequest
 } from "./unresolved-checkout.service.js";
-import { formatOutsideDeliveryTerritory, formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
+import { formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
 import { getMerchantListingDetail } from "./listing-detail.js";
 import {
   catalogOnlyAcc,
@@ -1095,7 +1094,7 @@ export async function checkoutCart(input: {
 
 /**
  * Signed-in catalog demand. A complete nearby shop keeps the existing priced
- * cart. Anything less in Gweru or Harare becomes one unresolved checkout.
+ * cart. Anything less becomes one unresolved checkout, in any Zimbabwe place.
  */
 export async function checkoutCatalogDemand(input: {
   userId: string;
@@ -1173,16 +1172,6 @@ export async function checkoutCatalogDemand(input: {
     );
   }
 
-  const city = resolveSupportedPackagePricingCity({
-    typedAddress: input.deliveryLabel,
-    deliveryLabel: input.deliveryLabel,
-    customerLatitude: input.lat,
-    customerLongitude: input.lng
-  });
-  if (!city) {
-    throw new AppError(formatOutsideDeliveryTerritory(), 409, "OUTSIDE_DELIVERY_TERRITORY");
-  }
-
   const saved = await acceptUnresolvedCatalogRequest({
     userId: input.userId,
     lat: input.lat,
@@ -1191,7 +1180,7 @@ export async function checkoutCatalogDemand(input: {
     lines: items.map((item) => ({ catalogProductId: item.catalogProductId, quantity: item.quantity }))
   });
   if (!saved) {
-    throw new AppError(formatOutsideDeliveryTerritory(), 409, "OUTSIDE_DELIVERY_TERRITORY");
+    throw new AppError("We couldn't save that request. Please try again.", 409, "REQUEST_NOT_SAVED");
   }
 
   if (saved.propose) {

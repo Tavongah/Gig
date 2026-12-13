@@ -1,5 +1,5 @@
 /**
- * Persist a supported-city catalog request when no merchant can supply it.
+ * Persist a catalog request when no merchant can supply it.
  * Does not price merchandise, create a CommerceOrder, take payment, or call a courier.
  */
 import { createHash } from "node:crypto";
@@ -9,7 +9,6 @@ import {
   classifyPackage,
   isPublicStorefrontCatalogProduct,
   normalizeProductSearchName,
-  resolveSupportedPackagePricingCity,
   type PilotPackageClass
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
@@ -110,13 +109,6 @@ async function persist(input: {
   deliveryLabel: string;
   lines: ResolvedLine[];
 }): Promise<AcceptedUnresolvedRequest | null> {
-  const city = resolveSupportedPackagePricingCity({
-    typedAddress: input.deliveryLabel,
-    deliveryLabel: input.deliveryLabel,
-    customerLatitude: input.lat,
-    customerLongitude: input.lng
-  });
-  if (!city) return null;
   if (!input.lines.length) return null;
 
   const packageClass = classifyPackage(
@@ -224,7 +216,7 @@ async function uniqueCatalogByQuery(query: string, quantity: number): Promise<Re
   };
 }
 
-/** WhatsApp free-text basket. Returns null unless every item is one approved catalog product in Gweru or Harare. */
+/** WhatsApp free-text basket. Returns null unless every item is one catalog product. */
 export async function acceptUnresolvedTextRequest(input: {
   phone: string;
   lat: number;
@@ -323,7 +315,7 @@ export async function acceptUnresolvedProductRequest(input: {
 
 /**
  * Signed-in app catalog lines. Does not invent a price.
- * Returns null when the destination is outside Gweru and Harare.
+ * Returns null when the lines cannot be saved. Place name is not an allowlist.
  */
 export async function acceptUnresolvedCatalogRequest(input: {
   userId: string;
