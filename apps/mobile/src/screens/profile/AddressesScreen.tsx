@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { GeoPointInput } from "@gigflow/shared";
+import { acceptFlexibleAddress, type GeoPointInput } from "@gigflow/shared";
 import { Ionicons } from "@expo/vector-icons";
 import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { AppButton } from "../../components/AppButton";
@@ -70,24 +70,30 @@ export function AddressesScreen() {
     setEditingId(address.id);
     setLabel(address.label);
     setQuery(address.formattedAddress);
-    setLocation({
-      formattedAddress: address.formattedAddress,
-      addressLine1: address.addressLine1,
-      addressLine2: address.addressLine2,
-      city: address.city,
-      region: address.region,
-      postalCode: address.postalCode,
-      country: address.country,
-      latitude: address.latitude,
-      longitude: address.longitude
-    });
+    setLocation(
+      address.latitude != null && address.longitude != null
+        ? {
+            formattedAddress: address.formattedAddress,
+            addressLine1: address.addressLine1,
+            addressLine2: address.addressLine2,
+            city: address.city,
+            region: address.region,
+            postalCode: address.postalCode,
+            country: address.country,
+            latitude: address.latitude,
+            longitude: address.longitude
+          }
+        : null
+    );
     setIsDefault(address.isDefault);
     setShowForm(true);
   }
 
   async function handleSave(): Promise<void> {
-    if (!location) {
-      Alert.alert("Address needed", "Search and confirm an address before saving.");
+    const typed = query.trim();
+    const manual = !location ? acceptFlexibleAddress({ text: typed, country: "ZW" }) : null;
+    if (!location && (!manual || !manual.ok)) {
+      Alert.alert("Address needed", manual && !manual.ok ? manual.message : "Type the place, a landmark, or a village.");
       return;
     }
     setSaving(true);
@@ -95,15 +101,15 @@ export function AddressesScreen() {
       const next = await upsertAddress(session.user.id, {
         id: editingId ?? undefined,
         label,
-        formattedAddress: location.formattedAddress,
-        addressLine1: location.addressLine1,
-        addressLine2: location.addressLine2,
-        city: location.city,
-        region: location.region,
-        postalCode: location.postalCode,
-        country: location.country ?? "US",
-        latitude: location.latitude,
-        longitude: location.longitude,
+        formattedAddress: location?.formattedAddress ?? manual!.address.formattedAddress,
+        addressLine1: location?.addressLine1 ?? manual!.address.addressLine1,
+        addressLine2: location?.addressLine2,
+        city: location?.city ?? manual!.address.city,
+        region: location?.region ?? manual!.address.region,
+        postalCode: location?.postalCode ?? "",
+        country: location?.country ?? manual!.address.country,
+        latitude: location ? location.latitude : null,
+        longitude: location ? location.longitude : null,
         isDefault
       });
       setAddresses(next);
@@ -132,6 +138,11 @@ export function AddressesScreen() {
               <View className="flex-1 gap-1">
                 <Text className="text-base font-black text-ink">{address.label}</Text>
                 <Text className="text-sm text-muted">{address.formattedAddress}</Text>
+                {address.latitude == null || address.longitude == null ? (
+                  <Text className="text-xs text-muted">
+                    Saved without a pin. Confirm the place on the map before a distance fee or a Bigie assignment.
+                  </Text>
+                ) : null}
                 {address.isDefault ? (
                   <Text className="text-xs font-bold uppercase tracking-wider text-brand">Default</Text>
                 ) : null}
@@ -143,6 +154,13 @@ export function AddressesScreen() {
                 label="Deliver here"
                 variant="secondary"
                 onPress={() => {
+                  if (address.latitude == null || address.longitude == null) {
+                    Alert.alert(
+                      "Confirm the pin",
+                      "This address is saved. Confirm it on the map before a distance fee or a Bigie assignment."
+                    );
+                    return;
+                  }
                   void syncShopLocation(session.user.id, address).then(() => navigation.goBack());
                 }}
               />
@@ -194,6 +212,9 @@ export function AddressesScreen() {
           <DutsCard className="gap-3 p-5">
             <Text className="text-base font-black text-ink">{editingId ? "Edit address" : "New address"}</Text>
             <FormInput label="Label" value={label} onChangeText={setLabel} placeholder="Home, Work..." />
+            <Text className="text-xs text-muted">
+              A landmark, village, or other spelling can be saved even if search does not find it. That does not by itself mean a Bigie can deliver there.
+            </Text>
             <AddressAutocomplete
               token={session.token}
               value={query}

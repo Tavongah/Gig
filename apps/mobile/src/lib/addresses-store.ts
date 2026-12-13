@@ -10,8 +10,9 @@ export type SavedAddress = {
   region: string;
   postalCode: string;
   country: string;
-  latitude: number;
-  longitude: number;
+  /** Null until the customer supplies a real GPS or map pin. Never invented. */
+  latitude: number | null;
+  longitude: number | null;
   isDefault: boolean;
   updatedAt: string;
 };
@@ -44,6 +45,8 @@ export async function upsertAddress(
 ): Promise<SavedAddress[]> {
   const addresses = await readAll(userId);
   const id = input.id ?? `addr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const latitude = Number.isFinite(input.latitude) ? input.latitude : null;
+  const longitude = Number.isFinite(input.longitude) ? input.longitude : null;
   const next: SavedAddress = {
     id,
     label: input.label.trim() || "Address",
@@ -53,9 +56,9 @@ export async function upsertAddress(
     city: input.city,
     region: input.region,
     postalCode: input.postalCode,
-    country: input.country || "US",
-    latitude: input.latitude,
-    longitude: input.longitude,
+    country: input.country || "ZW",
+    latitude,
+    longitude,
     isDefault: Boolean(input.isDefault),
     updatedAt: new Date().toISOString()
   };
