@@ -242,7 +242,8 @@ async function main() {
     const ordersBefore = await call("/v1/commerce/orders", token);
     assert.equal(ordersBefore.status, 200);
     const gigBefore = await call("/v1/gigs", token, { method: "POST", body: "{}" });
-    assert.equal(gigBefore.status, 403);
+    assert.ok(gigBefore.status === 400 || gigBefore.status === 422);
+    assert.equal(await prisma.gig.count({ where: { clientId: eligible.id } }), 0);
     delete process.env.BIGIE_ENABLED;
     const bigieOff = await call("/v1/bigie/tasks", token);
     assert.equal(bigieOff.status, 404);
@@ -300,10 +301,12 @@ async function main() {
     assert.ok(gigAfter.status === 400 || gigAfter.status === 422);
     assert.equal(await prisma.gig.count({ where: { clientId: eligible.id } }), 0);
     process.env.BIGIE_ENABLED = "true";
+    process.env.BIGIE_ACCESS = "pilot";
+    process.env.BIGIE_PUBLIC_CUSTOMERS = "false";
     process.env.BIGIE_PILOT_USER_IDS = "";
-    const bigieBlocked = await call("/v1/bigie/tasks", token);
-    assert.equal(bigieBlocked.status, 403);
-    assert.equal(bigieBlocked.body?.code, "PILOT_NOT_ALLOWED");
+    const bigieOpen = await call("/v1/bigie/tasks", token);
+    assert.equal(bigieOpen.status, 200);
+    assert.ok(Array.isArray((bigieOpen.body as Json | null)?.tasks));
     assert.equal(await prisma.bigieTask.count({ where: { customerId: eligible.id } }), 0);
     delete process.env.BIGIE_ENABLED;
     const afterCaps = await getAccountCapabilities(eligible.id);

@@ -111,6 +111,35 @@ async function main() {
   assert(/couldn't start delivery/i.test(failedCopy), "failed copy");
   assert(!/contactPhone|zod|prisma|\[\{/i.test(failedCopy), "no internal terms in failed copy");
 
+  async function cover(label: string, lat: number, lng: number, phone: string) {
+    await prisma.user.create({
+      data: {
+        email: `ready-cover-${label}-${suffix}@duts.test`,
+        fullName: label,
+        phoneNumber: phone,
+        accountStatus: "ACTIVE",
+        roles: ["WORKER"],
+        passwordHash: "test",
+        emailVerified: true,
+        profileCompleted: true,
+        workerProfile: {
+          create: {
+            bio: label,
+            deliveryEligible: true,
+            transportMode: "WALKING",
+            courierApprovalStatus: "APPROVED",
+            availabilityStatus: "AVAILABLE",
+            currentLatitude: lat,
+            currentLongitude: lng,
+            locationUpdatedAt: new Date()
+          }
+        }
+      }
+    });
+  }
+  await cover("harare", -17.864, 30.992, `+263731${suffix}`);
+  await cover("meriden", 41.5382, -72.807, `+1202551${suffix.slice(-4)}`);
+
   console.log("1) merchant phone empty + whatsapp +263 → READY creates delivery…");
   const merchantWa = `+2637722${suffix}`;
   const merchant = await createMerchant({
@@ -320,6 +349,7 @@ async function main() {
   assert(!still.linkedDeliveryGigId, "no gig on failure");
 
   console.log("OK — merchant READY delivery contact regression passed.");
+  await prisma.user.deleteMany({ where: { email: { startsWith: `ready-cover-` } } });
   await prisma.$disconnect();
   io.close();
   httpServer.close();

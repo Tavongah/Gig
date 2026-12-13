@@ -44,6 +44,30 @@ async function main() {
   const user = await prisma.user.create({
     data: { email: `quote-approval-${stamp}@duts.test`, fullName: "Quote Approval", phoneNumber: zw(stamp) }
   });
+  const cover = await prisma.user.create({
+    data: {
+      email: `quote-cover-${stamp}@duts.test`,
+      fullName: "Quote Cover",
+      phoneNumber: zw(stamp + 1),
+      accountStatus: "ACTIVE",
+      roles: ["WORKER"],
+      passwordHash: "test",
+      emailVerified: true,
+      profileCompleted: true,
+      workerProfile: {
+        create: {
+          bio: "covers this quote",
+          deliveryEligible: true,
+          transportMode: "BICYCLE",
+          courierApprovalStatus: "APPROVED",
+          availabilityStatus: "AVAILABLE",
+          currentLatitude: GWERU.lat,
+          currentLongitude: GWERU.lng,
+          locationUpdatedAt: new Date()
+        }
+      }
+    }
+  });
   const sellersBefore = await prisma.seller.count();
   const gigsBefore = await prisma.gig.count();
   const checkoutIds: string[] = [];
@@ -504,6 +528,7 @@ async function main() {
     }
     if (merchantIds.length) await prisma.merchant.deleteMany({ where: { id: { in: merchantIds } } });
     if (catalogIds.length) await prisma.catalogProduct.deleteMany({ where: { id: { in: catalogIds } } });
+    await prisma.user.delete({ where: { id: cover.id } }).catch(() => undefined);
     await prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
   }
 }

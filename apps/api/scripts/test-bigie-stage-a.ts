@@ -240,7 +240,8 @@ async function main() {
   const emails = [
     "bigie-stage-a-client-a@example.com",
     "bigie-stage-a-client-b@example.com",
-    "bigie-stage-a-worker@example.com"
+    "bigie-stage-a-worker@example.com",
+    "bigie-stage-a-helper@example.com"
   ];
   try {
   const migrations = await prisma.$queryRaw<Array<{ migration_name: string }>>`
@@ -280,7 +281,7 @@ async function main() {
     return { authorization: `Bearer ${token}`, "content-type": "application/json" };
   }
 
-  const place = { label: "Avondale Post Office", city: "Harare", country: "ZW" };
+  const place = { label: "Avondale Post Office", city: "Harare", country: "ZW", lat: -17.804, lng: 31.036 };
   const allowed = {
     category: "ERRAND",
     description: "Collect a sealed parcel from the counter for Tendai.",
@@ -320,6 +321,30 @@ async function main() {
     });
     const worker = await prisma.user.create({
       data: { email: emails[2]!, fullName: "Bigie Stage Worker", roles: ["WORKER"], defaultRole: "WORKER", accountStatus: "APPROVED" }
+    });
+    const helper = await prisma.user.create({
+      data: {
+        email: emails[3]!,
+        fullName: "Bigie Stage Helper",
+        roles: ["WORKER"],
+        defaultRole: "WORKER",
+        accountStatus: "ACTIVE",
+        passwordHash: "test",
+        helperProfile: { create: { status: "APPROVED" } },
+        workerProfile: {
+          create: {
+            bio: "stage a cover",
+            availabilityStatus: "AVAILABLE",
+            currentLatitude: place.lat,
+            currentLongitude: place.lng,
+            locationUpdatedAt: new Date()
+          }
+        }
+      }
+    });
+    const helperProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: helper.id } });
+    await prisma.bigieTransportProfile.create({
+      data: { helperProfileId: helperProfile.id, userId: helper.id, method: "WALKER", status: "APPROVED" }
     });
     process.env.BIGIE_PILOT_USER_IDS = [clientA.id, clientB.id].join(",");
     const headerA = authHeader(clientA.id, "CLIENT");

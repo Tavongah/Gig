@@ -93,9 +93,11 @@ async function main() {
           create: {
             bio: "cancel regression",
             availabilityStatus: "AVAILABLE",
+            courierApprovalStatus: "APPROVED",
             travelDistanceMiles: 5,
             currentLatitude: HARARE.lat,
-            currentLongitude: HARARE.lng
+            currentLongitude: HARARE.lng,
+            locationUpdatedAt: new Date()
           }
         }
       }

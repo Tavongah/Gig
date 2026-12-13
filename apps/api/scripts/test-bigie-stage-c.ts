@@ -186,6 +186,16 @@ async function main() {
         status: "APPROVED" as const
       }))
     });
+    await prisma.workerProfile.createMany({
+      data: [helperA.id, helperB.id].map((userId) => ({
+        userId,
+        bio: "covers the open job",
+        availabilityStatus: "AVAILABLE" as const,
+        currentLatitude: LAT,
+        currentLongitude: LNG,
+        locationUpdatedAt: new Date()
+      }))
+    });
 
     const customerHeader = authHeader(customer.id);
     const helperAHeader = authHeader(helperA.id);
