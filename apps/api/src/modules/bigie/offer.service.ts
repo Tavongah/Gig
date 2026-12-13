@@ -581,28 +581,6 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (task.status !== "OPEN_FOR_OFFERS") {
         throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
       }
-      const offerCoverage = await helperFulfillmentBlock(
-        {
-          helperId,
-          customerId: task.customerId,
-          deliveryLabel: [task.locationLabel, task.locationCity, task.destinationLabel, task.destinationCity]
-            .filter(Boolean)
-            .join(", "),
-          latitude: task.locationLat,
-          longitude: task.locationLng,
-          destinationLatitude: task.destinationLat,
-          destinationLongitude: task.destinationLng,
-          assigning: false
-        },
-        tx
-      );
-      if (offerCoverage) {
-        throw new AppError(
-          offerCoverage,
-          409,
-          offerCoverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED"
-        );
-      }
       const customerCents = task.customerOfferCents;
       if (customerCents == null) {
         throw new AppError(BIGIE_LEGACY_PRICE_COPY, 409, "CUSTOMER_PRICE_REQUIRED");
@@ -623,6 +601,29 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       }
       if (!eligible.includes(method)) {
         throw new AppError("That transport method is not approved for this request.", 409, "TRANSPORT_UNSUITABLE");
+      }
+      const offerCoverage = await helperFulfillmentBlock(
+        {
+          helperId,
+          customerId: task.customerId,
+          deliveryLabel: [task.locationLabel, task.locationCity, task.destinationLabel, task.destinationCity]
+            .filter(Boolean)
+            .join(", "),
+          latitude: task.locationLat,
+          longitude: task.locationLng,
+          destinationLatitude: task.destinationLat,
+          destinationLongitude: task.destinationLng,
+          assigning: false,
+          method
+        },
+        tx
+      );
+      if (offerCoverage) {
+        throw new AppError(
+          offerCoverage,
+          409,
+          offerCoverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED"
+        );
       }
       const vehicle = await assertVehicleEligibleForOffer(tx, {
         userId: helperId,
@@ -885,7 +886,8 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
             longitude: stored.locationLng,
             destinationLatitude: stored.destinationLat,
             destinationLongitude: stored.destinationLng,
-            assigning: true
+            assigning: true,
+            method: offer.transportMethod
           },
           tx
         );

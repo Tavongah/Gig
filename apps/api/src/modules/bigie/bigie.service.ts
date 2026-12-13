@@ -386,7 +386,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         longitude: location?.lng,
         destinationLatitude: destination?.lat,
         destinationLongitude: destination?.lng,
-        excludeUserId: customerId
+        excludeUserId: customerId,
+        pool: "bigie"
       },
       tx
     );

@@ -9,7 +9,7 @@ import {
   PricingType,
   UserRole
 } from "@prisma/client";
-import { calculatePriceEstimate, estimateResponseMinutes, haversineMiles, isWithinMatchingRadius, getGigMatchingRadiusMiles, workerCancelOutcome, billableSecondsFromWorkWindow, calculateTimeBasedAuthorization, isTimeBasedPricing, resolveHourlyRateCents, DEFAULT_HOURLY_RATE_CENTS, roundBillableMinutes, calculateApplicableTaxCents, evaluateCourierArrival, courierArrivalErrorCode } from "@gigflow/shared";
+import { calculatePriceEstimate, estimateResponseMinutes, haversineMiles, isWithinMatchingRadius, getGigMatchingRadiusMiles, workerCancelOutcome, billableSecondsFromWorkWindow, calculateTimeBasedAuthorization, isTimeBasedPricing, resolveHourlyRateCents, DEFAULT_HOURLY_RATE_CENTS, roundBillableMinutes, calculateApplicableTaxCents, evaluateCourierArrival, courierArrivalErrorCode, bigieCoversJourney, parseBigieLocationMaxAgeMinutes, parseBigieServiceRadiusKm, parseWalkingDeliveryMaxKm } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
@@ -26,6 +26,80 @@ import { creditWorkerForCompletedGig } from "../payments/worker-earnings.service
 import { assertCourierApproval, recheckCourierAuthority } from "./courier-authority.js";
 
 const OPEN_FOR_INTEREST: GigStatus[] = [GigStatus.POSTED, GigStatus.SEARCHING_FOR_WORKER];
+
+function finiteCoord(value: unknown): number | null {
+  if (value == null) return null;
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "toNumber" in value &&
+    typeof (value as { toNumber: () => number }).toNumber === "function"
+  ) {
+    const number = (value as { toNumber: () => number }).toNumber();
+    return Number.isFinite(number) ? number : null;
+  }
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** The person accepting a delivery must cover pickup and drop-off on their own transport. */
+function assertAssigneeCoversDelivery(
+  worker: {
+    id: string;
+    workerProfile?: {
+      transportMode?: string | null;
+      currentLatitude?: unknown;
+      currentLongitude?: unknown;
+      locationUpdatedAt?: Date | null;
+    } | null;
+  },
+  gig: {
+    fulfillmentType: string;
+    latitude: unknown;
+    longitude: unknown;
+    dropoffLatitude?: unknown;
+    dropoffLongitude?: unknown;
+  }
+) {
+  if (gig.fulfillmentType !== "DELIVERY") return;
+  const pickupLat = finiteCoord(gig.latitude);
+  const pickupLng = finiteCoord(gig.longitude);
+  const dropLat = finiteCoord(gig.dropoffLatitude);
+  const dropLng = finiteCoord(gig.dropoffLongitude);
+  const stops: Array<{ latitude: number; longitude: number }> = [];
+  if (pickupLat != null && pickupLng != null) stops.push({ latitude: pickupLat, longitude: pickupLng });
+  if (
+    dropLat != null &&
+    dropLng != null &&
+    (stops.length === 0 || dropLat !== stops[0]?.latitude || dropLng !== stops[0]?.longitude)
+  ) {
+    stops.push({ latitude: dropLat, longitude: dropLng });
+  }
+  if (!stops.length) return;
+  const profile = worker.workerProfile;
+  const covers = bigieCoversJourney(
+    {
+      userId: worker.id,
+      latitude: finiteCoord(profile?.currentLatitude),
+      longitude: finiteCoord(profile?.currentLongitude),
+      approved: true,
+      free: true,
+      methods: profile?.transportMode ? [String(profile.transportMode)] : [],
+      locationUpdatedAt: profile?.locationUpdatedAt ?? null
+    },
+    stops,
+    parseBigieServiceRadiusKm(process.env.BIGIE_SERVICE_RADIUS_KM),
+    parseWalkingDeliveryMaxKm(process.env.BIGIE_WALKING_MAX_KM),
+    {
+      locationMaxAgeMs: parseBigieLocationMaxAgeMinutes(process.env.BIGIE_LOCATION_MAX_AGE_MINUTES) * 60_000
+    }
+  );
+  if (!covers) {
+    throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
+      gig: "This gig is no longer available."
+    });
+  }
+}
 const GPS_ARRIVAL_RADIUS_MILES = 0.3;
 
 export { roundBillableMinutes };
@@ -129,6 +203,7 @@ export async function expressWorkerInterest(
         worker: "This courier is not eligible for deliveries."
       });
     }
+    assertAssigneeCoversDelivery(worker, gig);
   } else {
     if (!hasLocation) {
       throw new AppError("WORKER_LOCATION_REQUIRED", 400, "WORKER_LOCATION_REQUIRED", {
@@ -458,6 +533,19 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
     throw new AppError("You can't accept your own job.", 403, "OWN_JOB");
   }
 
+  if (gig.fulfillmentType === "DELIVERY") {
+    const assignee = await prisma.user.findUnique({
+      where: { id: workerId },
+      include: { workerProfile: true }
+    });
+    if (!assignee?.workerProfile) {
+      throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
+        gig: "This gig is no longer available."
+      });
+    }
+    assertAssigneeCoversDelivery(assignee, gig);
+  }
+
   const interest = await prisma.gigInterest.findFirst({
     where: { gigId, workerId, status: GigInterestStatus.INTERESTED }
   });
@@ -473,6 +561,24 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
 
   await prisma.$transaction(async (tx) => {
     await recheckCourierAuthority(tx, workerId, { delivery: gig.fulfillmentType === "DELIVERY", gigId });
+    const claimed = await tx.gig.updateMany({
+      where: {
+        id: gigId,
+        clientId,
+        status: { in: OPEN_FOR_INTEREST },
+        OR: [{ assignedWorkerId: null }, { assignedWorkerId: workerId }]
+      },
+      data: {
+        status: GigStatus.WORKER_SELECTED,
+        assignedWorkerId: workerId,
+        workerPayoutCents: interest.offeredWorkerPayoutCents ?? gig.workerPayoutCents
+      }
+    });
+    if (claimed.count !== 1) {
+      throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
+        gig: "This gig is no longer available."
+      });
+    }
     await tx.gigInterest.updateMany({
       where: { gigId, workerId: { not: workerId }, status: GigInterestStatus.INTERESTED },
       data: { status: GigInterestStatus.REJECTED }
@@ -480,14 +586,6 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
     await tx.gigInterest.update({
       where: { id: interest.id },
       data: { status: GigInterestStatus.SELECTED }
-    });
-    await tx.gig.update({
-      where: { id: gigId },
-      data: {
-        status: GigStatus.WORKER_SELECTED,
-        assignedWorkerId: workerId,
-        workerPayoutCents: interest.offeredWorkerPayoutCents ?? gig.workerPayoutCents
-      }
     });
   });
 

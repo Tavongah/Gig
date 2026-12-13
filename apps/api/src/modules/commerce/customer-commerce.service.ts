@@ -59,7 +59,7 @@ import {
   type AcceptedUnresolvedRequest
 } from "./unresolved-checkout.service.js";
 import { formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
-import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "../bigie/coverage.service.js";
+import { fulfillmentBlock, throwCoverageBlock } from "../bigie/coverage.service.js";
 import { getMerchantListingDetail } from "./listing-detail.js";
 import {
   catalogOnlyAcc,
@@ -724,6 +724,37 @@ function throwCheckoutPrepError(error: unknown): never {
   throw error;
 }
 
+async function assertDeliveryJourney(input: {
+  lat: number;
+  lng: number;
+  deliveryLabel?: string | null;
+  userId?: string | null;
+  merchantIds?: string[];
+}) {
+  const ids = [...new Set((input.merchantIds ?? []).filter(Boolean))];
+  const merchants = ids.length
+    ? await prisma.merchant.findMany({
+        where: { id: { in: ids } },
+        select: { latitude: true, longitude: true }
+      })
+    : [];
+  const stops = [
+    ...merchants.map((merchant) => ({
+      latitude: Number(merchant.latitude),
+      longitude: Number(merchant.longitude)
+    })),
+    { latitude: input.lat, longitude: input.lng }
+  ];
+  throwCoverageBlock(
+    await fulfillmentBlock({
+      deliveryLabel: input.deliveryLabel,
+      stops,
+      excludeUserId: input.userId,
+      pool: "either"
+    })
+  );
+}
+
 /** One checkout-prep call: location, products, route, and quote — or a human error. */
 export async function prepareCheckout(input: {
   lat: number;
@@ -744,15 +775,6 @@ export async function prepareCheckout(input: {
 }): Promise<Awaited<ReturnType<typeof quoteCart>> | AcceptedUnresolvedRequest> {
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) {
     throw new AppError("Tell us where to deliver.", 400, "LOCATION_REQUIRED");
-  }
-  const coverage = await fulfillmentBlock({
-    deliveryLabel: input.deliveryLabel,
-    latitude: input.lat,
-    longitude: input.lng,
-    excludeUserId: input.userId
-  });
-  if (coverage === NO_BIGIE_AVAILABLE_COPY) {
-    throw new AppError(coverage, 409, "NO_BIGIE_AVAILABLE");
   }
   let lines = input.lines;
   if (isAuthenticatedCartEnabled() && input.userId) {
@@ -781,9 +803,31 @@ export async function prepareCheckout(input: {
     };
     const quoted =
       input.rememberShown === false ? await quoteCart(quoteInput) : await quoteAndRememberCart(quoteInput);
+    if (quoted.deliveryQuoteStatus !== "deferred") {
+      const merchantIds = [
+        ...new Set(
+          quoted.lines
+            .map((line) => line.merchantId)
+            .filter((id): id is string => Boolean(id))
+        )
+      ];
+      await assertDeliveryJourney({
+        lat: input.lat,
+        lng: input.lng,
+        deliveryLabel: input.deliveryLabel,
+        userId: input.userId,
+        merchantIds: merchantIds.length ? merchantIds : quoted.merchant?.id ? [quoted.merchant.id] : []
+      });
+    }
     return quoted;
   } catch (error) {
     if (error instanceof AppError && error.code === "SHOP_NOT_NEARBY" && input.userId) {
+      await assertDeliveryJourney({
+        lat: input.lat,
+        lng: input.lng,
+        deliveryLabel: input.deliveryLabel,
+        userId: input.userId
+      });
       const accepted = await acceptUnresolvedProductRequest({
         userId: input.userId,
         lat: input.lat,
@@ -1125,15 +1169,6 @@ export async function checkoutCatalogDemand(input: {
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) {
     throw new AppError("Tell us where to deliver.", 400, "LOCATION_REQUIRED");
   }
-  const coverage = await fulfillmentBlock({
-    deliveryLabel: input.deliveryLabel,
-    latitude: input.lat,
-    longitude: input.lng,
-    excludeUserId: input.userId
-  });
-  if (coverage === NO_BIGIE_AVAILABLE_COPY) {
-    throw new AppError(coverage, 409, "NO_BIGIE_AVAILABLE");
-  }
   const { normalizeDesiredItems, matchSmartBasket, selectSmartBasket } = await import("./smart-basket.service.js");
   const items = normalizeDesiredItems(input.items);
   if (!items.length) throw new AppError("Your cart is empty.", 400, "EMPTY_BASKET");
@@ -1163,6 +1198,13 @@ export async function checkoutCatalogDemand(input: {
   }
 
   if (complete) {
+    await assertDeliveryJourney({
+      lat: input.lat,
+      lng: input.lng,
+      deliveryLabel: input.deliveryLabel,
+      userId: input.userId,
+      merchantIds: [complete.merchantId]
+    });
     const selected = await selectSmartBasket({
       merchantId: complete.merchantId,
       items,
@@ -1191,6 +1233,12 @@ export async function checkoutCatalogDemand(input: {
     );
   }
 
+  await assertDeliveryJourney({
+    lat: input.lat,
+    lng: input.lng,
+    deliveryLabel: input.deliveryLabel,
+    userId: input.userId
+  });
   const saved = await acceptUnresolvedCatalogRequest({
     userId: input.userId,
     lat: input.lat,

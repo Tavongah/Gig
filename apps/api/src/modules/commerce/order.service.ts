@@ -490,6 +490,21 @@ export async function createConfirmedCommerceOrder(input: {
   if (!merchant.isActive || !merchant.acceptsOrders) {
     throw new AppError("This shop is not available right now.", 409, "MERCHANT_CLOSED");
   }
+  const { throwCoverageBlock, fulfillmentBlock } = await import("../bigie/coverage.service.js");
+  throwCoverageBlock(
+    await fulfillmentBlock(
+      {
+        deliveryLabel: input.deliveryLabel,
+        stops: [
+          { latitude: Number(merchant.latitude), longitude: Number(merchant.longitude) },
+          { latitude: input.deliveryLatitude, longitude: input.deliveryLongitude }
+        ],
+        excludeUserId: customerId,
+        pool: "either"
+      },
+      db
+    )
+  );
 
   const priced = await assertBasketTotalsCurrent({
     merchantId: input.merchantId,

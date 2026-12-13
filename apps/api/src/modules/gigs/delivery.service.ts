@@ -281,6 +281,21 @@ export async function createDelivery(
   const workerPayoutCents = commerceFulfillment ? 0 : breakdown.workerPayoutCents;
   const platformFeeCents = commerceFulfillment ? breakdown.totalCents : breakdown.platformFeeCents;
 
+  if (!commerceFulfillment) {
+    const { fulfillmentBlock, throwCoverageBlock } = await import("../bigie/coverage.service.js");
+    throwCoverageBlock(
+      await fulfillmentBlock({
+        deliveryLabel: parsed.dropoff.formattedAddress,
+        stops: [
+          { latitude: parsed.pickup.latitude, longitude: parsed.pickup.longitude },
+          { latitude: parsed.dropoff.latitude, longitude: parsed.dropoff.longitude }
+        ],
+        excludeUserId: clientId,
+        pool: "either"
+      })
+    );
+  }
+
   const orderSource =
     parsed.orderSource === "WHATSAPP"
       ? OrderSource.WHATSAPP

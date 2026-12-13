@@ -4,18 +4,54 @@
  * A city name is not an allowlist. See docs/duts-nationwide-access.md.
  */
 import { distanceKmBetween } from "./delivery.js";
-import { resolveSupportedPackagePricingCity } from "./pilot-delivery-pricing.js";
 
 export const NO_BIGIE_AVAILABLE_COPY =
   "No Bigie is available near you right now. Please try again later.";
 
-/** Default search radius. BIGIE_SERVICE_RADIUS_KM overrides it. Adding a town does not. */
+/** Default search radius for non-walking transport. BIGIE_SERVICE_RADIUS_KM overrides it. Adding a town does not. */
 export const DEFAULT_BIGIE_SERVICE_RADIUS_KM = 15;
+
+/**
+ * Walking delivery cap. This is not the service radius.
+ * BIGIE_WALKING_MAX_KM overrides it. 15 km must not become the walking distance.
+ */
+export const DEFAULT_WALKING_DELIVERY_MAX_KM = 3;
+
+/** A live ping older than this is not "current". BIGIE_LOCATION_MAX_AGE_MINUTES overrides it. */
+export const DEFAULT_BIGIE_LOCATION_MAX_AGE_MINUTES = 90;
 
 export function parseBigieServiceRadiusKm(raw?: string | null): number {
   const parsed = Number(String(raw ?? "").trim());
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 200) return DEFAULT_BIGIE_SERVICE_RADIUS_KM;
   return parsed;
+}
+
+export function parseWalkingDeliveryMaxKm(raw?: string | null): number {
+  const parsed = Number(String(raw ?? "").trim());
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 50) return DEFAULT_WALKING_DELIVERY_MAX_KM;
+  return parsed;
+}
+
+export function parseBigieLocationMaxAgeMinutes(raw?: string | null): number {
+  const parsed = Number(String(raw ?? "").trim());
+  if (!Number.isFinite(parsed) || parsed < 5 || parsed > 24 * 60) return DEFAULT_BIGIE_LOCATION_MAX_AGE_MINUTES;
+  return parsed;
+}
+
+/** Walker and courier walking share one cap. Bicycle, public transport, and motorized use the service radius. */
+export function isWalkingTransport(method: string | null | undefined): boolean {
+  const key = String(method ?? "")
+    .trim()
+    .toUpperCase();
+  return key === "WALKING" || key === "WALKER";
+}
+
+export function transportCoverageRadiusKm(
+  method: string | null | undefined,
+  serviceRadiusKm: number,
+  walkingMaxKm: number
+): number {
+  return isWalkingTransport(method) ? walkingMaxKm : serviceRadiusKm;
 }
 
 /** Any live account can act as a customer. Suspension and deletion cannot. */
@@ -44,6 +80,13 @@ export type CoverageBigie = {
   approved: boolean;
   /** False when this Bigie already has an active job. */
   free: boolean;
+  /**
+   * Approved ways this person can travel.
+   * Walking stays on the walking cap. Other methods use the service radius.
+   */
+  methods?: readonly string[];
+  /** When set, the ping must be recent. A missing clock still counts as a current pin. */
+  locationUpdatedAt?: Date | string | null;
 };
 
 export function bigieCoversStops(bigie: CoverageBigie, stops: CoverageStop[], radiusKm: number): boolean {
@@ -63,6 +106,93 @@ export function oneEligibleBigieIsEnough(count: number): boolean {
   return count >= 1;
 }
 
+export function bigieLocationIsUsable(
+  bigie: Pick<CoverageBigie, "latitude" | "longitude" | "locationUpdatedAt">,
+  nowMs: number,
+  maxAgeMs: number
+): boolean {
+  if (bigie.latitude == null || bigie.longitude == null) return false;
+  if (!Number.isFinite(bigie.latitude) || !Number.isFinite(bigie.longitude)) return false;
+  if (bigie.locationUpdatedAt == null || bigie.locationUpdatedAt === "") return true;
+  const at =
+    bigie.locationUpdatedAt instanceof Date
+      ? bigie.locationUpdatedAt.getTime()
+      : Date.parse(String(bigie.locationUpdatedAt));
+  if (!Number.isFinite(at)) return false;
+  return nowMs - at <= maxAgeMs && nowMs >= at;
+}
+
+/**
+ * The same person must be able to reach every stop, and the path from the first
+ * stop to the last must fit their cap. The cap is a radius, not an out-and-back budget.
+ */
+export function journeyWithinRadius(
+  origin: { latitude: number; longitude: number },
+  stops: Array<{ latitude: number; longitude: number }>,
+  radiusKm: number
+): boolean {
+  if (!stops.length || !Number.isFinite(radiusKm) || radiusKm <= 0) return false;
+  let legTotal = 0;
+  for (let index = 0; index < stops.length; index += 1) {
+    const stop = stops[index]!;
+    if (distanceKmBetween(origin, stop) > radiusKm + 1e-6) return false;
+    if (index > 0) legTotal += distanceKmBetween(stops[index - 1]!, stop);
+  }
+  return legTotal <= radiusKm + 1e-6;
+}
+
+function finiteStops(stops: CoverageStop[]): Array<{ latitude: number; longitude: number }> {
+  return stops.filter(
+    (stop): stop is { latitude: number; longitude: number } =>
+      Boolean(stop && Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude))
+  );
+}
+
+/**
+ * One approved, free person, with a usable location, whose transport can finish the whole path.
+ * Stops are in journey order (shop or pickup, then the customer).
+ * When `method` is set, only that method counts.
+ */
+export function bigieCoversJourney(
+  bigie: CoverageBigie,
+  stops: CoverageStop[],
+  serviceRadiusKm: number,
+  walkingMaxKm: number,
+  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number }
+): boolean {
+  if (!bigie.approved || !bigie.free) return false;
+  const nowMs = options?.nowMs ?? Date.now();
+  const maxAgeMs = options?.locationMaxAgeMs ?? DEFAULT_BIGIE_LOCATION_MAX_AGE_MINUTES * 60_000;
+  if (!bigieLocationIsUsable(bigie, nowMs, maxAgeMs)) return false;
+  const points = finiteStops(stops);
+  if (!points.length) return false;
+  const origin = { latitude: bigie.latitude as number, longitude: bigie.longitude as number };
+  const requested = String(options?.method ?? "")
+    .trim()
+    .toUpperCase();
+  const methods = (bigie.methods ?? []).map((method) => method.trim().toUpperCase()).filter(Boolean);
+  const usable = requested ? (methods.length === 0 || methods.includes(requested) ? [requested] : []) : methods;
+  if (!usable.length) return false;
+  return usable.some((method) =>
+    journeyWithinRadius(origin, points, transportCoverageRadiusKm(method, serviceRadiusKm, walkingMaxKm))
+  );
+}
+
+/** Counts distinct people who can complete the journey. One is enough. */
+export function countEligibleJourneys(
+  bigies: readonly CoverageBigie[],
+  stops: CoverageStop[],
+  serviceRadiusKm: number,
+  walkingMaxKm: number,
+  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number }
+): number {
+  const ids = new Set<string>();
+  for (const bigie of bigies) {
+    if (bigieCoversJourney(bigie, stops, serviceRadiusKm, walkingMaxKm, options)) ids.add(bigie.userId);
+  }
+  return ids.size;
+}
+
 export function countEligibleBigies(bigies: readonly CoverageBigie[], stops: CoverageStop[], radiusKm: number): number {
   const ids = new Set<string>();
   for (const bigie of bigies) {
@@ -72,8 +202,8 @@ export function countEligibleBigies(bigies: readonly CoverageBigie[], stops: Cov
 }
 
 /**
- * Harare and Gweru keep the order path they already have.
- * Every other place is open when one eligible Bigie covers the stops.
+ * New delivery orders use one rule everywhere.
+ * A city name is not a bypass. Customer pickup does not need a Bigie.
  * A miss is temporary availability, not a permanent city ban.
  */
 export function fulfillmentAllowed(input: {
@@ -81,19 +211,10 @@ export function fulfillmentAllowed(input: {
   latitude?: number | null;
   longitude?: number | null;
   nearbyFreeBigies: number;
-}): { ok: true; via: "existing_area" | "bigie" } | { ok: false; message: typeof NO_BIGIE_AVAILABLE_COPY } {
-  const legacy =
-    input.latitude != null &&
-    input.longitude != null &&
-    Number.isFinite(input.latitude) &&
-    Number.isFinite(input.longitude) &&
-    resolveSupportedPackagePricingCity({
-      deliveryLabel: input.deliveryLabel,
-      typedAddress: input.deliveryLabel,
-      customerLatitude: input.latitude,
-      customerLongitude: input.longitude
-    }) != null;
-  if (legacy) return { ok: true, via: "existing_area" };
+  /** Customer is collecting from the merchant. Do not require a Bigie. */
+  pickup?: boolean;
+}): { ok: true; via: "bigie" | "pickup" } | { ok: false; message: typeof NO_BIGIE_AVAILABLE_COPY } {
+  if (input.pickup) return { ok: true, via: "pickup" };
   if (oneEligibleBigieIsEnough(input.nearbyFreeBigies)) return { ok: true, via: "bigie" };
   return { ok: false, message: NO_BIGIE_AVAILABLE_COPY };
 }

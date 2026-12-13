@@ -140,6 +140,17 @@ async function persist(input: {
     return present(existing);
   }
 
+  const { fulfillmentBlock, throwCoverageBlock } = await import("../bigie/coverage.service.js");
+  throwCoverageBlock(
+    await fulfillmentBlock({
+      deliveryLabel: input.deliveryLabel,
+      latitude: input.lat,
+      longitude: input.lng,
+      excludeUserId: input.userId,
+      pool: "either"
+    })
+  );
+
   try {
     const created = await prisma.commerceCheckout.create({
       data: {
