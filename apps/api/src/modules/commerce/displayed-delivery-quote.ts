@@ -31,6 +31,7 @@ export type DisplayedQuoteCart = {
     quantity: number;
     flavorOptionId?: string | null;
     flavorPreference?: string | null;
+    variationId?: string | null;
   }>;
 };
 
@@ -50,14 +51,11 @@ function integerCents(value: unknown): value is number {
 
 export function displayedDeliveryFingerprint(cart: DisplayedQuoteCart): string {
   const lines = [...cart.lines]
-    .map((line) =>
-      [
-        line.productId,
-        String(line.quantity),
-        line.flavorOptionId ?? "",
-        line.flavorPreference ?? ""
-      ].join("~")
-    )
+    .map((line) => {
+      const parts = [line.productId, String(line.quantity), line.flavorOptionId ?? "", line.flavorPreference ?? ""];
+      if (line.variationId) parts.push(line.variationId);
+      return parts.join("~");
+    })
     .sort();
   const payload = JSON.stringify([
     cart.userId,

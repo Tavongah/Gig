@@ -293,6 +293,7 @@ export {
   upsertProductSchema,
   LISTING_IMAGE_LIMIT,
   listingImageInputSchema,
+  listingVariationInputSchema,
   DEFAULT_MARKETPLACE_MERCHANT_RADIUS_KM,
   PILOT_READY_MIN_PRODUCTS,
   type MerchantCategory,

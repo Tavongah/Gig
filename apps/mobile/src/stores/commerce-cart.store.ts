@@ -35,11 +35,15 @@ export type CartLine = {
   flavorOptionId?: string | null;
   flavorName?: string | null;
   flavorPreference?: "ANY" | "SPECIFIC" | null;
+  variationId?: string | null;
+  variationLabel?: string | null;
   serverItemId?: string;
 };
 
-export function cartLineKey(line: Pick<CartLine, "productId" | "flavorOptionId">): string {
-  return cartLineIdentity(line.productId, line.flavorOptionId);
+export function cartLineKey(
+  line: Pick<CartLine, "productId" | "flavorOptionId"> & { variationId?: string | null }
+): string {
+  return cartLineIdentity(line.productId, line.flavorOptionId, line.variationId);
 }
 
 export type PersistedCart = {

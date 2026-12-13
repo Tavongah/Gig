@@ -278,9 +278,10 @@ export async function handleMerchantWhatsAppMessage(
             `#${o.orderNumber} · ${friendlyMerchantOrderStatus(o.status)} · ${money(o.subtotalCents)} · ${o.items
               .map((i) => {
                 const flavor = formatFlavorFulfillmentLine(i.flavorPreference, i.flavorNameSnapshot);
+                const option = i.variationLabelSnapshot ? ` ${i.variationLabelSnapshot}` : "";
                 return flavor
-                  ? `${i.quantity}×${i.productNameSnapshot} (${flavor})`
-                  : `${i.quantity}×${i.productNameSnapshot}`;
+                  ? `${i.quantity}×${i.productNameSnapshot}${option} (${flavor})`
+                  : `${i.quantity}×${i.productNameSnapshot}${option}`;
               })
               .join(", ")}`
         )

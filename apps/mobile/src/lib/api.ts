@@ -298,7 +298,7 @@ export interface GigDetail {
   };
   commercePickup?: {
     shopName: string;
-    items: Array<{ name: string; quantity: number; flavorLine?: string | null }>;
+    items: Array<{ name: string; quantity: number; flavorLine?: string | null; variationLine?: string | null }>;
     merchantConfirmed: boolean;
     confirmationRequired: boolean;
     itemsConfirmed: boolean;
@@ -1314,6 +1314,16 @@ export const api = {
         available?: boolean;
         quantityApprox?: number | null;
         flavors?: Array<{ id: string; name: string; sortOrder: number }>;
+        variations?: Array<{
+          id: string;
+          color: string | null;
+          size: string | null;
+          label: string;
+          priceCents: number | null;
+          quantity: number | null;
+          available: boolean;
+          imageUrl: string | null;
+        }>;
       };
       offers: Array<{
         productId: string;
@@ -1400,6 +1410,7 @@ export const api = {
         quantity: number;
         flavorOptionId?: string | null;
         flavorPreference?: "ANY" | "SPECIFIC" | null;
+        variationId?: string | null;
       }>;
     },
     token?: string
@@ -1416,6 +1427,8 @@ export const api = {
         flavorOptionId?: string | null;
         flavorName?: string | null;
         flavorPreference?: string | null;
+        variationId?: string | null;
+        variationLabel?: string | null;
       }>;
       subtotalCents: number;
       deliveryFeeCents: number;
@@ -1444,6 +1457,7 @@ export const api = {
         quantity: number;
         flavorOptionId?: string | null;
         flavorPreference?: "ANY" | "SPECIFIC" | null;
+        variationId?: string | null;
       }>;
     },
     token?: string
@@ -1460,6 +1474,8 @@ export const api = {
         flavorOptionId?: string | null;
         flavorPreference?: string | null;
         flavorName?: string | null;
+        variationId?: string | null;
+        variationLabel?: string | null;
       }>;
       subtotalCents: number;
       deliveryFeeCents: number;
@@ -1547,6 +1563,7 @@ export const api = {
         quantity: number;
         flavorOptionId?: string | null;
         flavorPreference?: "ANY" | "SPECIFIC" | null;
+        variationId?: string | null;
       }>;
       paymentMethod?: "CASH" | "ECOCASH" | "ONEMONEY";
       customerPhone?: string;
@@ -1690,6 +1707,7 @@ export const api = {
           lineTotalCents: number;
           shopName?: string;
           flavorLine?: string | null;
+          variationLine?: string | null;
         }>;
         deliveryStatus: string | null;
         shopCount?: number;
@@ -1704,6 +1722,7 @@ export const api = {
       quantity: number;
       flavorOptionId?: string | null;
       flavorPreference?: "ANY" | "SPECIFIC" | null;
+      variationId?: string | null;
     }>;
   }) =>
     request<{

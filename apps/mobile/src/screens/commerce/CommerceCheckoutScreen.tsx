@@ -291,6 +291,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
                     <Text className="text-base text-ink">
                       {line.quantity}× {line.productName}
                     </Text>
+                    {line.variationLabel ? <Text className="text-xs text-muted">{line.variationLabel}</Text> : null}
                     {formatFlavorCustomerLine(line.flavorPreference, line.flavorName) ? (
                       <Text className="text-xs text-muted">
                         {formatFlavorCustomerLine(line.flavorPreference, line.flavorName)}
@@ -306,6 +307,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
                     <Text className="text-base text-ink">
                       {line.quantity}× {line.name}
                     </Text>
+                    {line.variationLabel ? <Text className="text-xs text-muted">{line.variationLabel}</Text> : null}
                     {formatFlavorCustomerLine(line.flavorPreference, line.flavorName) ? (
                       <Text className="text-xs text-muted">
                         {formatFlavorCustomerLine(line.flavorPreference, line.flavorName)}

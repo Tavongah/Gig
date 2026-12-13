@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -30,6 +30,9 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const pendingRef = useRef<string | null>(null);
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(null);
+  const [selectedVariationId, setSelectedVariationId] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [optionError, setOptionError] = useState("");
   const [qty, setQty] = useState(1);
   const { width } = useWindowDimensions();
   const webColumns = width >= 768;
@@ -61,6 +64,13 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const pilot = pilotQuery.data?.offer;
 
   const product = detailQuery.data?.product;
+  const variations = product?.variations ?? [];
+  const selectedVariation = variations.find((row) => row.id === selectedVariationId) ?? null;
+  useEffect(() => {
+    setSelectedVariationId(null);
+    setSelectedColor(null);
+    setOptionError("");
+  }, [product?.productId]);
   const offers = detailQuery.data?.offers ?? [];
   const flavors = product?.flavors ?? [];
   const alcoholOk = alcoholPurchaseAllowed(product?.category);
@@ -191,6 +201,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   function addFromOffer(offer: (typeof offers)[number]) {
     if (!product) return Promise.resolve(false);
     if (!alcoholPurchaseAllowed(product.category)) return Promise.resolve(false);
+    if (variations.length && (!selectedVariation || !selectedVariation.available)) {
+      setOptionError("Choose a color or size.");
+      return Promise.resolve(false);
+    }
     if (browse.isGuest) logDutsFlow("GUEST_ADD_TO_CART");
     const flavor = selectedFlavor();
     return tryAddOfferToCart(
@@ -198,15 +212,17 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         productId: offer.productId,
         catalogProductId: product.catalogProductId,
         name: product.name,
-        imageUrl: product.imageUrl,
+        imageUrl: selectedVariation?.imageUrl || product.imageUrl,
         sizeLabel: product.sizeLabel,
-        unitPriceCents: offer.priceCents,
+        unitPriceCents: selectedVariation?.priceCents ?? offer.priceCents,
         merchantId: offer.merchantId,
         merchantName: offer.merchantName,
         quantity: qty,
         flavorOptionId: flavor.flavorOptionId,
         flavorName: flavor.flavorName,
-        flavorPreference: flavor.flavorPreference
+        flavorPreference: flavor.flavorPreference,
+        variationId: selectedVariation?.id ?? null,
+        variationLabel: selectedVariation?.label ?? null
       },
       browse.geo,
       browse.token
@@ -252,9 +268,16 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const listingScoped = Boolean(route.params.productId || detailQuery.data?.listingScoped);
   const primaryOffer = listingScoped || offers.length === 1 ? offers[0] ?? null : null;
-  const priceCents = product?.priceCents ?? (purchasable ? fromPriceCents : null);
+  const priceCents =
+    selectedVariation?.priceCents ?? product?.priceCents ?? (purchasable ? fromPriceCents : null);
   const stockLabel = !product?.productId
     ? null
+    : selectedVariation
+      ? selectedVariation.available
+        ? selectedVariation.quantity != null
+          ? `${selectedVariation.quantity} in stock`
+          : "In stock"
+        : "Unavailable"
     : product.available === false || product.quantityApprox === 0
       ? "Out of stock"
       : typeof product.quantityApprox === "number"
@@ -267,8 +290,9 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   );
   const columns = webColumns;
 
-  const galleryImages =
-    product?.images?.length
+  const galleryImages = selectedVariation?.imageUrl
+    ? [{ url: selectedVariation.imageUrl, isPrimary: true }, ...(product?.images ?? [])]
+    : product?.images?.length
       ? product.images
       : heroImage
         ? [{ url: heroImage, isPrimary: true }]
@@ -280,6 +304,79 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   ) : (
     <ListingGallery images={galleryImages} name={product?.name ?? pilot?.productName ?? "Product"} />
   );
+
+  const colors = [...new Set(variations.map((row) => row.color).filter((value): value is string => Boolean(value)))];
+  const sizes = [
+    ...new Set(
+      variations
+        .filter((row) => !colors.length || row.color === selectedColor)
+        .map((row) => row.size)
+        .filter((value): value is string => Boolean(value))
+    )
+  ];
+  function chooseVariation(color: string | null, size: string | null) {
+    setSelectedColor(color);
+    const match = variations.find(
+      (row) => (row.color ?? null) === color && (row.size ?? null) === size && row.available
+    );
+    setSelectedVariationId(match?.id ?? null);
+    setOptionError("");
+  }
+  function variationChip(label: string, on: boolean, disabled: boolean, onPress: () => void) {
+    return (
+      <Pressable
+        key={label}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: on, disabled }}
+        className="min-h-[36px] items-center justify-center rounded-full border px-3"
+        style={{
+          borderColor: on ? DUTS.purple : DUTS.border,
+          backgroundColor: on ? DUTS.purple : "#FFFFFF",
+          opacity: disabled ? 0.4 : 1
+        }}
+      >
+        <Text className="text-sm font-bold" style={{ color: on ? "#FFFFFF" : DUTS.ink }}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  }
+  const variationPicker = variations.length ? (
+    <View className="gap-2">
+      {colors.length ? (
+        <View className="gap-1">
+          <Text className="text-sm font-bold text-ink">Color</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {colors.map((color) => {
+              const open = variations.some((row) => row.color === color && row.available);
+              const on = selectedColor === color;
+              return variationChip(color, on, !open, () => {
+                const options = variations.filter((row) => row.color === color && row.available);
+                const onlySize = options.length === 1 ? options[0]?.size ?? null : null;
+                chooseVariation(color, onlySize);
+              });
+            })}
+          </View>
+        </View>
+      ) : null}
+      {sizes.length ? (
+        <View className="gap-1">
+          <Text className="text-sm font-bold text-ink">Size</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {sizes.map((size) => {
+              const color = colors.length ? selectedColor : null;
+              const row = variations.find((item) => (item.color ?? null) === color && item.size === size);
+              const on = selectedVariation?.size === size && (!colors.length || selectedVariation?.color === color);
+              return variationChip(size, on, !row?.available, () => chooseVariation(color, size));
+            })}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
 
   const flavorPicker = flavors.length ? (
     <View className="gap-2">
@@ -359,6 +456,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         </Pressable>
       ) : null}
       {stockLabel ? <Text className="text-sm font-semibold text-ink">{stockLabel}</Text> : null}
+      {variationPicker}
+      {optionError ? <Text className="text-sm font-semibold text-ink">{optionError}</Text> : null}
       {product.category && !alcoholOk ? (
         <Text className="text-sm text-muted">Alcohol ordering is coming at launch.</Text>
       ) : purchasable && smartBasket ? (

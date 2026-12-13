@@ -45,6 +45,23 @@ type ProductRow = {
   catalogProductId?: string | null;
   imageUrl?: string | null;
   images?: Array<{ url: string; sortOrder: number; isPrimary: boolean }>;
+  variations?: Array<{
+    color: string | null;
+    size: string | null;
+    priceCents: number | null;
+    quantity: number | null;
+    available: boolean;
+    imageUrl: string | null;
+  }>;
+};
+
+type VariationDraft = {
+  color: string;
+  size: string;
+  price: string;
+  quantity: string;
+  available: boolean;
+  imageUrl: string;
 };
 
 const LISTING_IMAGE_LIMIT = 10;
@@ -133,6 +150,7 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const [editPrice, setEditPrice] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
   const [editImages, setEditImages] = useState<ListingImageDraft[]>([]);
+  const [editVariations, setEditVariations] = useState<VariationDraft[]>([]);
   const [extraImageUrls, setExtraImageUrls] = useState<string[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
@@ -376,7 +394,18 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
           available: editAvailable,
           currency: "usd",
           searchAliases: editingOffer.searchAliases ?? [],
-          images
+          images,
+          variations: editVariations
+            .map((row, index) => ({
+              color: row.color.trim() || null,
+              size: row.size.trim() || null,
+              priceCents: row.price.trim() ? Math.round(Number(row.price) * 100) : null,
+              quantity: row.quantity.trim() ? Number(row.quantity) : null,
+              available: row.available,
+              imageUrl: row.imageUrl.trim() || null,
+              sortOrder: index
+            }))
+            .filter((row) => row.color || row.size)
         })
       });
     },
@@ -814,6 +843,93 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                       <p className="muted">10 photo limit</p>
                     )}
                   </div>
+                  <div className="stack">
+                    <span>Options</span>
+                    <p className="muted">Leave this empty for a product with one price. Add a color, a size, or both.</p>
+                    {editVariations.map((row, index) => (
+                      <div key={index} className="stack">
+                        <input
+                          value={row.color}
+                          placeholder="Color"
+                          onChange={(e) =>
+                            setEditVariations((rows) => rows.map((item, i) => (i === index ? { ...item, color: e.target.value } : item)))
+                          }
+                        />
+                        <input
+                          value={row.size}
+                          placeholder="Size"
+                          onChange={(e) =>
+                            setEditVariations((rows) => rows.map((item, i) => (i === index ? { ...item, size: e.target.value } : item)))
+                          }
+                        />
+                        <input
+                          value={row.price}
+                          placeholder="Price override"
+                          inputMode="decimal"
+                          onChange={(e) =>
+                            setEditVariations((rows) => rows.map((item, i) => (i === index ? { ...item, price: e.target.value } : item)))
+                          }
+                        />
+                        <input
+                          value={row.quantity}
+                          placeholder="Quantity"
+                          inputMode="numeric"
+                          onChange={(e) =>
+                            setEditVariations((rows) => rows.map((item, i) => (i === index ? { ...item, quantity: e.target.value } : item)))
+                          }
+                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={row.available}
+                            onChange={(e) =>
+                              setEditVariations((rows) =>
+                                rows.map((item, i) => (i === index ? { ...item, available: e.target.checked } : item))
+                              )
+                            }
+                          />{" "}
+                          Available
+                        </label>
+                        <label className="btn-secondary">
+                          {row.imageUrl ? "Replace option photo" : "Option photo"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] ?? null;
+                              e.target.value = "";
+                              if (!file) return;
+                              void uploadCatalogImage(apiRequest, file)
+                                .then((url) =>
+                                  setEditVariations((rows) => rows.map((item, i) => (i === index ? { ...item, imageUrl: url } : item)))
+                                )
+                                .catch((err: unknown) => setNotice(friendlyApiError(err, "Photo couldn't be uploaded. Please try again.")));
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setEditVariations((rows) => rows.filter((_, i) => i !== index))}
+                        >
+                          Remove option
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() =>
+                        setEditVariations((rows) => [
+                          ...rows,
+                          { color: "", size: "", price: "", quantity: "", available: true, imageUrl: "" }
+                        ])
+                      }
+                    >
+                      Add option
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1186,6 +1302,16 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                           setEditPrice((p.priceCents / 100).toFixed(2));
                           setEditAvailable(p.available);
                           setEditImages(draftsFromProduct(p));
+                          setEditVariations(
+                            (p.variations ?? []).map((row) => ({
+                              color: row.color ?? "",
+                              size: row.size ?? "",
+                              price: row.priceCents != null ? (row.priceCents / 100).toFixed(2) : "",
+                              quantity: row.quantity != null ? String(row.quantity) : "",
+                              available: row.available,
+                              imageUrl: row.imageUrl ?? ""
+                            }))
+                          );
                           setShopView("edit-offer");
                           setNotice("");
                         }}

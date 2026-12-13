@@ -30,8 +30,14 @@ export function normalizeFlavorName(value: string): string {
     .trim();
 }
 
-export function cartLineIdentity(productId: string, flavorOptionId?: string | null): string {
-  return `${productId}::${flavorOptionId?.trim() || "ANY"}`;
+export function cartLineIdentity(
+  productId: string,
+  flavorOptionId?: string | null,
+  variationId?: string | null
+): string {
+  const base = `${productId}::${flavorOptionId?.trim() || "ANY"}`;
+  const variation = variationId?.trim();
+  return variation ? `${base}::${variation}` : base;
 }
 
 export function resolveFlavorPreference(input: {

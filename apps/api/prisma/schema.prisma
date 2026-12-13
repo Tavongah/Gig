@@ -1099,6 +1099,8 @@ model Product {
   archived         Boolean         @default(false)
   /** Seller gallery. imageUrl stays the primary mirror for older clients. */
   images           ProductImage[]
+  /** Optional color/size options. Missing rows mean a simple product. */
+  variations       ProductVariation[]
   flavorAvailability ProductFlavorAvailability[]
   orderItems       CommerceOrderItem[]
   sourcedCheckoutLines CommerceCheckoutLine[] @relation("CheckoutLineSourceProduct")
@@ -1120,6 +1122,25 @@ model ProductImage {
   sortOrder Int      @default(0)
   isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  @@index([productId, sortOrder])
+}
+
+/** Optional color, size, or color+size option for one merchant listing. */
+model ProductVariation {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color      String?
+  size       String?
+  priceCents Int?
+  quantity   Int?
+  available  Boolean  @default(true)
+  imageUrl   String?
+  sortOrder  Int      @default(0)
+  orderItems CommerceOrderItem[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([productId, sortOrder])
 }
@@ -1617,6 +1638,9 @@ model CommerceOrderItem {
   flavorOptionId       String?
   flavorNameSnapshot   String?
   flavorPreference     String?
+  variationId          String?
+  variation            ProductVariation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
+  variationLabelSnapshot String?
   quantity             Int
   unitPriceCents       Int
   lineTotalCents       Int

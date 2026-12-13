@@ -214,7 +214,8 @@ const quoteSchema = z
           productId: z.string().uuid(),
           quantity: z.number().int().min(1).max(99),
           flavorOptionId: z.string().uuid().nullable().optional(),
-          flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional()
+          flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional(),
+          variationId: z.string().uuid().nullable().optional()
         })
       )
       .min(1)
@@ -385,7 +386,8 @@ const prepareSchema = z.object({
         productId: z.string().uuid(),
         quantity: z.number().int().min(1).max(99),
         flavorOptionId: z.string().uuid().nullable().optional(),
-        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional()
+        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional(),
+        variationId: z.string().uuid().nullable().optional()
       })
     )
     .min(1)
@@ -424,7 +426,8 @@ const handoffSchema = z.object({
         productId: z.string().uuid(),
         quantity: z.number().int().min(1).max(99),
         flavorOptionId: z.string().uuid().nullable().optional(),
-        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional()
+        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional(),
+        variationId: z.string().uuid().nullable().optional()
       })
     )
     .min(1)
@@ -457,7 +460,8 @@ const checkoutSchema = z.object({
         productId: z.string().uuid(),
         quantity: z.number().int().min(1).max(99),
         flavorOptionId: z.string().uuid().nullable().optional(),
-        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional()
+        flavorPreference: z.enum(["ANY", "SPECIFIC"]).nullable().optional(),
+        variationId: z.string().uuid().nullable().optional()
       })
     )
     .min(1)

@@ -342,6 +342,7 @@ export function CartScreen() {
         </View>
         <View className="flex-1">
           <Text className="text-base font-bold text-ink">{priced?.productName ?? line.name}</Text>
+          {line.variationLabel ? <Text className="text-xs text-muted">{line.variationLabel}</Text> : null}
           {line.sizeLabel ? <Text className="text-xs text-muted">{line.sizeLabel}</Text> : null}
           {flavor ? <Text className="text-xs text-muted">{flavor}</Text> : null}
           <Text className="mt-1 text-sm font-extrabold text-ink">${(lineTotal / 100).toFixed(2)}</Text>

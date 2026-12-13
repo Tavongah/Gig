@@ -21,6 +21,7 @@ export type GuestHandoffBasket = {
     quantity: number;
     flavorOptionId?: string | null;
     flavorPreference?: "ANY" | "SPECIFIC" | null;
+    variationId?: string | null;
   }>;
 };
 
@@ -60,6 +61,7 @@ export async function createGuestHandoff(input: {
     quantity: number;
     flavorOptionId?: string | null;
     flavorPreference?: "ANY" | "SPECIFIC" | null;
+    variationId?: string | null;
   }>;
 }) {
   const quote = await quoteCart({
@@ -80,7 +82,8 @@ export async function createGuestHandoff(input: {
           productId: l.productId,
           quantity: l.quantity,
           flavorOptionId: l.flavorOptionId ?? null,
-          flavorPreference: l.flavorPreference ?? null
+          flavorPreference: l.flavorPreference ?? null,
+          variationId: l.variationId ?? null
         }))
       },
       shoppingAreaId: input.shoppingAreaId?.trim() || null,
@@ -191,7 +194,9 @@ export async function applyGuestHandoffToConversation(input: {
       merchantId: l.merchantId,
       flavorOptionId: l.flavorOptionId ?? null,
       flavorName: l.flavorName ?? null,
-      flavorPreference: l.flavorPreference ?? null
+      flavorPreference: l.flavorPreference ?? null,
+      variationId: l.variationId ?? null,
+      variationLabel: l.variationLabel ?? null
     })),
     requestedItems: quote.lines.map((l) => ({ query: l.productName, quantity: l.quantity })),
     draftLines: undefined,

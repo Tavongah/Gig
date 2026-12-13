@@ -249,6 +249,21 @@ export const listingImageInputSchema = z.object({
   isPrimary: z.boolean().optional()
 });
 
+/** Omitted variationId on quote/checkout keeps the listing price. */
+export const listingVariationInputSchema = z
+  .object({
+    color: z.string().max(40).optional().nullable(),
+    size: z.string().max(40).optional().nullable(),
+    priceCents: z.number().int().min(1).max(10_000_000).optional().nullable(),
+    quantity: z.number().int().min(0).max(100_000).optional().nullable(),
+    available: z.boolean().optional(),
+    imageUrl: z.string().url().max(2048).optional().nullable(),
+    sortOrder: z.number().int().min(0).max(100).optional()
+  })
+  .refine((row) => Boolean(row.color?.trim() || row.size?.trim()), {
+    message: "Add a color or a size."
+  });
+
 export const upsertProductSchema = z.object({
   name: z.string().min(1).max(160),
   description: z.string().max(500).optional(),
@@ -261,6 +276,8 @@ export const upsertProductSchema = z.object({
   imageUrl: z.string().url().max(2048).optional(),
   /** Omitted leaves the current gallery alone. An empty array clears it. */
   images: z.array(listingImageInputSchema).max(LISTING_IMAGE_LIMIT).optional(),
+  /** Omitted leaves current options alone. An empty array clears them. */
+  variations: z.array(listingVariationInputSchema).max(40).optional(),
   searchAliases: z.array(z.string().max(80)).max(20).default([])
 });
 

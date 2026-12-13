@@ -11,6 +11,7 @@ import {
 import { MerchantCategory, type Merchant, type Product } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { replaceListingImages } from "./listing-images.js";
+import { replaceListingVariations } from "./listing-variations.js";
 import { AppError } from "../../lib/errors.js";
 import { normalizePhoneNumber } from "../auth/access.service.js";
 
@@ -221,9 +222,13 @@ export async function upsertProductForMerchant(
       await ensureCatalogLinkForProduct(updated.id);
     }
     if (parsed.images) await replaceListingImages(updated.id, parsed.images);
+    if (parsed.variations) await replaceListingVariations(updated.id, parsed.variations);
     return prisma.product.findUniqueOrThrow({
       where: { id: updated.id },
-      include: { images: { orderBy: { sortOrder: "asc" } } }
+      include: {
+        images: { orderBy: { sortOrder: "asc" } },
+        variations: { orderBy: { sortOrder: "asc" } }
+      }
     });
   }
 
@@ -246,9 +251,13 @@ export async function upsertProductForMerchant(
   const { ensureCatalogLinkForProduct } = await import("./catalog.service.js");
   await ensureCatalogLinkForProduct(created.id);
   if (parsed.images) await replaceListingImages(created.id, parsed.images);
+  if (parsed.variations) await replaceListingVariations(created.id, parsed.variations);
   return prisma.product.findUniqueOrThrow({
     where: { id: created.id },
-    include: { images: { orderBy: { sortOrder: "asc" } } }
+    include: {
+      images: { orderBy: { sortOrder: "asc" } },
+      variations: { orderBy: { sortOrder: "asc" } }
+    }
   });
 }
 
@@ -275,7 +284,10 @@ export async function listMerchantProducts(merchantId: string, includeUnavailabl
       archived: false,
       ...(includeUnavailable ? {} : { available: true })
     },
-    include: { images: { orderBy: { sortOrder: "asc" } } },
+    include: {
+      images: { orderBy: { sortOrder: "asc" } },
+      variations: { orderBy: { sortOrder: "asc" } }
+    },
     orderBy: { name: "asc" }
   });
 }
@@ -498,6 +510,8 @@ export type BasketLine = {
   flavorOptionId?: string | null;
   flavorName?: string | null;
   flavorPreference?: "ANY" | "SPECIFIC" | null;
+  variationId?: string | null;
+  variationLabel?: string | null;
 };
 
 /**

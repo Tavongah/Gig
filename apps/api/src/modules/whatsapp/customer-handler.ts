@@ -808,7 +808,7 @@ function cartLinesForDisplay(ctx: ConversationContext) {
     return ctx.lockedProductLines.map((l) => ({
       quantity: l.quantity,
       ...displayNameWithFlavor({
-        productName: l.productName,
+        productName: l.variationLabel ? `${l.productName} (${l.variationLabel})` : l.productName,
         flavorPreference: l.flavorPreference,
         flavorName: l.flavorName
       }),
@@ -819,7 +819,7 @@ function cartLinesForDisplay(ctx: ConversationContext) {
     return ctx.draftLines.map((l) => ({
       quantity: l.quantity,
       ...displayNameWithFlavor({
-        productName: l.productName,
+        productName: l.variationLabel ? `${l.productName} (${l.variationLabel})` : l.productName,
         flavorPreference: l.flavorPreference,
         flavorName: l.flavorName
       }),
@@ -1589,7 +1589,8 @@ async function buildAndPresentQuote(
           productId: l.productId,
           quantity: l.quantity,
           flavorOptionId: l.flavorOptionId ?? null,
-          flavorPreference: l.flavorPreference ?? null
+          flavorPreference: l.flavorPreference ?? null,
+          variationId: l.variationId ?? null
         })),
         preferredMerchantId: preferredId
       });

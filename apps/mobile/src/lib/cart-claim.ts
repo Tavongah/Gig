@@ -129,6 +129,7 @@ export function planCartClaim(input: {
 type MergeLine = {
   productId: string;
   flavorOptionId?: string | null;
+  variationId?: string | null;
   quantity: number;
   unitPriceCents: number;
   sellerOfferId?: string | null;
@@ -147,8 +148,10 @@ export function mergeSameShopCart<T extends MergeLine>(
 ): { lines: T[]; merchantId: string | null; merchantName: string | null } {
   const lines = saved.lines.map((line) => ({ ...line }));
   for (const incoming of guest.lines) {
-    const key = cartLineIdentity(incoming.productId, incoming.flavorOptionId);
-    const existing = lines.find((line) => cartLineIdentity(line.productId, line.flavorOptionId) === key);
+    const key = cartLineIdentity(incoming.productId, incoming.flavorOptionId, incoming.variationId);
+    const existing = lines.find(
+      (line) => cartLineIdentity(line.productId, line.flavorOptionId, line.variationId) === key
+    );
     if (!existing) {
       lines.push({ ...incoming });
       continue;

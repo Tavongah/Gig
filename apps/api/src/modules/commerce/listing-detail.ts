@@ -25,6 +25,7 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { browserAccessibleMediaUrl } from "../../lib/catalog-media.js";
 import { presentListingImages } from "./listing-images.js";
+import { presentListingVariations } from "./listing-variations.js";
 import { presentStorefrontCard, type StorefrontAcc } from "./storefront-catalog.js";
 
 export type ListingRecommendRow = {
@@ -111,6 +112,7 @@ export async function getMerchantListingDetail(input: {
     include: {
       merchant: true,
       images: { orderBy: { sortOrder: "asc" } },
+      variations: { orderBy: { sortOrder: "asc" } },
       catalogProduct: { include: { flavorOptions: { where: { active: true }, orderBy: { sortOrder: "asc" } } } }
     }
   });
@@ -232,6 +234,7 @@ export async function getMerchantListingDetail(input: {
       description,
       imageUrl,
       images,
+      variations: presentListingVariations(product.variations),
       priceCents: product.priceCents,
       currency: product.currency,
       available: product.available && merchantOpen,

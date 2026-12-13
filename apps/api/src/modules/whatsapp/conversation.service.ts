@@ -47,6 +47,8 @@ export type ConversationContext = {
     flavorOptionId?: string | null;
     flavorName?: string | null;
     flavorPreference?: "ANY" | "SPECIFIC" | null;
+    variationId?: string | null;
+    variationLabel?: string | null;
   }>;
   pendingFlavorChoices?: Array<{
     productId: string;
@@ -125,6 +127,8 @@ export type ConversationContext = {
     flavorOptionId?: string | null;
     flavorName?: string | null;
     flavorPreference?: "ANY" | "SPECIFIC" | null;
+    variationId?: string | null;
+    variationLabel?: string | null;
   }>;
   merchantId?: string;
   previousMerchantId?: string;

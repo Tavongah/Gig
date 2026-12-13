@@ -71,6 +71,7 @@ type OrderForNotify = CommerceOrder & {
     lineTotalCents: number;
     flavorPreference?: string | null;
     flavorNameSnapshot?: string | null;
+    variationLabelSnapshot?: string | null;
   }>;
   checkout?: { checkoutNumber: number } | null;
   fulfillmentLabel?: string | null;
@@ -93,9 +94,10 @@ function buildBody(order: OrderForNotify): string {
     displayRef,
     lines: order.items.map((i) => {
       const flavor = formatFlavorFulfillmentLine(i.flavorPreference, i.flavorNameSnapshot);
+      const option = i.variationLabelSnapshot ? ` (${i.variationLabelSnapshot})` : "";
       return flavor
-        ? `${i.quantity} × ${i.productNameSnapshot}\n${flavor}`
-        : `${i.quantity} × ${i.productNameSnapshot}`;
+        ? `${i.quantity} × ${i.productNameSnapshot}${option}\n${flavor}`
+        : `${i.quantity} × ${i.productNameSnapshot}${option}`;
     }),
     itemsTotalCents: order.subtotalCents,
     totalCents: order.totalCents

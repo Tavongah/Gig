@@ -479,7 +479,13 @@ export async function quoteCart(input: {
   lat?: number;
   lng?: number;
   deferDelivery?: boolean;
-  lines: Array<{ productId: string; quantity: number; flavorOptionId?: string | null; flavorPreference?: string | null }>;
+  lines: Array<{
+    productId: string;
+    quantity: number;
+    flavorOptionId?: string | null;
+    flavorPreference?: string | null;
+    variationId?: string | null;
+  }>;
   preferredMerchantId?: string;
   locationMode?: string | null;
   deliveryPrecision?: string | null;
@@ -510,22 +516,26 @@ export async function quoteCart(input: {
     merchantIds.add(product.merchantId);
     const qty = Math.max(1, Math.min(99, Math.floor(line.quantity)));
     const { resolveLineFlavor } = await import("./flavor.service.js");
+    const { priceListingLine } = await import("./listing-variations.js");
     const flavor = await resolveLineFlavor({
       catalogProductId: product.catalogProductId,
       productId: product.id,
       flavorOptionId: line.flavorOptionId,
       flavorPreference: line.flavorPreference
     });
+    const priced = await priceListingLine(prisma, product, { variationId: line.variationId, quantity: qty });
     basketLines.push({
       productId: product.id,
       productName: product.catalogProduct?.name ?? product.name,
       quantity: qty,
-      unitPriceCents: product.priceCents,
-      lineTotalCents: product.priceCents * qty,
+      unitPriceCents: priced.unitPriceCents,
+      lineTotalCents: priced.unitPriceCents * qty,
       merchantId: product.merchantId,
       flavorOptionId: flavor.flavorOptionId,
       flavorName: flavor.flavorName,
-      flavorPreference: flavor.flavorPreference
+      flavorPreference: flavor.flavorPreference,
+      variationId: priced.variationId,
+      variationLabel: priced.variationLabel
     });
   }
 
@@ -692,7 +702,8 @@ const CHECKOUT_PREP_COPY: Record<string, string> = {
   MULTI_STORE_BASKET: "Your basket has items from more than one shop. Keep one shop per order.",
   ROUTE_NOT_ELIGIBLE:
     "This shop is too far from the shops already in your delivery. You can place it as a separate order.",
-  ALCOHOL_DISABLED: "Alcohol ordering isn't available yet."
+  ALCOHOL_DISABLED: "Alcohol ordering isn't available yet.",
+  VARIATION_UNAVAILABLE: "That option is unavailable."
 };
 
 function throwCheckoutPrepError(error: unknown): never {
@@ -707,7 +718,13 @@ function throwCheckoutPrepError(error: unknown): never {
 export async function prepareCheckout(input: {
   lat: number;
   lng: number;
-  lines: Array<{ productId: string; quantity: number; flavorOptionId?: string | null; flavorPreference?: string | null }>;
+  lines: Array<{
+    productId: string;
+    quantity: number;
+    flavorOptionId?: string | null;
+    flavorPreference?: string | null;
+    variationId?: string | null;
+  }>;
   locationMode?: string | null;
   deliveryPrecision?: string | null;
   deliveryLabel?: string | null;
@@ -783,7 +800,13 @@ export async function checkoutCart(input: {
   lat: number;
   lng: number;
   deliveryLabel: string;
-  lines: Array<{ productId: string; quantity: number; flavorOptionId?: string | null; flavorPreference?: string | null }>;
+  lines: Array<{
+    productId: string;
+    quantity: number;
+    flavorOptionId?: string | null;
+    flavorPreference?: string | null;
+    variationId?: string | null;
+  }>;
   paymentMethod?: string;
   customerPhone?: string;
   locationMode?: string | null;
@@ -1523,7 +1546,8 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
         quantity: i.quantity,
         unitPriceCents: i.unitPriceCents,
         lineTotalCents: i.lineTotalCents,
-        flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot)
+        flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot),
+        variationLine: i.variationLabelSnapshot
       })),
       deliveryStatus: order.linkedDeliveryGig?.status ?? null
     }

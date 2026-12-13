@@ -283,25 +283,25 @@ export async function assertBasketTotalsCurrent(input: {
     if (!canPurchaseStorefrontCategory(product.catalogProduct?.category ?? product.category, alcoholEnabled)) {
       throw new AppError("Alcohol ordering isn't available yet.", 409, "ALCOHOL_DISABLED");
     }
-    if (product.priceCents !== line.unitPriceCents) {
+    const { priceListingLine } = await import("./listing-variations.js");
+    const priced = await priceListingLine(db, product, {
+      variationId: line.variationId,
+      quantity: line.quantity
+    });
+    if (priced.unitPriceCents !== line.unitPriceCents) {
       priceChanges.push({
         name: product.name,
         oldCents: line.unitPriceCents,
-        newCents: product.priceCents
+        newCents: priced.unitPriceCents
       });
-      refreshedLines.push({
-        ...line,
-        productName: product.name,
-        unitPriceCents: product.priceCents,
-        lineTotalCents: product.priceCents * line.quantity
-      });
-      continue;
     }
     refreshedLines.push({
       ...line,
       productName: product.name,
-      unitPriceCents: product.priceCents,
-      lineTotalCents: product.priceCents * line.quantity
+      unitPriceCents: priced.unitPriceCents,
+      lineTotalCents: priced.unitPriceCents * line.quantity,
+      variationId: priced.variationId,
+      variationLabel: priced.variationLabel
     });
   }
 
@@ -547,6 +547,8 @@ export async function createConfirmedCommerceOrder(input: {
           flavorOptionId: l.flavorOptionId ?? null,
           flavorNameSnapshot: l.flavorName ?? null,
           flavorPreference: l.flavorPreference ?? null,
+          variationId: l.variationId ?? null,
+          variationLabelSnapshot: l.variationLabel ?? null,
           quantity: l.quantity,
           unitPriceCents: l.unitPriceCents,
           lineTotalCents: l.lineTotalCents
@@ -699,7 +701,9 @@ async function linkCommerceOrderDelivery(
   const customer = order.customer;
   const commerceCustomer = order.commerceCustomer;
   const merchant = order.merchant;
-  const summary = order.items.map((i) => `${i.quantity}× ${i.productNameSnapshot}`).join(", ");
+  const summary = order.items
+    .map((i) => `${i.quantity}× ${i.productNameSnapshot}${i.variationLabelSnapshot ? ` (${i.variationLabelSnapshot})` : ""}`)
+    .join(", ");
 
   const deliveryClientId = await resolveDeliveryClientUserId(
     commerceCustomer ?? { userId: customer?.id ?? null }
@@ -1435,6 +1439,7 @@ export function formatOrderSummaryWhatsApp(order: {
     lineTotalCents: number;
     flavorPreference?: string | null;
     flavorNameSnapshot?: string | null;
+    variationLabelSnapshot?: string | null;
   }>;
   subtotalCents: number;
   deliveryFeeCents: number;
@@ -1444,8 +1449,9 @@ export function formatOrderSummaryWhatsApp(order: {
 }): string {
   const lines = order.items.map((i) => {
     const flavor = formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot);
+    const option = i.variationLabelSnapshot ? ` (${i.variationLabelSnapshot})` : "";
     const flavorBit = flavor ? `\n  ${flavor}` : "";
-    return `${i.quantity} × ${i.productNameSnapshot}${flavorBit} — $${(i.lineTotalCents / 100).toFixed(2)}`;
+    return `${i.quantity} × ${i.productNameSnapshot}${option}${flavorBit} — $${(i.lineTotalCents / 100).toFixed(2)}`;
   });
   return [
     "Your order:",

@@ -52,7 +52,8 @@ export function toCheckoutLine(line: CartLine) {
     productId: line.productId,
     quantity: line.quantity,
     flavorOptionId: line.flavorOptionId ?? null,
-    flavorPreference: line.flavorPreference ?? null
+    flavorPreference: line.flavorPreference ?? null,
+    variationId: line.variationId ?? null
   };
 }
 import { useDesiredBasketStore } from "../stores/desired-basket.store";
@@ -182,6 +183,10 @@ export function addStorefrontProduct(input: {
       const offer = detail.offers[0];
       if (!offer || !detail.purchasable) return;
       if (!alcoholPurchaseAllowed(detail.product.category)) return;
+      if ((detail.product.variations?.length ?? 0) > 0) {
+        Alert.alert("Choose options", "Open the product to pick a color or size.");
+        return;
+      }
       const flavors = detail.product.flavors ?? [];
       return tryAddOfferToCart(
         {

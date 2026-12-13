@@ -59,7 +59,7 @@ export function checkoutIdempotencyKey(input: {
   lat: number;
   lng: number;
   paymentMethod: string;
-  lines: Array<{ productId: string; quantity: number; flavorOptionId?: string | null }>;
+  lines: Array<{ productId: string; quantity: number; flavorOptionId?: string | null; variationId?: string | null }>;
 }): string {
   const packed = [
     input.userId,
@@ -67,7 +67,11 @@ export function checkoutIdempotencyKey(input: {
     input.lng.toFixed(5),
     input.paymentMethod,
     [...input.lines]
-      .map((l) => `${l.productId}:${l.quantity}:${"flavorOptionId" in l && l.flavorOptionId ? l.flavorOptionId : "ANY"}`)
+      .map((l) => {
+        const flavor = "flavorOptionId" in l && l.flavorOptionId ? l.flavorOptionId : "ANY";
+        const variation = "variationId" in l && l.variationId ? `:${l.variationId}` : "";
+        return `${l.productId}:${l.quantity}:${flavor}${variation}`;
+      })
       .sort()
       .join(",")
   ].join("|");
@@ -545,7 +549,8 @@ export function presentCustomerCheckout(checkout: {
         unitPriceCents: i.unitPriceCents,
         lineTotalCents: i.lineTotalCents,
         shopName: o.merchant.name,
-        flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot)
+        flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot),
+        variationLine: i.variationLabelSnapshot
       }))
     ),
     deliveryStatus: gigStatus,
