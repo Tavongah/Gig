@@ -110,6 +110,16 @@ export function CourierCenterScreen() {
     }, [refresh])
   );
 
+  const capFailed = capQuery.isError && !capQuery.data;
+  const access = courierCenterAccess(
+    capQuery.data,
+    capFailed,
+    profile?.workerProfile?.courierApprovalStatus
+  );
+  const user = profile ?? session.user;
+  const worker = user.workerProfile;
+  const { isOnline, isGoingOnline, goOnline, goOffline } = useWorkerOnline();
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
       if (!isOnline) return;
@@ -124,17 +134,6 @@ export function CourierCenterScreen() {
       };
     }, [isOnline, queryClient, session.token])
   );
-
-  const capFailed = capQuery.isError && !capQuery.data;
-  const access = courierCenterAccess(
-    capQuery.data,
-    capFailed,
-    profile?.workerProfile?.courierApprovalStatus
-  );
-  const user = profile ?? session.user;
-  const worker = user.workerProfile;
-  const { isOnline, isGoingOnline, goOnline, goOffline } = useWorkerOnline();
-  const [locationNote, setLocationNote] = useState<string | null>(null);
   const recovery = useWorkerFlowRecovery(access.openCenter);
   const earningsQuery = useQuery({
     queryKey: ["worker-earnings"],
