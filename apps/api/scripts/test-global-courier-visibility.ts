@@ -83,6 +83,7 @@ async function main() {
           create: {
             bio: label,
             availabilityStatus: "AVAILABLE",
+            courierApprovalStatus: "APPROVED",
             travelDistanceMiles: 10,
             currentLatitude: point?.lat ?? null,
             currentLongitude: point?.lng ?? null
@@ -118,13 +119,14 @@ async function main() {
     createdUserIds.push(client.id);
 
     const harare = await courier("harare", HARARE);
+    const hararePeer = await courier("peer", HARARE);
     const gweru = await courier("gweru", GWERU);
     const far = await courier("far", FAR);
     const nowhere = await courier("nowhere", null);
     const suspended = await courier("suspended", HARARE, "SUSPENDED");
     const ineligible = await courier("ineligible", HARARE);
 
-    for (const user of [harare, gweru, far, nowhere, suspended]) {
+    for (const user of [harare, hararePeer, gweru, far, nowhere, suspended]) {
       await setDeliveryCourierEligibility(user.id, { transportMode: "BICYCLE", enabled: true });
     }
 
@@ -230,20 +232,25 @@ async function main() {
       return rows.some((row: { id: string }) => row.id === gigId);
     }
 
-    assert.equal(await sees(harare.id, gweruJob.gig.id), true, "Harare courier sees Gweru delivery");
-    assert.equal(await sees(gweru.id, harareJob.gig.id), true, "Gweru courier sees Harare delivery");
-    assert.equal(await sees(far.id, gweruJob.gig.id), true, "far courier sees Gweru delivery");
-    assert.equal(await sees(far.id, harareJob.gig.id), true, "far courier sees Harare delivery");
-    assert.equal(await sees(nowhere.id, gweruJob.gig.id), true, "courier without a location sees the delivery");
+    assert.equal(await sees(harare.id, harareJob.gig.id), true, "Harare courier sees a Harare delivery they can cover");
+    assert.equal(await sees(hararePeer.id, harareJob.gig.id), true, "second Harare courier sees the same delivery");
+    assert.equal(await sees(gweru.id, gweruJob.gig.id), true, "Gweru courier sees a Gweru delivery they can cover");
+    assert.equal(await sees(harare.id, gweruJob.gig.id), false, "Harare courier does not see a Gweru delivery");
+    assert.equal(await sees(gweru.id, harareJob.gig.id), false, "Gweru courier does not see a Harare delivery");
+    assert.equal(await sees(far.id, gweruJob.gig.id), false, "far courier does not see a Gweru delivery");
+    assert.equal(await sees(far.id, harareJob.gig.id), false, "far courier does not see a Harare delivery");
+    assert.equal(await sees(nowhere.id, gweruJob.gig.id), false, "courier without a location does not see the delivery");
     assert.equal(await sees(suspended.id, gweruJob.gig.id), false, "suspended courier excluded");
     assert.equal(await sees(ineligible.id, gweruJob.gig.id), false, "ineligible courier excluded");
 
-    const detail = await getGigDetail(gweruJob.gig.id, far.id);
-    assert.equal(detail.id, gweruJob.gig.id, "far courier can open the delivery");
+    await assert.rejects(
+      () => getGigDetail(gweruJob.gig.id, far.id),
+      (error: unknown) => error instanceof AppError && error.code === "GIG_NOT_AVAILABLE"
+    );
 
     const race = await Promise.allSettled([
       expressWorkerInterest(harareJob.gig.id, harare.id, undefined, fakeIo),
-      expressWorkerInterest(harareJob.gig.id, gweru.id, undefined, fakeIo)
+      expressWorkerInterest(harareJob.gig.id, hararePeer.id, undefined, fakeIo)
     ]);
     const won = race.filter((result) => result.status === "fulfilled");
     const lost = race.filter((result) => result.status === "rejected");
@@ -254,7 +261,8 @@ async function main() {
     const assigned = await prisma.gig.findUniqueOrThrow({ where: { id: harareJob.gig.id } });
     assert.equal(assigned.assignedWorkerId != null, true);
     assert.notEqual(assigned.status, "SEARCHING_FOR_WORKER");
-    assert.equal(await sees(far.id, harareJob.gig.id), false, "accepted delivery leaves the pool");
+    assert.equal(await sees(harare.id, harareJob.gig.id), false, "accepted delivery leaves the pool");
+    assert.equal(await sees(hararePeer.id, harareJob.gig.id), false, "accepted delivery leaves the pool");
 
     const winnerId = assigned.assignedWorkerId!;
     const first = await setCustomerDeliveryEstimate(harareJob.gig.id, winnerId, {
@@ -326,12 +334,12 @@ async function main() {
     );
 
     const beforeRelease = customerTexts().length;
-    await expressWorkerInterest(releaseJob.gig.id, harare.id, undefined, fakeIo);
-    await setCustomerDeliveryEstimate(releaseJob.gig.id, harare.id, {
+    await expressWorkerInterest(releaseJob.gig.id, gweru.id, undefined, fakeIo);
+    await setCustomerDeliveryEstimate(releaseJob.gig.id, gweru.id, {
       start: "2026-11-04T14:00:00+02:00",
       end: "2026-11-04T16:00:00+02:00"
     });
-    const released = await releaseCommerceDelivery(releaseJob.gig.id, harare.id, { reason: "TRANSPORT" }, fakeIo);
+    const released = await releaseCommerceDelivery(releaseJob.gig.id, gweru.id, { reason: "TRANSPORT" }, fakeIo);
     assert.equal(released.rematching, true);
     const cleared = await prisma.gig.findUniqueOrThrow({ where: { id: releaseJob.gig.id } });
     assert.equal(cleared.assignedWorkerId, null);
@@ -344,8 +352,9 @@ async function main() {
       false,
       "release does not tell the customer a courier cancelled"
     );
-    assert.equal(await sees(gweru.id, releaseJob.gig.id), true, "released delivery returns to every eligible courier");
-    assert.equal(await sees(far.id, releaseJob.gig.id), true);
+    assert.equal(await sees(gweru.id, releaseJob.gig.id), true, "released delivery returns to a courier who can cover it");
+    assert.equal(await sees(harare.id, releaseJob.gig.id), false, "a courier outside the journey does not see the released delivery");
+    assert.equal(await sees(far.id, releaseJob.gig.id), false, "a far courier does not see the released delivery");
 
     await expressWorkerInterest(releaseJob.gig.id, gweru.id, undefined, fakeIo);
     await setCustomerDeliveryEstimate(releaseJob.gig.id, gweru.id, {
@@ -362,7 +371,7 @@ async function main() {
     console.log(
       JSON.stringify({
         ok: true,
-        visibility: ["harare-sees-gweru", "gweru-sees-harare", "far", "no-location"],
+        visibility: ["covers-own-city", "hides-other-city", "hides-far", "hides-no-location"],
         excluded: ["suspended", "ineligible"],
         atomicAccept: true,
         estimateStoredUtc: true,

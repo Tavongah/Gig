@@ -26,6 +26,7 @@ import type { CreateGigInput, GigEstimateInput } from "@gigflow/shared";
 import { AccountStatus, AvailabilityStatus, GigStatus, LaunchPhase, PaymentLifecycle, PricingType, Prisma, UserRole } from "@prisma/client";
 
 import { prisma } from "../../config/prisma.js";
+import { deliveryStops, hasActiveWork, personCoversDeliveryStops } from "../bigie/coverage.service.js";
 import { recheckCourierAuthority, recheckLiveAccount } from "./courier-authority.js";
 
 import { AppError } from "../../lib/errors.js";
@@ -448,7 +449,25 @@ export async function findNearbyGigs(workerId: string) {
     .sort((a, b) => a.distanceMiles - b.distanceMiles || b.gig.workerPayoutCents - a.gig.workerPayoutCents)
     .slice(0, 20);
 
-  const ranked = [...rankedDelivery, ...rankedLocal];
+  const busyForNewDelivery = courierDeliveryEligible ? await hasActiveWork(workerId) : false;
+  const offerProfile = worker.workerProfile;
+  const eligibleDelivery = busyForNewDelivery
+    ? []
+    : rankedDelivery.filter((item) => {
+        if (item.gig.clientId === workerId) return false;
+        return personCoversDeliveryStops(
+          {
+            userId: workerId,
+            latitude: hasLocation ? workerLat : null,
+            longitude: hasLocation ? workerLng : null,
+            locationUpdatedAt: offerProfile?.locationUpdatedAt ?? null,
+            methods: offerProfile?.transportMode ? [String(offerProfile.transportMode)] : []
+          },
+          deliveryStops(item.gig)
+        );
+      });
+
+  const ranked = [...eligibleDelivery, ...rankedLocal];
 
   const { buildCourierOfferPayload } = await import("./delivery.service.js");
   const deliveryIds = ranked.filter((item) => item.gig.fulfillmentType === "DELIVERY").map((item) => item.gig.id);
@@ -1199,6 +1218,29 @@ export async function getGigDetail(gigId: string, userId: string) {
       ["WALKING", "BICYCLE", "PUBLIC_TRANSPORT"].includes(String(viewer!.workerProfile!.transportMode ?? ""));
 
     if (deliveryOpen) {
+      if (gig.clientId === userId) {
+        throw new AppError("You can't accept your own job.", 403, "OWN_JOB");
+      }
+      if (await hasActiveWork(userId, prisma, gig.id)) {
+        throw new AppError("Finish your current delivery before taking another.", 409, "GIG_NOT_AVAILABLE", {
+          gig: "Finish your current delivery before taking another."
+        });
+      }
+      const covers = personCoversDeliveryStops(
+        {
+          userId,
+          latitude: Number.isFinite(workerLat) ? workerLat : null,
+          longitude: Number.isFinite(workerLng) ? workerLng : null,
+          locationUpdatedAt: viewer?.workerProfile?.locationUpdatedAt ?? null,
+          methods: viewer?.workerProfile?.transportMode ? [String(viewer.workerProfile.transportMode)] : []
+        },
+        deliveryStops(gig)
+      );
+      if (!covers) {
+        throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
+          gig: "This gig is no longer available."
+        });
+      }
       const distanceMiles =
         Number.isFinite(workerLat) && Number.isFinite(workerLng)
           ? Math.round(haversineMiles(workerLat, workerLng, Number(gig.latitude), Number(gig.longitude)) * 10) / 10

@@ -340,6 +340,113 @@ export async function helperFulfillmentBlock(
   return covers ? null : NO_BIGIE_AVAILABLE_COPY;
 }
 
+/** Pickup then customer, in journey order. A delivery with no coordinates is not a miss here. */
+export function deliveryStops(input: {
+  latitude?: unknown;
+  longitude?: unknown;
+  dropoffLatitude?: unknown;
+  dropoffLongitude?: unknown;
+}): Array<{ latitude: number; longitude: number }> {
+  return journeyStops({
+    latitude: finite(input.latitude),
+    longitude: finite(input.longitude),
+    destinationLatitude: finite(input.dropoffLatitude),
+    destinationLongitude: finite(input.dropoffLongitude)
+  });
+}
+
+/**
+ * Same journey rule as acceptance. No stops means acceptance does not reject on distance,
+ * so discovery does not hide that delivery for distance either.
+ */
+export function personCoversDeliveryStops(
+  person: {
+    userId: string;
+    latitude: number | null;
+    longitude: number | null;
+    locationUpdatedAt?: Date | string | null;
+    methods: readonly string[];
+    free?: boolean;
+  },
+  stops: Array<{ latitude: number; longitude: number }>
+): boolean {
+  if (!stops.length) return true;
+  const limits = coverageLimits();
+  return bigieCoversJourney(
+    {
+      userId: person.userId,
+      latitude: person.latitude,
+      longitude: person.longitude,
+      approved: true,
+      free: person.free !== false,
+      methods: [...person.methods],
+      locationUpdatedAt: person.locationUpdatedAt ?? null
+    },
+    stops,
+    limits.serviceRadiusKm,
+    limits.walkingMaxKm,
+    { locationMaxAgeMs: limits.locationMaxAgeMs }
+  );
+}
+
+export async function hasActiveWork(userId: string, db: Db = prisma, exceptGigId?: string): Promise<boolean> {
+  const ids = await activeWorkUserIds([userId], db, exceptGigId);
+  return ids.has(userId);
+}
+
+export async function activeWorkUserIds(userIds: string[], db: Db = prisma, exceptGigId?: string): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
+  const [gigs, tasks] = await Promise.all([
+    db.gig.findMany({
+      where: {
+        assignedWorkerId: { in: userIds },
+        status: { in: BUSY_GIG },
+        ...(exceptGigId ? { id: { not: exceptGigId } } : {})
+      },
+      select: { assignedWorkerId: true }
+    }),
+    db.bigieTask.findMany({
+      where: { acceptedHelperId: { in: userIds }, status: { in: ACTIVE_TASK } },
+      select: { acceptedHelperId: true }
+    })
+  ]);
+  const busy = new Set<string>();
+  for (const row of gigs) {
+    if (row.assignedWorkerId) busy.add(row.assignedWorkerId);
+  }
+  for (const row of tasks) {
+    if (row.acceptedHelperId) busy.add(row.acceptedHelperId);
+  }
+  return busy;
+}
+
+/** Approved helper pool used for new Bigie tasks. Busy people are not free for another job. */
+export async function loadHelperForNewOffers(userId: string, db: Db = prisma): Promise<CoverageBigie | null> {
+  const rows = await listEligibleBigies(db, undefined, "bigie");
+  return rows.find((row) => row.userId === userId) ?? null;
+}
+
+export function helperCanSeeNewTask(
+  helper: CoverageBigie,
+  task: {
+    customerId: string;
+    locationLat?: unknown;
+    locationLng?: unknown;
+    destinationLat?: unknown;
+    destinationLng?: unknown;
+  }
+): boolean {
+  if (task.customerId === helper.userId || !helper.free) return false;
+  const stops = deliveryStops({
+    latitude: task.locationLat,
+    longitude: task.locationLng,
+    dropoffLatitude: task.destinationLat,
+    dropoffLongitude: task.destinationLng
+  });
+  if (!stops.length) return false;
+  return personCoversDeliveryStops(helper, stops);
+}
+
 export function throwCoverageBlock(coverage: string | null): void {
   if (!coverage) return;
   if (coverage === NO_BIGIE_AVAILABLE_COPY) {

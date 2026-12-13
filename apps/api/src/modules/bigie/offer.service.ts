@@ -18,7 +18,7 @@ import {
   type BigiePlaceInput
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
-import { helperFulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
+import { helperCanSeeNewTask, helperFulfillmentBlock, loadHelperForNewOffers, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
 import { bigieTaskPlace, presentOwnedBigieTask } from "./bigie.service.js";
 import { requireApprovedHelper, requireHelperHistoricalRead } from "./helper.service.js";
@@ -427,6 +427,7 @@ async function writeOfferAudit(
 export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown }) {
   await requireApprovedHelper(userId);
   const approved = await operationalMethods(userId);
+  const helper = await loadHelperForNewOffers(userId);
   const limit = parseLimit(query.limit);
   const cursor = parseCursor(query.cursor);
   const jobs: BigieTask[] = [];
@@ -443,6 +444,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
+      if (!helper || !helperCanSeeNewTask(helper, task)) continue;
       if (jobs.length === limit) {
         hasMore = true;
         break;
@@ -477,6 +479,10 @@ export async function getHelperJob(userId: string, taskId: string) {
     if (task.customerOfferCents == null) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const eligible = methodsForHelper(task, await operationalMethods(userId));
     if (eligible.length === 0) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    const helper = await loadHelperForNewOffers(userId);
+    if (!helper || !helperCanSeeNewTask(helper, task)) {
+      throw new AppError("Request not found.", 404, "NOT_FOUND");
+    }
     const offer = await prisma.bigieOffer.findUnique({
       where: { taskId_helperId: { taskId: task.id, helperId: userId } },
       select: {

@@ -54,7 +54,7 @@ A new delivery in Harare, Gweru, or anywhere else confirms only when one eligibl
 
 Walking, bicycle, and public transport stay eligible. This rule does not turn motorized activation or real document uploads on.
 
-Check coverage again when a delivery is confirmed, and again when someone is assigned or accepts. Do not assign the same job twice, and do not give a Bigie a second active job. A person cannot accept their own delivery or their own Bigie task. A Bigie who is only registered nearby is not a promise that the delivery will happen.
+Check coverage again when a delivery is confirmed, and again when someone is assigned or accepts. A new delivery offer is listed and pushed only to a person who can cover that journey. Acceptance checks again. An assigned or active delivery stays with the person who has it. Do not assign the same job twice, and do not give a Bigie a second active job. A person cannot accept their own delivery or their own Bigie task. A Bigie who is only registered nearby is not a promise that the delivery will happen.
 
 When nobody is free, say exactly:
 

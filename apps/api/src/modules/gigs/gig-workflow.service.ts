@@ -9,9 +9,10 @@ import {
   PricingType,
   UserRole
 } from "@prisma/client";
-import { calculatePriceEstimate, estimateResponseMinutes, haversineMiles, isWithinMatchingRadius, getGigMatchingRadiusMiles, workerCancelOutcome, billableSecondsFromWorkWindow, calculateTimeBasedAuthorization, isTimeBasedPricing, resolveHourlyRateCents, DEFAULT_HOURLY_RATE_CENTS, roundBillableMinutes, calculateApplicableTaxCents, evaluateCourierArrival, courierArrivalErrorCode, bigieCoversJourney, parseBigieLocationMaxAgeMinutes, parseBigieServiceRadiusKm, parseWalkingDeliveryMaxKm } from "@gigflow/shared";
+import { calculatePriceEstimate, estimateResponseMinutes, haversineMiles, isWithinMatchingRadius, getGigMatchingRadiusMiles, workerCancelOutcome, billableSecondsFromWorkWindow, calculateTimeBasedAuthorization, isTimeBasedPricing, resolveHourlyRateCents, DEFAULT_HOURLY_RATE_CENTS, roundBillableMinutes, calculateApplicableTaxCents, evaluateCourierArrival, courierArrivalErrorCode } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { deliveryStops, hasActiveWork, personCoversDeliveryStops } from "../bigie/coverage.service.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { assertDevOnlyPaymentBypass } from "../../lib/production-guards.js";
 import { isStripeConfigured } from "../../lib/stripe.js";
@@ -27,6 +28,8 @@ import { assertCourierApproval, recheckCourierAuthority } from "./courier-author
 
 const OPEN_FOR_INTEREST: GigStatus[] = [GigStatus.POSTED, GigStatus.SEARCHING_FOR_WORKER];
 
+const BUSY_DELIVERY_COPY = "Finish your current delivery before taking another.";
+
 function finiteCoord(value: unknown): number | null {
   if (value == null) return null;
   if (
@@ -40,6 +43,12 @@ function finiteCoord(value: unknown): number | null {
   }
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+function throwDeliveryUnavailable(message = "This delivery is no longer available."): never {
+  throw new AppError(message, 409, "GIG_NOT_AVAILABLE", {
+    gig: message === BUSY_DELIVERY_COPY ? BUSY_DELIVERY_COPY : "This gig is no longer available."
+  });
 }
 
 /** The person accepting a delivery must cover pickup and drop-off on their own transport. */
@@ -62,43 +71,19 @@ function assertAssigneeCoversDelivery(
   }
 ) {
   if (gig.fulfillmentType !== "DELIVERY") return;
-  const pickupLat = finiteCoord(gig.latitude);
-  const pickupLng = finiteCoord(gig.longitude);
-  const dropLat = finiteCoord(gig.dropoffLatitude);
-  const dropLng = finiteCoord(gig.dropoffLongitude);
-  const stops: Array<{ latitude: number; longitude: number }> = [];
-  if (pickupLat != null && pickupLng != null) stops.push({ latitude: pickupLat, longitude: pickupLng });
-  if (
-    dropLat != null &&
-    dropLng != null &&
-    (stops.length === 0 || dropLat !== stops[0]?.latitude || dropLng !== stops[0]?.longitude)
-  ) {
-    stops.push({ latitude: dropLat, longitude: dropLng });
-  }
-  if (!stops.length) return;
   const profile = worker.workerProfile;
-  const covers = bigieCoversJourney(
+  const covers = personCoversDeliveryStops(
     {
       userId: worker.id,
       latitude: finiteCoord(profile?.currentLatitude),
       longitude: finiteCoord(profile?.currentLongitude),
-      approved: true,
-      free: true,
+      locationUpdatedAt: profile?.locationUpdatedAt ?? null,
       methods: profile?.transportMode ? [String(profile.transportMode)] : [],
-      locationUpdatedAt: profile?.locationUpdatedAt ?? null
+      free: true
     },
-    stops,
-    parseBigieServiceRadiusKm(process.env.BIGIE_SERVICE_RADIUS_KM),
-    parseWalkingDeliveryMaxKm(process.env.BIGIE_WALKING_MAX_KM),
-    {
-      locationMaxAgeMs: parseBigieLocationMaxAgeMinutes(process.env.BIGIE_LOCATION_MAX_AGE_MINUTES) * 60_000
-    }
+    deliveryStops(gig)
   );
-  if (!covers) {
-    throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
-      gig: "This gig is no longer available."
-    });
-  }
+  if (!covers) throwDeliveryUnavailable();
 }
 const GPS_ARRIVAL_RADIUS_MILES = 0.3;
 
@@ -203,6 +188,7 @@ export async function expressWorkerInterest(
         worker: "This courier is not eligible for deliveries."
       });
     }
+    if (await hasActiveWork(workerId, prisma, gigId)) throwDeliveryUnavailable(BUSY_DELIVERY_COPY);
     assertAssigneeCoversDelivery(worker, gig);
   } else {
     if (!hasLocation) {
@@ -310,8 +296,13 @@ export async function expressWorkerInterest(
           })
         : null;
     if (commerce || sourceCheckout) {
+      let blockedByActiveWork = false;
       const claimed = await prisma.$transaction(async (tx) => {
         await recheckCourierAuthority(tx, workerId, { delivery: true, gigId });
+        if (await hasActiveWork(workerId, tx, gigId)) {
+          blockedByActiveWork = true;
+          return { count: 0 };
+        }
         return tx.gig.updateMany({
           where: {
             id: gigId,
@@ -326,9 +317,7 @@ export async function expressWorkerInterest(
           where: { gigId, workerId },
           data: { status: GigInterestStatus.WITHDRAWN }
         });
-        throw new AppError("This delivery is no longer available.", 409, "GIG_NOT_AVAILABLE", {
-          gig: "This gig is no longer available."
-        });
+        throwDeliveryUnavailable(blockedByActiveWork ? BUSY_DELIVERY_COPY : "This delivery is no longer available.");
       }
       if (sourceCheckout) {
         const shopOrders = await prisma.commerceOrder.count({ where: { checkoutId: sourceCheckout.id } });
@@ -543,6 +532,7 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
         gig: "This gig is no longer available."
       });
     }
+    if (await hasActiveWork(workerId, prisma, gigId)) throwDeliveryUnavailable(BUSY_DELIVERY_COPY);
     assertAssigneeCoversDelivery(assignee, gig);
   }
 
@@ -561,6 +551,9 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
 
   await prisma.$transaction(async (tx) => {
     await recheckCourierAuthority(tx, workerId, { delivery: gig.fulfillmentType === "DELIVERY", gigId });
+    if (gig.fulfillmentType === "DELIVERY" && (await hasActiveWork(workerId, tx, gigId))) {
+      throwDeliveryUnavailable(BUSY_DELIVERY_COPY);
+    }
     const claimed = await tx.gig.updateMany({
       where: {
         id: gigId,

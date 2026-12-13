@@ -107,6 +107,7 @@ async function main() {
           create: {
             bio: label,
             availabilityStatus: "AVAILABLE",
+            courierApprovalStatus: "APPROVED",
             travelDistanceMiles: 5,
             currentLatitude: point?.lat ?? null,
             currentLongitude: point?.lng ?? null
@@ -135,6 +136,7 @@ async function main() {
     createdUserIds.push(client.id);
     const phone = `+26379${String(stamp).slice(-7)}`;
     const harareCourier = await courier("harare", HARARE);
+    const hararePeer = await courier("peer", HARARE);
     const gweruCourier = await courier("gweru", GWERU);
 
     const colt = await createCatalogProduct({ name: `Af 1 double colt ${stamp}`, category: "Shoes", sizeLabel: "8" });
@@ -183,7 +185,7 @@ async function main() {
     const harareView = await seenBy(harareCourier.id);
     const gweruView = await seenBy(gweruCourier.id);
     assert.ok(harareView?.sourceDelivery, "Harare courier sees the sourcing job");
-    assert.ok(gweruView?.sourceDelivery, "Gweru courier sees the sourcing job");
+    assert.equal(gweruView, undefined, "Gweru courier does not see a Harare sourcing job");
     const source = harareView!.sourceDelivery!;
     assert.equal(source.label, "SOURCE & DELIVER");
     assert.deepEqual(
@@ -201,7 +203,7 @@ async function main() {
 
     const noLocation = await courier("noloc", null);
     const noLocationView = await seenBy(noLocation.id);
-    assert.ok(noLocationView?.sourceDelivery, "A courier without a location still sees the sourcing job");
+    assert.equal(noLocationView, undefined, "A courier without a location does not see the sourcing job");
 
     const helpCategory = await prisma.serviceCategory.create({
       data: {
@@ -253,8 +255,8 @@ async function main() {
     assert.equal(harareNearby.some((row) => row.id === localGig.id), true);
     assert.equal(gweruNearby.some((row) => row.id === localGig.id), false);
     assert.equal(noLocationNearby.some((row) => row.id === localGig.id), false);
-    assert.equal(gweruNearby.some((row) => row.id === checkout.linkedDeliveryGigId), true);
-    assert.equal(noLocationNearby.some((row) => row.id === checkout.linkedDeliveryGigId), true);
+    assert.equal(gweruNearby.some((row) => row.id === checkout.linkedDeliveryGigId), false);
+    assert.equal(noLocationNearby.some((row) => row.id === checkout.linkedDeliveryGigId), false);
 
     const listed = await listCustomerCommerceOrders(client.id);
     const card = listed.orders.find((order) => order.id === checkout.id);
@@ -300,8 +302,9 @@ async function main() {
     assert.equal(pickupRow.fulfillmentType, "DELIVERY");
     process.env.SOURCE_DELIVERY_PILOT_COURIERS = harareCourier.id;
     assert.equal(pilot.isSourceDeliveryPilotCourier({ id: gweruCourier.id, email: gweruCourier.email }), true);
-    assert.equal((await findNearbyGigs(gweruCourier.id)).some((row) => row.id === pickupGigId), true);
-    assert.equal((await findNearbyGigs(gweruCourier.id)).some((row) => row.id === checkout.linkedDeliveryGigId), true);
+    assert.equal((await findNearbyGigs(harareCourier.id)).some((row) => row.id === pickupGigId), true);
+    assert.equal((await findNearbyGigs(gweruCourier.id)).some((row) => row.id === pickupGigId), false);
+    assert.equal((await findNearbyGigs(gweruCourier.id)).some((row) => row.id === checkout.linkedDeliveryGigId), false);
     const ineligible = await courier("ineligible", HARARE);
     await setDeliveryCourierEligibility(ineligible.id, { enabled: false, transportMode: "WALKING" });
     assert.equal((await findNearbyGigs(ineligible.id)).some((row) => row.id === checkout.linkedDeliveryGigId), false);
@@ -318,7 +321,7 @@ async function main() {
 
     const [first, second] = await Promise.allSettled([
       expressWorkerInterest(checkout.linkedDeliveryGigId!, harareCourier.id, undefined, fakeIo),
-      expressWorkerInterest(checkout.linkedDeliveryGigId!, gweruCourier.id, undefined, fakeIo)
+      expressWorkerInterest(checkout.linkedDeliveryGigId!, hararePeer.id, undefined, fakeIo)
     ]);
     const wins = [first, second].filter((result) => result.status === "fulfilled");
     const losses = [first, second].filter((result) => result.status === "rejected");
@@ -329,7 +332,8 @@ async function main() {
     const owned = await prisma.gig.findUniqueOrThrow({ where: { id: checkout.linkedDeliveryGigId! } });
     const winnerId = owned.assignedWorkerId!;
     assert.ok(winnerId);
-    assert.equal(await seenBy(winnerId === harareCourier.id ? gweruCourier.id : harareCourier.id), undefined);
+    assert.equal(await seenBy(winnerId === harareCourier.id ? hararePeer.id : harareCourier.id), undefined);
+    assert.equal(await seenBy(gweruCourier.id), undefined);
 
     const customerTexts = () => whatsapp.sent.filter((message) => message.to === phone).map((message) => message.body);
     const beforeEstimate = customerTexts().length;
@@ -361,10 +365,11 @@ async function main() {
     assert.equal(cleared.customerDeliveryEstimateEnd, null);
     assert.equal(customerTexts().length, beforeEstimate + 1);
     assert.ok(await seenBy(harareCourier.id), "Harare courier sees the released sourcing job");
-    assert.ok(await seenBy(gweruCourier.id), "Gweru courier sees the released sourcing job");
+    assert.ok(await seenBy(hararePeer.id), "A second Harare courier sees the released sourcing job");
+    assert.equal(await seenBy(gweruCourier.id), undefined, "Gweru courier does not see the released Harare job");
     assert.equal(await seenBy(ineligible.id), undefined);
 
-    const loserId = winnerId === harareCourier.id ? gweruCourier.id : harareCourier.id;
+    const loserId = winnerId === harareCourier.id ? hararePeer.id : harareCourier.id;
     await expressWorkerInterest(owned.id, loserId, undefined, fakeIo);
     const secondEstimate = await setCustomerDeliveryEstimate(owned.id, loserId, {
       start: "2026-11-05T10:00:00+02:00",

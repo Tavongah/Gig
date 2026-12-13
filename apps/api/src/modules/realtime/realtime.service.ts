@@ -22,6 +22,7 @@ import {
   isAccessTokenFingerprintDenied
 } from "../auth/token-denylist.js";
 import { canPublishCourierPresence } from "../gigs/courier-authority.js";
+import { activeWorkUserIds, deliveryStops, personCoversDeliveryStops } from "../bigie/coverage.service.js";
 
 const coordsSchema = z.object({
   latitude: z.number().min(-90).max(90),
@@ -705,9 +706,22 @@ export async function broadcastGigOffer(io: Server, payload: GigOfferPayload): P
   const isDeliveryOffer = payload.fulfillmentType === "DELIVERY";
   const offeredGig = await prisma.gig.findUnique({
     where: { id: payload.gigId },
-    select: { deliveryJobKind: true }
+    select: {
+      deliveryJobKind: true,
+      clientId: true,
+      latitude: true,
+      longitude: true,
+      dropoffLatitude: true,
+      dropoffLongitude: true
+    }
   });
   const sourceOffer = offeredGig?.deliveryJobKind === "SOURCE_AND_DELIVER";
+  const deliveryJourney = deliveryStops({
+    latitude: offeredGig?.latitude ?? payload.latitude,
+    longitude: offeredGig?.longitude ?? payload.longitude,
+    dropoffLatitude: offeredGig?.dropoffLatitude,
+    dropoffLongitude: offeredGig?.dropoffLongitude
+  });
   const workers = await prisma.workerProfile.findMany({
     where: isDeliveryOffer
       ? {
@@ -729,13 +743,32 @@ export async function broadcastGigOffer(io: Server, payload: GigOfferPayload): P
       userId: true,
       currentLatitude: true,
       currentLongitude: true,
+      locationUpdatedAt: true,
+      transportMode: true,
       travelDistanceMiles: true,
       user: { select: { id: true, email: true } }
     }
   });
   const { isSourceDeliveryPilotCourier } = await import("../commerce/source-delivery-pilot.js");
+  const busyWorkers = isDeliveryOffer ? await activeWorkUserIds(workers.map((worker) => worker.userId)) : new Set<string>();
 
   for (const worker of workers) {
+    if (isDeliveryOffer) {
+      if (offeredGig?.clientId === worker.userId || busyWorkers.has(worker.userId)) continue;
+      const latitude = worker.currentLatitude == null ? null : Number(worker.currentLatitude);
+      const longitude = worker.currentLongitude == null ? null : Number(worker.currentLongitude);
+      const covers = personCoversDeliveryStops(
+        {
+          userId: worker.userId,
+          latitude: Number.isFinite(latitude) ? latitude : null,
+          longitude: Number.isFinite(longitude) ? longitude : null,
+          locationUpdatedAt: worker.locationUpdatedAt,
+          methods: worker.transportMode ? [String(worker.transportMode)] : []
+        },
+        deliveryJourney
+      );
+      if (!covers) continue;
+    }
     const hasLocation = worker.currentLatitude != null && worker.currentLongitude != null;
     const distanceMiles = hasLocation
       ? haversineMiles(

@@ -126,7 +126,9 @@ async function main() {
         fullName: "Coverage Bicycle",
         passwordHash: "test",
         roles: ["WORKER"],
-        accountStatus: "ACTIVE",
+        accountStatus: "APPROVED",
+        emailVerified: true,
+        profileCompleted: true,
         workerProfile: {
           create: {
             bio: "Eligible bicycle",
@@ -188,11 +190,14 @@ async function main() {
     const gweru = await courier("gweru", { lat: -19.455, lng: 29.815 });
     const noLocation = await courier("noloc", null);
     const gigId = rows.find((row) => row.id === six.checkoutId)!.linkedDeliveryGigId!;
-    for (const worker of [harare, gweru, noLocation]) {
+    for (const worker of [harare, nearby]) {
       const seen = (await findNearbyGigs(worker.id)).find((row) => row.id === gigId);
       assert.equal(seen?.sourceDelivery?.jobKind, "SOURCE_AND_DELIVER");
       assert.equal(seen?.sourceDelivery?.products.length, 2);
       assert.equal(seen?.sourceDelivery?.merchandisePriceLabel, "Price to be confirmed");
+    }
+    for (const worker of [gweru, noLocation]) {
+      assert.equal((await findNearbyGigs(worker.id)).some((row) => row.id === gigId), false);
     }
 
     const room = { emit: () => undefined, to: (): unknown => room };
@@ -334,9 +339,9 @@ async function main() {
     assert.ok(cash instanceof AppError);
 
     const sevenGig = (await prisma.commerceCheckout.findUniqueOrThrow({ where: { id: seven.checkoutId } })).linkedDeliveryGigId!;
-    await expressWorkerInterest(sevenGig, loserId, undefined, fakeIo);
-    const sevenPrice = await proposeSourceMerchandisePrice({ gigId: sevenGig, workerId: loserId, merchandiseCents: 1500 });
-    await releaseCommerceDelivery(sevenGig, loserId, { reason: "OTHER" });
+    await expressWorkerInterest(sevenGig, winnerId, undefined, fakeIo);
+    const sevenPrice = await proposeSourceMerchandisePrice({ gigId: sevenGig, workerId: winnerId, merchandiseCents: 1500 });
+    await releaseCommerceDelivery(sevenGig, winnerId, { reason: "OTHER" });
     const released = await prisma.commerceCheckout.findUniqueOrThrow({
       where: { id: seven.checkoutId },
       include: { sourcePriceProposals: true }
@@ -347,12 +352,12 @@ async function main() {
     assert.equal((await prisma.gig.findUniqueOrThrow({ where: { id: sevenGig } })).assignedWorkerId, null);
     assert.equal(whatsapp.sent.filter((message) => /courier/i.test(message.body)).length, 0);
 
-    await expressWorkerInterest(sevenGig, winnerId, undefined, fakeIo);
-    await proposeSourceMerchandisePrice({ gigId: sevenGig, workerId: winnerId, merchandiseCents: 1800 });
-    await reportSourceProductsNotFound(sevenGig, winnerId);
+    await expressWorkerInterest(sevenGig, coverageRider.id, undefined, fakeIo);
+    await proposeSourceMerchandisePrice({ gigId: sevenGig, workerId: coverageRider.id, merchandiseCents: 1800 });
+    await reportSourceProductsNotFound(sevenGig, coverageRider.id);
     assert.equal((await prisma.gig.findUniqueOrThrow({ where: { id: sevenGig } })).status, "SEARCHING_FOR_WORKER");
     const seenAgain = (await findNearbyGigs(noLocation.id)).some((row) => row.id === sevenGig);
-    assert.equal(seenAgain, true);
+    assert.equal(seenAgain, false);
     await prisma.workerProfile.update({
       where: { userId: noLocation.id },
       data: {
