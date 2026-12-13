@@ -465,6 +465,11 @@ export function presentCustomerCheckout(checkout: {
       lineTotalCents: number;
       flavorPreference?: string | null;
       flavorNameSnapshot?: string | null;
+      variationLabelSnapshot?: string | null;
+      deliveryEstimateMinSnapshot?: number | null;
+      deliveryEstimateMaxSnapshot?: number | null;
+      deliveryEstimateUnitSnapshot?: "MINUTES" | "HOURS" | "DAYS" | null;
+      fulfillmentTypeSnapshot?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
     }>;
   }>;
   pickupStops?: Array<{
@@ -553,10 +558,10 @@ export function presentCustomerCheckout(checkout: {
         flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot),
         variationLine: i.variationLabelSnapshot,
         deliveryEstimateLabel: formatListingDeliveryEstimate({
-          min: i.deliveryEstimateMinSnapshot,
-          max: i.deliveryEstimateMaxSnapshot,
-          unit: i.deliveryEstimateUnitSnapshot,
-          fulfillmentType: i.fulfillmentTypeSnapshot
+          min: i.deliveryEstimateMinSnapshot ?? null,
+          max: i.deliveryEstimateMaxSnapshot ?? null,
+          unit: i.deliveryEstimateUnitSnapshot ?? null,
+          fulfillmentType: i.fulfillmentTypeSnapshot ?? null
         })
       }))
     ),
