@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,8 +31,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const pendingRef = useRef<string | null>(null);
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(null);
+  const [qty, setQty] = useState(1);
   const { width } = useWindowDimensions();
-  const desktop = width >= 900;
   const webColumns = width >= 768;
 
   const detailQuery = useQuery({
@@ -91,15 +91,16 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         { ...base, q: relatedQ || undefined },
         browse.token
       );
-      let products = first.products;
+      let products = first.products.filter((p) => p.productId !== product?.productId);
       if (
         relatedQ &&
-        products.filter((p) => p.catalogProductId !== product?.catalogProductId).length < 3
+        products.filter((p) => p.catalogProductId !== product?.catalogProductId && p.productId !== product?.productId).length < 3
       ) {
         const second = await api.commerceNearbyProducts(base, browse.token);
-        const seen = new Set(products.map((p) => p.catalogProductId ?? p.name));
+        const seen = new Set(products.map((p) => p.productId ?? p.catalogProductId ?? p.name));
         for (const row of second.products) {
-          const key = row.catalogProductId ?? row.name;
+          if (row.productId && row.productId === product?.productId) continue;
+          const key = row.productId ?? row.catalogProductId ?? row.name;
           if (seen.has(key)) continue;
           seen.add(key);
           products = [...products, row];
@@ -204,6 +205,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         unitPriceCents: offer.priceCents,
         merchantId: offer.merchantId,
         merchantName: offer.merchantName,
+        quantity: qty,
         flavorOptionId: flavor.flavorOptionId,
         flavorName: flavor.flavorName,
         flavorPreference: flavor.flavorPreference
@@ -226,214 +228,53 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     });
   }
 
-  const imageCanvas = (
-    <View
-      className="items-center justify-center rounded-2xl border border-border bg-card"
-      style={{
-        aspectRatio: 1,
-        width: "100%",
-        maxHeight: desktop ? 520 : undefined,
-        backgroundColor: "#FFFFFF",
-        padding: 24
-      }}
-    >
-      {detailQuery.isLoading ? (
-        <ActivityIndicator color={DUTS.purple} />
-      ) : showImage ? (
-        <Image
-          source={{ uri: heroImage! }}
-          className="duts-product-card-image"
-          style={{ width: "86%", height: "86%", maxWidth: 420, maxHeight: 420 }}
-          resizeMode="contain"
-          accessibilityLabel={product?.name ?? pilot?.productName}
-          {...({ loading: "lazy" } as object)}
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <View className="items-center">
-          <Ionicons name="image-outline" size={36} color={DUTS.placeholder} />
-          <Text className="mt-2 text-sm text-muted">No photo</Text>
-        </View>
-      )}
-    </View>
-  );
-
-  const pilotInfo = pilot ? (
-    <View className="gap-2">
-      <Text className="text-2xl font-black text-ink">{pilot.productName}</Text>
-      {pilot.sizeLabel ? <Text className="text-base text-muted">{pilot.sizeLabel}</Text> : null}
-      <Text className="mt-2 text-2xl font-black text-ink">${(pilot.unitPriceCents / 100).toFixed(2)}</Text>
-      <Text className="text-sm font-semibold text-muted">{pilot.available ? "Delivery available" : "Unavailable"}</Text>
-      {pilot.available ? (
-        <Pressable
-          onPress={addPilotOffer}
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${pilot.productName}`}
-          className="mt-4 h-12 items-center justify-center rounded-full px-4"
-          style={({ pressed }) => ({ backgroundColor: DUTS.purple, transform: [{ scale: pressed ? 0.97 : 1 }] })}
-        >
-          <Text className="font-extrabold text-white">{addedKey === pilot.offerId ? "Added ✓" : "ADD TO CART"}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  ) : null;
-
-  const info = pilotInfo ? pilotInfo : product ? (
-    <View className="gap-2">
-      <Text className="text-2xl font-black text-ink">{product.name}</Text>
-      {meta ? <Text className="text-base text-muted">{meta}</Text> : null}
-      {product.category ? <Text className="text-sm text-muted">{product.category}</Text> : null}
-      {purchasable && fromPriceCents != null ? (
-        <Text className="mt-2 text-2xl font-black text-ink">
-          {smartBasket || offers.length > 1 ? "From " : ""}${(fromPriceCents / 100).toFixed(2)}
-        </Text>
-      ) : (
-        <Text className="mt-2 text-sm font-medium text-muted">Price coming soon</Text>
-      )}
-      {purchasable && smartBasket ? (
-        <Text className="text-sm font-semibold text-muted">Available nearby</Text>
-      ) : null}
-      {product.description ? (
-        <Text className="mt-3 text-base leading-6 text-label">{product.description}</Text>
-      ) : null}
-
-      {flavors.length ? (
-        <View className="mt-4 gap-2">
-          <Text className="text-sm font-bold text-ink">Flavor (optional)</Text>
-          <View className="flex-row flex-wrap gap-2">
-            <Pressable
-              onPress={() => setSelectedFlavorId(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Any flavor"
-              className="rounded-full border px-3 py-2"
-              style={{
-                borderColor: selectedFlavorId == null ? DUTS.purple : DUTS.border ?? "#E5E5E5",
-                backgroundColor: selectedFlavorId == null ? DUTS.purple : "#FFFFFF"
-              }}
-            >
-              <Text
-                className="text-sm font-bold"
-                style={{ color: selectedFlavorId == null ? "#FFFFFF" : DUTS.ink }}
-              >
-                Any flavor
-              </Text>
-            </Pressable>
-            {flavors.map((flavor) => {
-              const on = selectedFlavorId === flavor.id;
-              return (
-                <Pressable
-                  key={flavor.id}
-                  onPress={() => setSelectedFlavorId(flavor.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={flavor.name}
-                  className="rounded-full border px-3 py-2"
-                  style={{
-                    borderColor: on ? DUTS.purple : "#E5E5E5",
-                    backgroundColor: on ? DUTS.purple : "#FFFFFF"
-                  }}
-                >
-                  <Text className="text-sm font-bold" style={{ color: on ? "#FFFFFF" : DUTS.ink }}>
-                    {flavor.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      {smartBasket && product.catalogProductId && alcoholOk ? (
-        <View className="mt-4">
-          <Pressable
-            onPress={addToShoppingList}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${product.name} to shopping list`}
-            className="h-12 items-center justify-center rounded-full px-4"
-            style={({ pressed }) => ({ backgroundColor: DUTS.purple, transform: [{ scale: pressed ? 0.97 : 1 }] })}
-          >
-            <Text className="font-extrabold text-white">{addedKey === "list" ? "Added ✓" : "ADD"}</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {purchasable ? (
-        <View className="mt-4 gap-2">
-          {offers.map((offer) => (
-            <View
-              key={offer.productId}
-              className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-4"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-base font-bold text-ink">{offer.merchantName}</Text>
-                {!browse.isGuest ? <Text className="text-sm text-muted">{offer.distanceKm} km</Text> : null}
-                <Text className="mt-1 text-lg font-extrabold text-ink">${(offer.priceCents / 100).toFixed(2)}</Text>
-              </View>
-              <Pressable
-                onPress={() => addFromOffer(offer)}
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${product.name} from ${offer.merchantName}`}
-                className="h-11 min-w-[44px] rounded-full px-4"
-                style={({ pressed }) => ({
-                  backgroundColor: DUTS.purple,
-                  justifyContent: "center",
-                  transform: [{ scale: pressed ? 0.97 : 1 }]
-                })}
-              >
-                <Text className="font-extrabold text-white">
-                  {addedKey === offer.productId ? "Added ✓" : "ADD TO CART"}
-                </Text>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      ) : (
-        product.category && !alcoholOk ? (
-          <Text className="mt-2 text-sm text-muted">Alcohol ordering is coming at launch.</Text>
-        ) : smartBasket && product.catalogProductId ? null : (
-          <Text className="mt-2 text-sm text-muted">Not available to order yet.</Text>
-        )
-      )}
-    </View>
-  ) : detailQuery.isError ? (
-    <Text className="text-base text-muted">This product is not available.</Text>
-  ) : null;
-
-  if (Platform.OS !== "web") {
-    return (
-      <View className="flex-1 bg-background">
-        <StoreHeader compact showCategories={false} />
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          <StorePage>
-            <View className={`mt-4 ${desktop ? "flex-row gap-8" : "gap-4"}`}>
-              <View style={desktop ? { width: "46%" } : undefined}>{imageCanvas}</View>
-              <View style={desktop ? { width: "50%", paddingTop: 8 } : undefined}>{info}</View>
-            </View>
-            {moreLikeThis.length > 0 ? (
-              <View className="mt-8">
-                <Text className="mb-2 text-lg font-extrabold text-ink">More like this</Text>
-                <ProductRail
-                  products={moreLikeThis}
-                  loading={relatedQuery.isLoading && moreLikeThis.length === 0}
-                  onPress={openRelated}
-                  onAdd={addRelated}
-                  pricePrefix={relatedPricePrefix}
-                />
-              </View>
-            ) : null}
-          </StorePage>
-        </ScrollView>
-        <CustomerShoppingNav />
-      </View>
-    );
+  function buyNow(offer: (typeof offers)[number]) {
+    if (pendingRef.current) return;
+    pendingRef.current = offer.productId;
+    setPendingId(offer.productId);
+    void addFromOffer(offer)
+      .then((ok) => {
+        if (!ok) return;
+        if (browse.isGuest) {
+          navigation.navigate("MainTabs", { screen: "Cart" });
+          return;
+        }
+        if (!browse.exact) {
+          navigation.navigate("ShopLocation", { next: "checkout" });
+          return;
+        }
+        navigation.navigate("CommerceCheckout");
+      })
+      .finally(() => {
+        if (pendingRef.current === offer.productId) pendingRef.current = null;
+        setPendingId((current) => (current === offer.productId ? null : current));
+      });
   }
 
-  const priced = Boolean(purchasable && fromPriceCents != null);
-  const webImage = (
+
+  const listingScoped = Boolean(route.params.productId || detailQuery.data?.listingScoped);
+  const primaryOffer = listingScoped || offers.length === 1 ? offers[0] ?? null : null;
+  const priceCents = product?.priceCents ?? (purchasable ? fromPriceCents : null);
+  const stockLabel = !product?.productId
+    ? null
+    : product.available === false || product.quantityApprox === 0
+      ? "Out of stock"
+      : typeof product.quantityApprox === "number"
+        ? `${product.quantityApprox} in stock`
+        : "In stock";
+  const similar = (detailQuery.data?.similarProducts ?? []).filter((row) => row.productId !== product?.productId);
+  const relatedFromApi = detailQuery.data?.relatedProducts ?? [];
+  const related = (relatedFromApi.length ? relatedFromApi : moreLikeThis).filter(
+    (row) => row.productId !== product?.productId && !similar.some((item) => item.productId && item.productId === row.productId)
+  );
+  const columns = webColumns;
+
+  const gallery = (
     <View
-      className="items-center justify-center overflow-hidden rounded-3xl border border-border bg-card"
-      style={{ aspectRatio: 1, width: "100%", maxHeight: webColumns ? 520 : undefined, backgroundColor: "#FFFFFF", padding: 16 }}
+      className="items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
+      style={{ aspectRatio: 1, width: "100%", maxHeight: columns ? 420 : undefined, backgroundColor: "#FFFFFF", padding: 12 }}
     >
-      {detailQuery.isLoading ? (
+      {detailQuery.isLoading || pilotQuery.isLoading ? (
         <ActivityIndicator color={DUTS.purple} />
       ) : showImage ? (
         <Image
@@ -446,14 +287,14 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         />
       ) : (
         <View className="items-center">
-          <Ionicons name="image-outline" size={36} color={DUTS.placeholder} />
-          <Text className="mt-2 text-sm text-muted">No photo</Text>
+          <Ionicons name="image-outline" size={28} color={DUTS.placeholder} />
+          <Text className="mt-1 text-sm text-muted">No photo</Text>
         </View>
       )}
     </View>
   );
 
-  const webFlavors = flavors.length ? (
+  const flavorPicker = flavors.length ? (
     <View className="gap-2">
       <Text className="text-sm font-bold text-ink">Flavor (optional)</Text>
       <View className="flex-row flex-wrap gap-2">
@@ -461,10 +302,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
           onPress={() => setSelectedFlavorId(null)}
           accessibilityRole="button"
           accessibilityLabel="Any flavor"
-          className="min-h-[44px] items-center justify-center rounded-full border px-3"
+          className="min-h-[36px] items-center justify-center rounded-full border px-3"
           style={{
             borderColor: selectedFlavorId == null ? DUTS.purple : DUTS.border,
-            backgroundColor: selectedFlavorId == null ? DUTS.purple : DUTS.card
+            backgroundColor: selectedFlavorId == null ? DUTS.purple : "#FFFFFF"
           }}
         >
           <Text className="text-sm font-bold" style={{ color: selectedFlavorId == null ? "#FFFFFF" : DUTS.ink }}>
@@ -479,8 +320,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               onPress={() => setSelectedFlavorId(flavor.id)}
               accessibilityRole="button"
               accessibilityLabel={flavor.name}
-              className="min-h-[44px] items-center justify-center rounded-full border px-3"
-              style={{ borderColor: on ? DUTS.purple : DUTS.border, backgroundColor: on ? DUTS.purple : DUTS.card }}
+              className="min-h-[36px] items-center justify-center rounded-full border px-3"
+              style={{ borderColor: on ? DUTS.purple : DUTS.border, backgroundColor: on ? DUTS.purple : "#FFFFFF" }}
             >
               <Text className="text-sm font-bold" style={{ color: on ? "#FFFFFF" : DUTS.ink }}>
                 {flavor.name}
@@ -492,18 +333,18 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     </View>
   ) : null;
 
-  const webInfo = pilot ? (
-    <View className="gap-3">
-      <Text className="text-3xl font-black leading-9 text-ink">{pilot.productName}</Text>
-      {pilot.sizeLabel ? <Text className="text-base text-muted">{pilot.sizeLabel}</Text> : null}
-      <Text className="text-3xl font-black text-ink">${(pilot.unitPriceCents / 100).toFixed(2)}</Text>
-      <Text className="text-sm font-semibold text-ink">{pilot.available ? "Available to order" : "Unavailable"}</Text>
+  const purchase = pilot ? (
+    <View className="gap-2">
+      <Text className="text-xl font-black leading-6 text-ink">{pilot.productName}</Text>
+      {pilot.sizeLabel ? <Text className="text-sm text-muted">{pilot.sizeLabel}</Text> : null}
+      <Text className="text-xl font-black text-ink">${(pilot.unitPriceCents / 100).toFixed(2)}</Text>
+      <Text className="text-sm font-semibold text-ink">{pilot.available ? "In stock" : "Out of stock"}</Text>
       {pilot.available ? (
         <Pressable
           onPress={addPilotOffer}
           accessibilityRole="button"
           accessibilityLabel={`Add ${pilot.productName}`}
-          className="mt-1 h-12 items-center justify-center rounded-full px-4"
+          className="mt-1 h-11 items-center justify-center rounded-full px-4"
           style={({ pressed }) => ({ backgroundColor: DUTS.purple, opacity: pressed ? 0.9 : 1 })}
         >
           <Text className="font-extrabold text-white">{addedKey === pilot.offerId ? "Added ✓" : "ADD TO CART"}</Text>
@@ -511,95 +352,155 @@ export function ProductDetailScreen({ route, navigation }: Props) {
       ) : null}
     </View>
   ) : product ? (
-    <View className="gap-3">
-      <Text className="text-3xl font-black leading-9 text-ink">{product.name}</Text>
-      {meta ? <Text className="text-base text-muted">{meta}</Text> : null}
-      {product.category ? <Text className="text-sm font-semibold text-muted">{product.category}</Text> : null}
-      {priced ? (
-        <Text className="text-3xl font-black text-ink">
-          {smartBasket || offers.length > 1 ? "From " : ""}${(fromPriceCents! / 100).toFixed(2)}
-        </Text>
+    <View className="gap-2">
+      <Text className="text-xl font-black leading-6 text-ink">{product.name}</Text>
+      {meta ? <Text className="text-sm text-muted">{meta}</Text> : null}
+      {priceCents != null ? (
+        <Text className="text-xl font-black text-ink">${(priceCents / 100).toFixed(2)}</Text>
       ) : (
-        <Text className="text-base font-semibold text-muted">Price coming soon</Text>
+        <Text className="text-sm font-semibold text-muted">Price coming soon</Text>
       )}
+      {product.merchantId && product.merchantName ? (
+        <Pressable
+          onPress={() => navigation.navigate("ShopDetail", { merchantId: product.merchantId! })}
+          accessibilityRole="button"
+          accessibilityLabel={product.merchantName}
+        >
+          <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+            {product.merchantName}
+          </Text>
+        </Pressable>
+      ) : null}
+      {stockLabel ? <Text className="text-sm font-semibold text-ink">{stockLabel}</Text> : null}
       {product.category && !alcoholOk ? (
         <Text className="text-sm text-muted">Alcohol ordering is coming at launch.</Text>
       ) : purchasable && smartBasket ? (
         <Text className="text-sm font-semibold text-ink">Available nearby</Text>
-      ) : priced ? (
-        <Text className="text-sm font-semibold text-ink">
-          {offers.length > 1 ? `Available from ${offers.length} shops` : "Available to order"}
-        </Text>
+      ) : purchasable ? (
+        <Text className="text-sm font-semibold text-ink">Available to order</Text>
       ) : smartBasket && product.catalogProductId ? null : (
         <Text className="text-sm text-muted">Not available to order yet.</Text>
       )}
-      {webFlavors}
+      {flavorPicker}
+      {!listingScoped && offers.length > 1 ? (
+        <View className="gap-2">
+          {offers.map((offer) => (
+            <Pressable
+              key={offer.productId}
+              onPress={() =>
+                navigation.navigate("ProductDetail", {
+                  catalogProductId: product.catalogProductId ?? undefined,
+                  productId: offer.productId
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`${offer.merchantName}, $${(offer.priceCents / 100).toFixed(2)}`}
+              className="flex-row items-center justify-between rounded-xl border border-border bg-card px-3 py-2"
+            >
+              <Text className="text-sm font-bold text-ink">{offer.merchantName}</Text>
+              <Text className="text-sm font-extrabold text-ink">${(offer.priceCents / 100).toFixed(2)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {primaryOffer ? (
+        <View className="flex-row items-center gap-2">
+          <Text className="text-sm font-bold text-ink">Qty</Text>
+          <Pressable
+            onPress={() => setQty((current) => Math.max(1, current - 1))}
+            accessibilityRole="button"
+            accessibilityLabel="Decrease quantity"
+            className="h-9 w-9 items-center justify-center rounded-full border border-border"
+          >
+            <Text className="text-base font-bold text-ink">−</Text>
+          </Pressable>
+          <Text className="min-w-[20px] text-center text-sm font-extrabold text-ink">{qty}</Text>
+          <Pressable
+            onPress={() => setQty((current) => Math.min(99, current + 1))}
+            accessibilityRole="button"
+            accessibilityLabel="Increase quantity"
+            className="h-9 w-9 items-center justify-center rounded-full border border-border"
+          >
+            <Text className="text-base font-bold text-ink">+</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {smartBasket && product.catalogProductId && alcoholOk ? (
         <Pressable
           onPress={addToShoppingList}
           accessibilityRole="button"
           accessibilityLabel={`Add ${product.name} to shopping list`}
-          className="h-12 items-center justify-center rounded-full px-4"
+          className="h-11 items-center justify-center rounded-full px-4"
           style={({ pressed }) => ({ backgroundColor: DUTS.purple, opacity: pressed ? 0.9 : 1 })}
         >
           <Text className="font-extrabold text-white">{addedKey === "list" ? "Added ✓" : "ADD"}</Text>
         </Pressable>
       ) : null}
-      {purchasable ? (
-        <View className="gap-3">
-          <Text className="text-sm font-bold text-ink">{offers.length > 1 ? "Choose a shop" : "Sold by"}</Text>
-          {offers.map((offer) => {
-            const busy = pendingId === offer.productId;
-            return (
-              <View key={offer.productId} className="rounded-2xl border border-border bg-card px-4 py-4">
-                <Text className="text-base font-bold text-ink">{offer.merchantName}</Text>
-                {!browse.isGuest ? <Text className="mt-1 text-sm text-muted">{offer.distanceKm} km</Text> : null}
-                <Text className="mt-2 text-xl font-black text-ink">${(offer.priceCents / 100).toFixed(2)}</Text>
-                <Pressable
-                  onPress={() => pressOffer(offer)}
-                  disabled={pendingId != null}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${product.name} from ${offer.merchantName}`}
-                  accessibilityState={{ disabled: pendingId != null, busy }}
-                  className="mt-3 h-12 items-center justify-center rounded-full px-4"
-                  style={{ backgroundColor: DUTS.purple, opacity: pendingId != null && !busy ? 0.55 : 1 }}
-                >
-                  <Text className="font-extrabold text-white">
-                    {busy ? "Adding…" : addedKey === offer.productId ? "Added ✓" : "ADD TO CART"}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          })}
+      {primaryOffer ? (
+        <View className="flex-row gap-2">
+          <Pressable
+            onPress={() => pressOffer(primaryOffer)}
+            disabled={pendingId != null}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${product.name} from ${primaryOffer.merchantName}`}
+            className="h-11 flex-1 items-center justify-center rounded-full px-3"
+            style={{ backgroundColor: DUTS.purple, opacity: pendingId != null && pendingId !== primaryOffer.productId ? 0.55 : 1 }}
+          >
+            <Text className="font-extrabold text-white">
+              {pendingId === primaryOffer.productId && addedKey !== primaryOffer.productId
+                ? "Adding…"
+                : addedKey === primaryOffer.productId
+                  ? "Added ✓"
+                  : "ADD TO CART"}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => buyNow(primaryOffer)}
+            disabled={pendingId != null}
+            accessibilityRole="button"
+            accessibilityLabel={`Buy ${product.name} now`}
+            className="h-11 flex-1 items-center justify-center rounded-full border px-3"
+            style={{ borderColor: DUTS.purple, opacity: pendingId != null ? 0.55 : 1 }}
+          >
+            <Text className="font-extrabold" style={{ color: DUTS.purple }}>
+              Buy Now
+            </Text>
+          </Pressable>
         </View>
       ) : null}
-      {product.description ? <Text className="text-base leading-6 text-label">{product.description}</Text> : null}
+      {product.description ? <Text className="text-sm leading-5 text-label">{product.description}</Text> : null}
     </View>
   ) : detailQuery.isError ? (
     <Text className="text-base text-muted">This product is not available.</Text>
   ) : null;
 
+  function rail(title: string, rows: ProductCardData[], loading: boolean) {
+    if (!rows.length && !loading) return null;
+    return (
+      <View className="mt-4">
+        <Text className="mb-2 text-base font-extrabold text-ink">{title}</Text>
+        <ProductRail
+          products={rows}
+          loading={loading && rows.length === 0}
+          onPress={openRelated}
+          onAdd={addRelated}
+          pricePrefix={relatedPricePrefix}
+        />
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-background">
       <StoreHeader compact showCategories={false} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <StorePage>
-          <View className={webColumns ? "mt-6 flex-row items-start gap-10" : "mt-4 gap-5"}>
-            <View style={webColumns ? { width: "46%" } : undefined}>{webImage}</View>
-            <View style={webColumns ? { flex: 1, paddingTop: 4 } : undefined}>{webInfo}</View>
+          <View className={columns ? "mt-3 flex-row items-start gap-4" : "mt-3 gap-3"}>
+            <View style={columns ? { width: "42%" } : undefined}>{gallery}</View>
+            <View style={columns ? { flex: 1 } : undefined}>{purchase}</View>
           </View>
-          {moreLikeThis.length > 0 ? (
-            <View className="mt-8">
-              <Text className="mb-2 text-lg font-extrabold text-ink">More like this</Text>
-              <ProductRail
-                products={moreLikeThis}
-                loading={relatedQuery.isLoading && moreLikeThis.length === 0}
-                onPress={openRelated}
-                onAdd={addRelated}
-                pricePrefix={relatedPricePrefix}
-              />
-            </View>
-          ) : null}
+          {rail("Similar Products", similar, false)}
+          {rail("Related Products", related, relatedQuery.isLoading && related.length === 0)}
         </StorePage>
       </ScrollView>
       <CustomerShoppingNav />

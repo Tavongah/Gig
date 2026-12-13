@@ -14,6 +14,9 @@ import { browserAccessibleMediaUrl } from "../../lib/catalog-media.js";
 export type StorefrontAcc = {
   catalogProductId: string | null;
   productId: string | null;
+  /** Merchant listing id is productId. These identify the shop on that card. */
+  merchantId?: string | null;
+  merchantName?: string | null;
   name: string;
   brand: string | null;
   sizeLabel: string | null;
@@ -121,6 +124,8 @@ export function presentStorefrontCard(input: StorefrontAcc): StorefrontProductCa
   return {
     catalogProductId: input.catalogProductId,
     productId: purchasable ? input.productId : null,
+    merchantId: purchasable ? input.merchantId ?? null : null,
+    merchantName: purchasable ? input.merchantName ?? null : null,
     name: input.name,
     brand: input.brand,
     sizeLabel: input.sizeLabel,

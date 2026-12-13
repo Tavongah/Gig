@@ -58,6 +58,7 @@ import {
   type AcceptedUnresolvedRequest
 } from "./unresolved-checkout.service.js";
 import { formatOutsideDeliveryTerritory, formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
+import { getMerchantListingDetail } from "./listing-detail.js";
 import {
   catalogOnlyAcc,
   clampStorefrontPage,
@@ -117,9 +118,8 @@ async function collectNearbyOffers(input: {
   categoryFilter?: string;
 }) {
   const nearby = await merchantsForBrowse(input.geo);
-  const byCatalogId = new Map<string, StorefrontAcc>();
-  const unlinked: StorefrontAcc[] = [];
-  if (nearby.length === 0) return { nearby, byCatalogId, unlinked };
+  const listings: StorefrontAcc[] = [];
+  if (nearby.length === 0) return { nearby, listings };
 
   const merchantIds = nearby.map((n) => n.merchant.id);
   const products = await prisma.product.findMany({
@@ -142,12 +142,12 @@ async function collectNearbyOffers(input: {
     const cat = product.catalogProduct;
     if (cat && !isPublicStorefrontCatalogProduct(cat)) continue;
 
-    const name = cat?.name ?? product.name;
+    const name = product.name?.trim() || cat?.name || "Product";
     const brand = cat?.brand ?? null;
     const sizeLabel = cat?.sizeLabel ?? product.unit ?? null;
     const category = cat?.category ?? product.category ?? null;
-    const description = cat?.description ?? product.description ?? null;
-    const imageUrl = browserAccessibleMediaUrl(cat?.primaryImageUrl ?? product.imageUrl ?? null);
+    const description = product.description?.trim() ? product.description : cat?.description ?? null;
+    const imageUrl = browserAccessibleMediaUrl(product.imageUrl ?? cat?.primaryImageUrl ?? null);
 
     if (!matchesStorefrontCategory(category, input.categoryFilter)) continue;
 
@@ -162,9 +162,11 @@ async function collectNearbyOffers(input: {
     });
     if (input.terms.length && score <= 0) continue;
 
-    const acc: StorefrontAcc = {
+    listings.push({
       catalogProductId: cat?.id ?? null,
       productId: product.id,
+      merchantId: product.merchantId,
+      merchantName: product.merchant.name,
       name,
       brand,
       sizeLabel,
@@ -177,29 +179,10 @@ async function collectNearbyOffers(input: {
       purchasable: true,
       score,
       flavorCount: cat?.flavorOptions?.length ?? 0
-    };
-
-    if (!cat?.id) {
-      unlinked.push(acc);
-      continue;
-    }
-
-    const existing = byCatalogId.get(cat.id);
-    if (!existing) {
-      byCatalogId.set(cat.id, acc);
-    } else {
-      existing.merchantOfferCount += 1;
-      existing.score = Math.max(existing.score, score);
-      if (product.priceCents < (existing.fromPriceCents ?? Number.POSITIVE_INFINITY)) {
-        existing.fromPriceCents = product.priceCents;
-        existing.productId = product.id;
-        existing.currency = product.currency;
-      }
-      if (!existing.imageUrl && imageUrl) existing.imageUrl = imageUrl;
-    }
+    });
   }
 
-  return { nearby, byCatalogId, unlinked };
+  return { nearby, listings };
 }
 
 export async function browseNearbyProducts(input: {
@@ -219,13 +202,15 @@ export async function browseNearbyProducts(input: {
       : undefined;
   const terms = storefrontSearchTerms(input.q);
   const categoryFilter = storefrontCategoryNeedle(input.category);
-  const { nearby, byCatalogId, unlinked } = await collectNearbyOffers({ geo, terms, categoryFilter });
+  const { nearby, listings } = await collectNearbyOffers({ geo, terms, categoryFilter });
 
   if (!STOREFRONT_SHOW_APPROVED_CATALOG_WITHOUT_OFFERS) {
-    const rows = [...byCatalogId.values(), ...unlinked];
-    return { ...paginateStorefront(rows, limit, offset), shopsNearby: nearby.length };
+    return { ...paginateStorefront(listings, limit, offset), shopsNearby: nearby.length };
   }
 
+  const coveredCatalogIds = new Set(
+    listings.map((row) => row.catalogProductId).filter((id): id is string => Boolean(id))
+  );
   const catalogRows = await prisma.catalogProduct.findMany({
     where: {
       status: "APPROVED",
@@ -235,8 +220,9 @@ export async function browseNearbyProducts(input: {
     take: CATALOG_PRODUCT_SCAN_LIMIT
   });
 
-  const byKey = new Map<string, StorefrontAcc>();
+  const rows: StorefrontAcc[] = [...listings];
   for (const cat of catalogRows) {
+    if (coveredCatalogIds.has(cat.id)) continue;
     if (!matchesStorefrontCategory(cat.category, categoryFilter)) continue;
     const catalogAcc = catalogOnlyAcc({
       id: cat.id,
@@ -251,29 +237,10 @@ export async function browseNearbyProducts(input: {
       terms
     });
     if (!catalogAcc) continue;
-    const offer = byCatalogId.get(cat.id);
-    byKey.set(
-      cat.id,
-      offer
-        ? {
-            ...offer,
-            name: cat.name,
-            brand: cat.brand,
-            sizeLabel: cat.sizeLabel,
-            category: cat.category,
-            description: cat.description,
-            imageUrl: catalogAcc.imageUrl ?? offer.imageUrl,
-            score: Math.max(offer.score, catalogAcc.score)
-          }
-        : catalogAcc
-    );
+    rows.push(catalogAcc);
   }
 
-  for (const row of unlinked) {
-    byKey.set(`offer:${row.productId}`, row);
-  }
-
-  return { ...paginateStorefront([...byKey.values()], limit, offset), shopsNearby: nearby.length };
+  return { ...paginateStorefront(rows, limit, offset), shopsNearby: nearby.length };
 }
 
 export async function listBrowseCategories(_geo?: BrowseGeo | null) {
@@ -313,6 +280,9 @@ export async function getProductDetailNear(input: {
   catalogProductId?: string;
   productId?: string;
 }) {
+  if (input.productId) {
+    return getMerchantListingDetail({ ...input, productId: input.productId });
+  }
   const geo: BrowseGeo | undefined = input.areaId
     ? { areaId: input.areaId }
     : input.lat != null && input.lng != null
@@ -416,7 +386,10 @@ export async function getProductDetailNear(input: {
     },
     offers: purchasable ? eligibleOffers : [],
     purchasable,
-    fromPriceCents: purchasable ? eligibleOffers[0]?.priceCents ?? null : null
+    fromPriceCents: purchasable ? eligibleOffers[0]?.priceCents ?? null : null,
+    listingScoped: false,
+    similarProducts: [],
+    relatedProducts: []
   };
 }
 
@@ -472,11 +445,13 @@ export async function getShopCatalog(input: BrowseGeo & {
           brand,
           sizeLabel,
           category,
-          description: cat?.description ?? p.description ?? null,
-          imageUrl: browserAccessibleMediaUrl(cat?.primaryImageUrl ?? p.imageUrl ?? null),
+          description: p.description?.trim() ? p.description : cat?.description ?? null,
+          imageUrl: browserAccessibleMediaUrl(p.imageUrl ?? cat?.primaryImageUrl ?? null),
           fromPriceCents: p.priceCents,
           currency: p.currency,
           merchantOfferCount: 1,
+          merchantId: p.merchantId,
+          merchantName: hit.merchant.name,
           purchasable: true,
           score
         })

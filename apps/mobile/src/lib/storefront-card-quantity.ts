@@ -36,11 +36,11 @@ function matchingDesired(product: StorefrontQtyProduct, lines: StorefrontQtyDesi
 }
 
 function matchingCart(product: StorefrontQtyProduct, lines: StorefrontQtyCartLine[]) {
-  return lines.filter(
-    (line) =>
-      Boolean(product.productId && line.productId === product.productId) ||
-      Boolean(product.catalogProductId && line.catalogProductId === product.catalogProductId)
-  );
+  if (product.productId) {
+    return lines.filter((line) => line.productId === product.productId);
+  }
+  if (!product.catalogProductId) return [];
+  return lines.filter((line) => line.catalogProductId === product.catalogProductId);
 }
 
 export function usesDesiredBasketQuantity(product: StorefrontQtyProduct, smartBasket: boolean) {

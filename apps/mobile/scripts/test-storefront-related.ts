@@ -79,7 +79,8 @@ assert.deepEqual(a, b, "same session seed is stable");
 assert.ok(relatedSearchQuery(whiteBread).includes("bread"));
 
 const detail = read("screens/commerce/ProductDetailScreen.tsx");
-assert.ok(detail.includes("More like this"), "More like this section");
+assert.ok(detail.includes("Related Products"), "related products section");
+assert.ok(detail.includes("Similar Products"), "other merchants stay on similar");
 assert.ok(detail.includes("pickMoreLikeThis"), "uses shared picker");
 assert.ok(detail.includes("commerceNearbyProducts"), "existing catalog read");
 assert.ok(detail.includes("ProductRail"), "existing rail");

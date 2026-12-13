@@ -29,6 +29,7 @@ type SuggestionProduct = {
   productId: string | null;
   name: string;
   imageUrl: string | null;
+  merchantName?: string | null;
   purchasable: boolean;
   fromPriceCents: number | null;
   merchantOfferCount: number;
@@ -104,7 +105,7 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
     }
     for (const product of products) {
       rows.push({
-        key: `product:${product.catalogProductId ?? product.productId ?? product.name}`,
+        key: `product:${product.productId ?? product.catalogProductId ?? product.name}`,
         kind: "product",
         label: product.name,
         product
@@ -360,7 +361,11 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
                 <Text className="text-sm font-semibold text-ink" numberOfLines={1}>
                   {option.label}
                 </Text>
-                {price ? <Text className="text-xs font-bold text-ink">{price}</Text> : null}
+                {price || option.product?.merchantName ? (
+                  <Text className="text-xs text-muted" numberOfLines={1}>
+                    {[option.product?.merchantName, price].filter(Boolean).join(" · ")}
+                  </Text>
+                ) : null}
               </View>
             </Pressable>
             {option.kind === "recent" ? (

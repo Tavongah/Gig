@@ -30,7 +30,7 @@ export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix }: 
     <View className="flex-row flex-wrap" style={{ marginHorizontal: -gap / 2 }}>
       {items.map((item, index) => (
         <View
-          key={typeof item === "number" ? `sk-${item}` : item.catalogProductId ?? item.productId ?? `${item.name}-${index}`}
+          key={typeof item === "number" ? `sk-${item}` : item.productId ?? item.catalogProductId ?? `${item.name}-${index}`}
           style={
             {
               flexBasis: cellWidth,
@@ -209,7 +209,7 @@ export function ProductRail({
           ? [0, 1, 2, 3].map((i) => <ProductCardSkeleton key={i} variant="rail" width={railCardWidth} />)
           : products.map((p) => (
               <ProductCard
-                key={p.catalogProductId ?? p.productId ?? p.name}
+                key={p.productId ?? p.catalogProductId ?? p.name}
                 product={p}
                 variant="rail"
                 width={railCardWidth}

@@ -75,7 +75,9 @@ assert.ok(!detail.includes("CatalogProduct"), "no CatalogProduct leak");
 assert.ok(detail.includes("purchasable"), "price still follows purchasable");
 assert.ok(detail.includes("catalogProductId && alcoholOk"), "catalog demand add");
 assert.ok(detail.includes("ADD TO CART"), "purchasable CTA");
-assert.ok(detail.includes("More like this"), "related products rail");
+assert.ok(detail.includes("Related Products"), "related products rail");
+assert.ok(detail.includes("Similar Products"), "similar merchant listings");
+assert.ok(!detail.includes("Choose a shop"), "seller page does not ask the customer to choose a shop");
 assert.ok(!detail.includes("You may also like"), "no complement section without metadata");
 
 const api = read("lib/api.ts");

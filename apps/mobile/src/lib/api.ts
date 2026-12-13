@@ -1265,6 +1265,8 @@ export const api = {
         category: string | null;
         description: string | null;
         imageUrl: string | null;
+        merchantId?: string | null;
+        merchantName?: string | null;
         purchasable: boolean;
         fromPriceCents: number | null;
         currency: string | null;
@@ -1297,12 +1299,19 @@ export const api = {
     return request<{
       product: {
         catalogProductId: string | null;
+        productId?: string | null;
+        merchantId?: string | null;
+        merchantName?: string | null;
         name: string;
         brand: string | null;
         sizeLabel: string | null;
         category: string | null;
         description: string | null;
         imageUrl: string | null;
+        priceCents?: number | null;
+        currency?: string | null;
+        available?: boolean;
+        quantityApprox?: number | null;
         flavors?: Array<{ id: string; name: string; sortOrder: number }>;
       };
       offers: Array<{
@@ -1316,6 +1325,37 @@ export const api = {
       }>;
       purchasable: boolean;
       fromPriceCents: number | null;
+      listingScoped?: boolean;
+      similarProducts?: Array<{
+        catalogProductId: string | null;
+        productId: string | null;
+        merchantId?: string | null;
+        merchantName?: string | null;
+        name: string;
+        brand: string | null;
+        sizeLabel: string | null;
+        category: string | null;
+        imageUrl: string | null;
+        purchasable: boolean;
+        fromPriceCents: number | null;
+        merchantOfferCount: number;
+        offerCount: number;
+      }>;
+      relatedProducts?: Array<{
+        catalogProductId: string | null;
+        productId: string | null;
+        merchantId?: string | null;
+        merchantName?: string | null;
+        name: string;
+        brand: string | null;
+        sizeLabel: string | null;
+        category: string | null;
+        imageUrl: string | null;
+        purchasable: boolean;
+        fromPriceCents: number | null;
+        merchantOfferCount: number;
+        offerCount: number;
+      }>;
     }>(`/commerce/products/detail?${qs.toString()}`, {}, token);
   },
 

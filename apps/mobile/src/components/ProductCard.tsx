@@ -18,6 +18,8 @@ export type ProductCardData = {
   sizeLabel: string | null;
   category?: string | null;
   imageUrl: string | null;
+  merchantId?: string | null;
+  merchantName?: string | null;
   fromPriceCents: number | null;
   offerCount?: number;
   merchantOfferCount?: number;
@@ -102,6 +104,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
   const price = purchasable ? `${showFrom}$${(product.fromPriceCents! / 100).toFixed(2)}` : "Price coming soon";
   const showImage = Boolean(imageUrl) && !imgFailed;
   const meta = productCardMeta(product.name, product.brand, product.sizeLabel);
+  const subtitle = [meta, product.merchantName?.trim()].filter(Boolean).join(" · ");
   const rail = variant === "rail";
   const cardWidth: DimensionValue = width ?? (rail ? RAIL_CARD_WIDTH : "100%");
   const desiredLines = useDesiredBasketStore((s) => s.lines);
@@ -144,7 +147,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${product.name}, ${price}`}
+        accessibilityLabel={`${product.name}${product.merchantName ? `, ${product.merchantName}` : ""}, ${price}`}
         style={StyleSheet.absoluteFill}
       />
       <View pointerEvents="box-none">
@@ -197,9 +200,9 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         <Text className="text-[13px] font-bold leading-[18px] text-ink" numberOfLines={2} style={{ minHeight: 36 }}>
           {product.name}
         </Text>
-        {meta ? (
+        {subtitle ? (
           <Text className="mt-1 text-[11px] leading-4 text-muted" numberOfLines={1} style={{ minHeight: 16 }}>
-            {meta}
+            {subtitle}
           </Text>
         ) : (
           <View style={{ height: 16, marginTop: 4 }} />

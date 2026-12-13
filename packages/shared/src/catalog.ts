@@ -50,6 +50,9 @@ export function isPublicStorefrontCatalogProduct(input: { id: string; status: st
 export type StorefrontProductCard = {
   catalogProductId: string | null;
   productId: string | null;
+  /** Set on a purchasable merchant listing card. Null for catalog-only rows. */
+  merchantId?: string | null;
+  merchantName?: string | null;
   name: string;
   brand: string | null;
   sizeLabel: string | null;
