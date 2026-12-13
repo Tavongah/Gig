@@ -291,8 +291,22 @@ async function main() {
   mock.clear();
   await sendAs(phoneWordCancel, "Cancel");
   const afterWordCancel = mock.sent.filter((m) => m.to === phoneWordCancel).map((m) => m.body).join("\n");
-  assert(/order cancelled/i.test(afterWordCancel), "Cancel ack");
+  assert(
+    afterWordCancel.includes("No problem — your checkout was cancelled."),
+    "Cancel ack"
+  );
   assert(!/not available right now:\s*cancel/i.test(afterWordCancel), "Cancel is not a product");
+  const { WhatsAppParty } = await import("@prisma/client");
+  const { readContext } = await import("../src/modules/whatsapp/conversation.service.js");
+  const cancelledConv = await prisma.whatsAppConversation.findUniqueOrThrow({
+    where: {
+      phoneNormalized_party: { phoneNormalized: phoneWordCancel, party: WhatsAppParty.CUSTOMER }
+    }
+  });
+  const cancelledCtx = readContext(cancelledConv);
+  assert(cancelledConv.state === "IDLE", "cancel leaves the conversation idle");
+  assert(cancelledCtx.checkoutStatus === "CANCELLED", "checkout state is cancelled");
+  assert(cancelledCtx.expectedInput === "NONE", "cancelled checkout is not waiting on a step");
   assert(
     (await prisma.commercePaymentAttempt.count({
       where: { commerceOrder: { customerWhatsAppPhone: phoneWordCancel } }
@@ -300,9 +314,30 @@ async function main() {
     "Cancel creates no Paynow attempt"
   );
   assert(
+    (await prisma.commerceOrder.count({ where: { customerWhatsAppPhone: phoneWordCancel } })) === 0,
+    "Cancel creates no order"
+  );
+  assert(
     mock.sent.filter((m) => m.to === merchant.whatsappPhone).length === 0,
     "Cancel notifies no merchant"
   );
+
+  mock.clear();
+  await sendAs(phoneWordCancel, "location", {
+    text: undefined,
+    location: { latitude: 41.5435, longitude: -72.807, name: "Meriden, CT" }
+  });
+  await sendAs(phoneWordCancel, "I want milk");
+  const resumed = mock.sent.filter((m) => m.to === phoneWordCancel).map((m) => m.body).join("\n");
+  assert(/your order|confirm order|total/i.test(resumed), "customer can begin another purchase");
+  const resumedConv = await prisma.whatsAppConversation.findUniqueOrThrow({
+    where: {
+      phoneNormalized_party: { phoneNormalized: phoneWordCancel, party: WhatsAppParty.CUSTOMER }
+    }
+  });
+  const resumedCtx = readContext(resumedConv);
+  assert(resumedCtx.checkoutStatus === "ACTIVE", "new purchase is a new checkout");
+  assert(resumedCtx.checkoutStatus !== "CANCELLED", "new purchase is not the cancelled checkout");
 
   console.log("6) Exact WA bug: typed Change → cart edit (not payment / not product)…");
   const phoneWordChange = `+2637717${suffix}`;
