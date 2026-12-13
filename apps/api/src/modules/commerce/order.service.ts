@@ -284,10 +284,12 @@ export async function assertBasketTotalsCurrent(input: {
       throw new AppError("Alcohol ordering isn't available yet.", 409, "ALCOHOL_DISABLED");
     }
     const { priceListingLine } = await import("./listing-variations.js");
+    const { listingDeliveryFromRow } = await import("@gigflow/shared");
     const priced = await priceListingLine(db, product, {
       variationId: line.variationId,
       quantity: line.quantity
     });
+    const delivery = listingDeliveryFromRow(product);
     if (priced.unitPriceCents !== line.unitPriceCents) {
       priceChanges.push({
         name: product.name,
@@ -301,7 +303,12 @@ export async function assertBasketTotalsCurrent(input: {
       unitPriceCents: priced.unitPriceCents,
       lineTotalCents: priced.unitPriceCents * line.quantity,
       variationId: priced.variationId,
-      variationLabel: priced.variationLabel
+      variationLabel: priced.variationLabel,
+      deliveryEstimateMin: delivery.min,
+      deliveryEstimateMax: delivery.max,
+      deliveryEstimateUnit: delivery.unit,
+      fulfillmentType: delivery.fulfillmentType,
+      deliveryEstimateLabel: delivery.label
     });
   }
 
@@ -549,6 +556,10 @@ export async function createConfirmedCommerceOrder(input: {
           flavorPreference: l.flavorPreference ?? null,
           variationId: l.variationId ?? null,
           variationLabelSnapshot: l.variationLabel ?? null,
+          deliveryEstimateMinSnapshot: l.deliveryEstimateMin ?? null,
+          deliveryEstimateMaxSnapshot: l.deliveryEstimateMax ?? null,
+          deliveryEstimateUnitSnapshot: l.deliveryEstimateUnit ?? null,
+          fulfillmentTypeSnapshot: l.fulfillmentType ?? null,
           quantity: l.quantity,
           unitPriceCents: l.unitPriceCents,
           lineTotalCents: l.lineTotalCents

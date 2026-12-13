@@ -65,6 +65,8 @@ export type StorefrontProductCard = {
   merchantOfferCount: number;
   offerCount: number;
   flavorCount?: number;
+  /** Merchant-stated window. Absent when the listing has no fulfillment information. */
+  deliveryEstimateLabel?: string | null;
 };
 
 export const adminCatalogViews = ["canonical", "archived", "unresolved", "all"] as const;

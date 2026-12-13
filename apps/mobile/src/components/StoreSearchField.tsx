@@ -30,6 +30,7 @@ type SuggestionProduct = {
   name: string;
   imageUrl: string | null;
   merchantName?: string | null;
+  deliveryEstimateLabel?: string | null;
   purchasable: boolean;
   fromPriceCents: number | null;
   merchantOfferCount: number;
@@ -363,7 +364,7 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
                 </Text>
                 {price || option.product?.merchantName ? (
                   <Text className="text-xs text-muted" numberOfLines={1}>
-                    {[option.product?.merchantName, price].filter(Boolean).join(" · ")}
+                    {[option.product?.merchantName, price, option.product?.deliveryEstimateLabel].filter(Boolean).join(" · ")}
                   </Text>
                 ) : null}
               </View>

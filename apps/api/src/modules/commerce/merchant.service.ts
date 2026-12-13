@@ -12,6 +12,25 @@ import { MerchantCategory, type Merchant, type Product } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { replaceListingImages } from "./listing-images.js";
 import { replaceListingVariations } from "./listing-variations.js";
+
+function deliveryFields(parsed: {
+  deliveryEstimateMin?: number | null;
+  deliveryEstimateMax?: number | null;
+  deliveryEstimateUnit?: "MINUTES" | "HOURS" | "DAYS" | null;
+  fulfillmentType?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
+}) {
+  const data: {
+    deliveryEstimateMin?: number | null;
+    deliveryEstimateMax?: number | null;
+    deliveryEstimateUnit?: "MINUTES" | "HOURS" | "DAYS" | null;
+    fulfillmentType?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
+  } = {};
+  if (parsed.deliveryEstimateMin !== undefined) data.deliveryEstimateMin = parsed.deliveryEstimateMin;
+  if (parsed.deliveryEstimateMax !== undefined) data.deliveryEstimateMax = parsed.deliveryEstimateMax;
+  if (parsed.deliveryEstimateUnit !== undefined) data.deliveryEstimateUnit = parsed.deliveryEstimateUnit;
+  if (parsed.fulfillmentType !== undefined) data.fulfillmentType = parsed.fulfillmentType;
+  return data;
+}
 import { AppError } from "../../lib/errors.js";
 import { normalizePhoneNumber } from "../auth/access.service.js";
 
@@ -214,7 +233,8 @@ export async function upsertProductForMerchant(
         quantityApprox: parsed.quantityApprox,
         unit: parsed.unit,
         imageUrl: parsed.imageUrl,
-        searchAliases: aliases
+        searchAliases: aliases,
+        ...deliveryFields(parsed)
       }
     });
     if (updated.available && !updated.archived) {
@@ -245,7 +265,8 @@ export async function upsertProductForMerchant(
       quantityApprox: parsed.quantityApprox,
       unit: parsed.unit,
       imageUrl: parsed.imageUrl,
-      searchAliases: aliases
+      searchAliases: aliases,
+      ...deliveryFields(parsed)
     }
   });
   const { ensureCatalogLinkForProduct } = await import("./catalog.service.js");
@@ -512,6 +533,11 @@ export type BasketLine = {
   flavorPreference?: "ANY" | "SPECIFIC" | null;
   variationId?: string | null;
   variationLabel?: string | null;
+  deliveryEstimateMin?: number | null;
+  deliveryEstimateMax?: number | null;
+  deliveryEstimateUnit?: "MINUTES" | "HOURS" | "DAYS" | null;
+  fulfillmentType?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
+  deliveryEstimateLabel?: string | null;
 };
 
 /**

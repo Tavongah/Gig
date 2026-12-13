@@ -5,7 +5,13 @@ import {
   WhatsAppParty,
   type CommerceOrder
 } from "@prisma/client";
-import { FULFILLMENT_NOTE, addFulfillmentNote, formatFlavorFulfillmentLine, hasFulfillmentNote } from "@gigflow/shared";
+import {
+  FULFILLMENT_NOTE,
+  addFulfillmentNote,
+  formatFlavorFulfillmentLine,
+  formatListingDeliveryEstimate,
+  hasFulfillmentNote
+} from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { normalizePhoneNumber } from "../auth/access.service.js";
@@ -72,6 +78,10 @@ type OrderForNotify = CommerceOrder & {
     flavorPreference?: string | null;
     flavorNameSnapshot?: string | null;
     variationLabelSnapshot?: string | null;
+    deliveryEstimateMinSnapshot?: number | null;
+    deliveryEstimateMaxSnapshot?: number | null;
+    deliveryEstimateUnitSnapshot?: "MINUTES" | "HOURS" | "DAYS" | null;
+    fulfillmentTypeSnapshot?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
   }>;
   checkout?: { checkoutNumber: number } | null;
   fulfillmentLabel?: string | null;
@@ -95,9 +105,16 @@ function buildBody(order: OrderForNotify): string {
     lines: order.items.map((i) => {
       const flavor = formatFlavorFulfillmentLine(i.flavorPreference, i.flavorNameSnapshot);
       const option = i.variationLabelSnapshot ? ` (${i.variationLabelSnapshot})` : "";
+      const window = formatListingDeliveryEstimate({
+        min: i.deliveryEstimateMinSnapshot ?? null,
+        max: i.deliveryEstimateMaxSnapshot ?? null,
+        unit: i.deliveryEstimateUnitSnapshot ?? null,
+        fulfillmentType: i.fulfillmentTypeSnapshot ?? null
+      });
+      const deliveryBit = window ? `\nEstimated delivery: ${window}` : "";
       return flavor
-        ? `${i.quantity} × ${i.productNameSnapshot}${option}\n${flavor}`
-        : `${i.quantity} × ${i.productNameSnapshot}${option}`;
+        ? `${i.quantity} × ${i.productNameSnapshot}${option}\n${flavor}${deliveryBit}`
+        : `${i.quantity} × ${i.productNameSnapshot}${option}${deliveryBit}`;
     }),
     itemsTotalCents: order.subtotalCents,
     totalCents: order.totalCents

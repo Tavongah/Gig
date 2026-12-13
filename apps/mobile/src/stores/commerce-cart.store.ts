@@ -37,6 +37,7 @@ export type CartLine = {
   flavorPreference?: "ANY" | "SPECIFIC" | null;
   variationId?: string | null;
   variationLabel?: string | null;
+  deliveryEstimateLabel?: string | null;
   serverItemId?: string;
 };
 

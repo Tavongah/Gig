@@ -222,7 +222,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         flavorName: flavor.flavorName,
         flavorPreference: flavor.flavorPreference,
         variationId: selectedVariation?.id ?? null,
-        variationLabel: selectedVariation?.label ?? null
+        variationLabel: selectedVariation?.label ?? null,
+        deliveryEstimateLabel: product.deliveryEstimateLabel ?? null
       },
       browse.geo,
       browse.token
@@ -456,8 +457,6 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         </Pressable>
       ) : null}
       {stockLabel ? <Text className="text-sm font-semibold text-ink">{stockLabel}</Text> : null}
-      {variationPicker}
-      {optionError ? <Text className="text-sm font-semibold text-ink">{optionError}</Text> : null}
       {product.category && !alcoholOk ? (
         <Text className="text-sm text-muted">Alcohol ordering is coming at launch.</Text>
       ) : purchasable && smartBasket ? (
@@ -467,6 +466,11 @@ export function ProductDetailScreen({ route, navigation }: Props) {
       ) : smartBasket && product.catalogProductId ? null : (
         <Text className="text-sm text-muted">Not available to order yet.</Text>
       )}
+      {product.deliveryEstimateLabel ? (
+        <Text className="text-sm text-muted">Estimated delivery · {product.deliveryEstimateLabel}</Text>
+      ) : null}
+      {variationPicker}
+      {optionError ? <Text className="text-sm font-semibold text-ink">{optionError}</Text> : null}
       {flavorPicker}
       {!listingScoped && offers.length > 1 ? (
         <View className="gap-2">

@@ -24,6 +24,7 @@ import {
   addFulfillmentNote,
   formatCustomerDeliveryEstimateLabel,
   formatFlavorCustomerLine,
+  formatListingDeliveryEstimate,
   generateDeliveryPin,
   merchantFulfillmentRef,
   parseMaxShopsPerCheckout,
@@ -550,7 +551,13 @@ export function presentCustomerCheckout(checkout: {
         lineTotalCents: i.lineTotalCents,
         shopName: o.merchant.name,
         flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot),
-        variationLine: i.variationLabelSnapshot
+        variationLine: i.variationLabelSnapshot,
+        deliveryEstimateLabel: formatListingDeliveryEstimate({
+          min: i.deliveryEstimateMinSnapshot,
+          max: i.deliveryEstimateMaxSnapshot,
+          unit: i.deliveryEstimateUnitSnapshot,
+          fulfillmentType: i.fulfillmentTypeSnapshot
+        })
       }))
     ),
     deliveryStatus: gigStatus,

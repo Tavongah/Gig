@@ -1101,6 +1101,11 @@ model Product {
   images           ProductImage[]
   /** Optional color/size options. Missing rows mean a simple product. */
   variations       ProductVariation[]
+  /** Merchant-stated window. Null means unknown — never backfilled from a category. */
+  deliveryEstimateMin  Int?
+  deliveryEstimateMax  Int?
+  deliveryEstimateUnit DeliveryEstimateUnit?
+  fulfillmentType      ListingFulfillmentType?
   flavorAvailability ProductFlavorAvailability[]
   orderItems       CommerceOrderItem[]
   sourcedCheckoutLines CommerceCheckoutLine[] @relation("CheckoutLineSourceProduct")
@@ -1124,6 +1129,18 @@ model ProductImage {
   createdAt DateTime @default(now())
 
   @@index([productId, sortOrder])
+}
+
+enum DeliveryEstimateUnit {
+  MINUTES
+  HOURS
+  DAYS
+}
+
+enum ListingFulfillmentType {
+  LOCAL_STOCK
+  IMPORTED
+  PREORDER
 }
 
 /** Optional color, size, or color+size option for one merchant listing. */
@@ -1641,6 +1658,10 @@ model CommerceOrderItem {
   variationId          String?
   variation            ProductVariation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
   variationLabelSnapshot String?
+  deliveryEstimateMinSnapshot  Int?
+  deliveryEstimateMaxSnapshot  Int?
+  deliveryEstimateUnitSnapshot DeliveryEstimateUnit?
+  fulfillmentTypeSnapshot      ListingFulfillmentType?
   quantity             Int
   unitPriceCents       Int
   lineTotalCents       Int

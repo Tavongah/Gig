@@ -292,6 +292,9 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
                       {line.quantity}× {line.productName}
                     </Text>
                     {line.variationLabel ? <Text className="text-xs text-muted">{line.variationLabel}</Text> : null}
+                    {line.deliveryEstimateLabel ? (
+                      <Text className="text-xs text-muted">Estimated delivery · {line.deliveryEstimateLabel}</Text>
+                    ) : null}
                     {formatFlavorCustomerLine(line.flavorPreference, line.flavorName) ? (
                       <Text className="text-xs text-muted">
                         {formatFlavorCustomerLine(line.flavorPreference, line.flavorName)}
@@ -308,6 +311,9 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
                       {line.quantity}× {line.name}
                     </Text>
                     {line.variationLabel ? <Text className="text-xs text-muted">{line.variationLabel}</Text> : null}
+                    {line.deliveryEstimateLabel ? (
+                      <Text className="text-xs text-muted">Estimated delivery · {line.deliveryEstimateLabel}</Text>
+                    ) : null}
                     {formatFlavorCustomerLine(line.flavorPreference, line.flavorName) ? (
                       <Text className="text-xs text-muted">
                         {formatFlavorCustomerLine(line.flavorPreference, line.flavorName)}

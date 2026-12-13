@@ -3,6 +3,7 @@ import {
   formatCustomerDeliveryEstimateLabel,
   type CustomerDeliveryEstimate
 } from "./delivery-estimate.js";
+import { deliveryEstimateUnits, listingFulfillmentTypes } from "./listing-delivery.js";
 
 export const merchantCategories = [
   "TUCK_SHOP",
@@ -278,7 +279,28 @@ export const upsertProductSchema = z.object({
   images: z.array(listingImageInputSchema).max(LISTING_IMAGE_LIMIT).optional(),
   /** Omitted leaves current options alone. An empty array clears them. */
   variations: z.array(listingVariationInputSchema).max(40).optional(),
+  /** Omitted leaves the saved window alone. Null clears it. Never inferred from category. */
+  deliveryEstimateMin: z.number().int().min(1).max(3650).optional().nullable(),
+  deliveryEstimateMax: z.number().int().min(1).max(3650).optional().nullable(),
+  deliveryEstimateUnit: z.enum(deliveryEstimateUnits).optional().nullable(),
+  fulfillmentType: z.enum(listingFulfillmentTypes).optional().nullable(),
   searchAliases: z.array(z.string().max(80)).max(20).default([])
+}).superRefine((value, ctx) => {
+  const anyWindow =
+    value.deliveryEstimateMin != null || value.deliveryEstimateMax != null || value.deliveryEstimateUnit != null;
+  if (!anyWindow) return;
+  if (
+    value.deliveryEstimateMin == null ||
+    value.deliveryEstimateMax == null ||
+    value.deliveryEstimateUnit == null ||
+    value.deliveryEstimateMax < value.deliveryEstimateMin
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Enter a minimum, a maximum, and a unit.",
+      path: ["deliveryEstimateMin"]
+    });
+  }
 });
 
 export const DEFAULT_MARKETPLACE_MERCHANT_RADIUS_KM = 5;

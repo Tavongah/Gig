@@ -20,6 +20,7 @@ export type ProductCardData = {
   imageUrl: string | null;
   merchantId?: string | null;
   merchantName?: string | null;
+  deliveryEstimateLabel?: string | null;
   fromPriceCents: number | null;
   offerCount?: number;
   merchantOfferCount?: number;
@@ -104,7 +105,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
   const price = purchasable ? `${showFrom}$${(product.fromPriceCents! / 100).toFixed(2)}` : "Price coming soon";
   const showImage = Boolean(imageUrl) && !imgFailed;
   const meta = productCardMeta(product.name, product.brand, product.sizeLabel);
-  const subtitle = [meta, product.merchantName?.trim()].filter(Boolean).join(" · ");
+  const subtitle = [meta, product.merchantName?.trim(), product.deliveryEstimateLabel?.trim()].filter(Boolean).join(" · ");
   const rail = variant === "rail";
   const cardWidth: DimensionValue = width ?? (rail ? RAIL_CARD_WIDTH : "100%");
   const desiredLines = useDesiredBasketStore((s) => s.lines);

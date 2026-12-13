@@ -44,6 +44,11 @@ type ProductRow = {
   searchAliases: string[];
   catalogProductId?: string | null;
   imageUrl?: string | null;
+  category?: string | null;
+  deliveryEstimateMin?: number | null;
+  deliveryEstimateMax?: number | null;
+  deliveryEstimateUnit?: "MINUTES" | "HOURS" | "DAYS" | null;
+  fulfillmentType?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
   images?: Array<{ url: string; sortOrder: number; isPrimary: boolean }>;
   variations?: Array<{
     color: string | null;
@@ -151,6 +156,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const [editAvailable, setEditAvailable] = useState(true);
   const [editImages, setEditImages] = useState<ListingImageDraft[]>([]);
   const [editVariations, setEditVariations] = useState<VariationDraft[]>([]);
+  const [editDeliveryMin, setEditDeliveryMin] = useState("");
+  const [editDeliveryMax, setEditDeliveryMax] = useState("");
+  const [editDeliveryUnit, setEditDeliveryUnit] = useState<"" | "MINUTES" | "HOURS" | "DAYS">("");
+  const [editFulfillment, setEditFulfillment] = useState<"" | "LOCAL_STOCK" | "IMPORTED" | "PREORDER">("");
   const [extraImageUrls, setExtraImageUrls] = useState<string[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
@@ -381,6 +390,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       if (!editingOffer) throw new Error("No product selected");
       const priceCents = Math.round(Number(editPrice) * 100);
       if (!Number.isFinite(priceCents) || priceCents < 1) throw new Error("Enter a valid selling price");
+      const hasWindow = Boolean(editDeliveryMin.trim() || editDeliveryMax.trim() || editDeliveryUnit);
+      if (hasWindow && (!editDeliveryMin.trim() || !editDeliveryMax.trim() || !editDeliveryUnit)) {
+        throw new Error("Enter a minimum, a maximum, and a unit.");
+      }
       const images = editImages.map((image, index) => ({
         url: image.url,
         sortOrder: index,
@@ -405,7 +418,11 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
               imageUrl: row.imageUrl.trim() || null,
               sortOrder: index
             }))
-            .filter((row) => row.color || row.size)
+            .filter((row) => row.color || row.size),
+          deliveryEstimateMin: editDeliveryMin.trim() ? Number(editDeliveryMin) : null,
+          deliveryEstimateMax: editDeliveryMax.trim() ? Number(editDeliveryMax) : null,
+          deliveryEstimateUnit: editDeliveryUnit || null,
+          fulfillmentType: editFulfillment || null
         })
       });
     },
@@ -842,6 +859,50 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                     ) : (
                       <p className="muted">10 photo limit</p>
                     )}
+                  </div>
+                  <div className="stack">
+                    <span>Estimated delivery</span>
+                    <p className="muted">Leave blank when you do not know. A suggestion is not saved until you press Save.</p>
+                    <select value={editFulfillment} onChange={(e) => setEditFulfillment(e.target.value as typeof editFulfillment)}>
+                      <option value="">Fulfillment unknown</option>
+                      <option value="LOCAL_STOCK">Local stock</option>
+                      <option value="IMPORTED">Imported</option>
+                      <option value="PREORDER">Preorder</option>
+                    </select>
+                    <input value={editDeliveryMin} inputMode="numeric" placeholder="Minimum" onChange={(e) => setEditDeliveryMin(e.target.value)} />
+                    <input value={editDeliveryMax} inputMode="numeric" placeholder="Maximum" onChange={(e) => setEditDeliveryMax(e.target.value)} />
+                    <select value={editDeliveryUnit} onChange={(e) => setEditDeliveryUnit(e.target.value as typeof editDeliveryUnit)}>
+                      <option value="">Unit</option>
+                      <option value="MINUTES">Minutes</option>
+                      <option value="HOURS">Hours</option>
+                      <option value="DAYS">Days</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        const text = (editingOffer.category ?? "").toLowerCase();
+                        if (/import/.test(text)) {
+                          setEditFulfillment("IMPORTED");
+                          setNotice("Imported products need a window you choose. Nothing was guessed.");
+                          return;
+                        }
+                        const fill = (min: string, max: string, unit: "MINUTES" | "HOURS" | "DAYS", fulfillment: "LOCAL_STOCK") => {
+                          setEditDeliveryMin(min);
+                          setEditDeliveryMax(max);
+                          setEditDeliveryUnit(unit);
+                          setEditFulfillment(fulfillment);
+                          setNotice("Suggestion filled. Save to keep it.");
+                        };
+                        if (/grocer|tuck/.test(text)) return fill("1", "3", "HOURS", "LOCAL_STOCK");
+                        if (/restaurant|takeaway|fast food|\bfood\b/.test(text) || text === "food") return fill("30", "60", "MINUTES", "LOCAL_STOCK");
+                        if (/fashion|clothing|apparel/.test(text)) return fill("1", "2", "DAYS", "LOCAL_STOCK");
+                        if (/electronic/.test(text)) return fill("1", "3", "DAYS", "LOCAL_STOCK");
+                        setNotice("No category suggestion. Enter the estimate yourself.");
+                      }}
+                    >
+                      Use category suggestion
+                    </button>
                   </div>
                   <div className="stack">
                     <span>Options</span>
@@ -1302,6 +1363,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                           setEditPrice((p.priceCents / 100).toFixed(2));
                           setEditAvailable(p.available);
                           setEditImages(draftsFromProduct(p));
+                          setEditDeliveryMin(p.deliveryEstimateMin != null ? String(p.deliveryEstimateMin) : "");
+                          setEditDeliveryMax(p.deliveryEstimateMax != null ? String(p.deliveryEstimateMax) : "");
+                          setEditDeliveryUnit(p.deliveryEstimateUnit ?? "");
+                          setEditFulfillment(p.fulfillmentType ?? "");
                           setEditVariations(
                             (p.variations ?? []).map((row) => ({
                               color: row.color ?? "",

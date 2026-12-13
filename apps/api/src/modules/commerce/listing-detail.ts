@@ -26,6 +26,7 @@ import { AppError } from "../../lib/errors.js";
 import { browserAccessibleMediaUrl } from "../../lib/catalog-media.js";
 import { presentListingImages } from "./listing-images.js";
 import { presentListingVariations } from "./listing-variations.js";
+import { listingDeliveryFromRow } from "@gigflow/shared";
 import { presentStorefrontCard, type StorefrontAcc } from "./storefront-catalog.js";
 
 export type ListingRecommendRow = {
@@ -77,6 +78,7 @@ function listingAcc(input: {
   merchantId: string;
   merchantName: string;
   flavorCount: number;
+  deliveryEstimateLabel?: string | null;
 }): StorefrontProductCard {
   const acc: StorefrontAcc = {
     catalogProductId: input.catalogProductId,
@@ -94,7 +96,8 @@ function listingAcc(input: {
     merchantOfferCount: 1,
     purchasable: true,
     score: 1,
-    flavorCount: input.flavorCount
+    flavorCount: input.flavorCount,
+    deliveryEstimateLabel: input.deliveryEstimateLabel ?? null
   };
   return presentStorefrontCard(acc);
 }
@@ -140,6 +143,7 @@ export async function getMerchantListingDetail(input: {
   const name = product.name?.trim() || catalog?.name || "Product";
   const description = product.description?.trim() ? product.description : catalog?.description ?? null;
   const images = presentListingImages(product.images, product.imageUrl ?? catalog?.primaryImageUrl ?? null);
+  const delivery = listingDeliveryFromRow(product);
   const imageUrl = images.find((image) => image.isPrimary)?.url ?? images[0]?.url ?? null;
   const { flavorOptionsEnabled, listFlavorOptions, presentFlavorOption } = await import("./flavor.service.js");
   const flavorRows =
@@ -205,7 +209,8 @@ export async function getMerchantListingDetail(input: {
       currency: row.currency,
       merchantId: row.merchantId,
       merchantName: row.merchant.name,
-      flavorCount: row.catalogProduct?.flavorOptions?.length ?? 0
+      flavorCount: row.catalogProduct?.flavorOptions?.length ?? 0,
+      deliveryEstimateLabel: listingDeliveryFromRow(row).label
     });
 
   const offer = purchasable
@@ -239,6 +244,8 @@ export async function getMerchantListingDetail(input: {
       currency: product.currency,
       available: product.available && merchantOpen,
       quantityApprox: product.quantityApprox,
+      deliveryEstimateLabel: delivery.label,
+      fulfillmentType: delivery.fulfillmentType,
       flavors: flavorRows.map(presentFlavorOption)
     },
     offers: offer ? [offer] : [],

@@ -7,6 +7,8 @@ import {
   commerceShopUiStatusLabel,
   customerFulfillmentHint,
   formatFlavorCustomerLine,
+  formatListingDeliveryEstimate,
+  listingDeliveryFromRow,
   expandSearchTerms,
   isPublicStorefrontCatalogProduct,
   normalizeProductSearchName,
@@ -176,6 +178,7 @@ async function collectNearbyOffers(input: {
       fromPriceCents: product.priceCents,
       currency: product.currency,
       merchantOfferCount: 1,
+      deliveryEstimateLabel: listingDeliveryFromRow(product).label,
       purchasable: true,
       score,
       flavorCount: cat?.flavorOptions?.length ?? 0
@@ -452,6 +455,7 @@ export async function getShopCatalog(input: BrowseGeo & {
           merchantOfferCount: 1,
           merchantId: p.merchantId,
           merchantName: hit.merchant.name,
+          deliveryEstimateLabel: listingDeliveryFromRow(p).label,
           purchasable: true,
           score
         })
@@ -524,6 +528,7 @@ export async function quoteCart(input: {
       flavorPreference: line.flavorPreference
     });
     const priced = await priceListingLine(prisma, product, { variationId: line.variationId, quantity: qty });
+    const delivery = listingDeliveryFromRow(product);
     basketLines.push({
       productId: product.id,
       productName: product.catalogProduct?.name ?? product.name,
@@ -535,7 +540,12 @@ export async function quoteCart(input: {
       flavorName: flavor.flavorName,
       flavorPreference: flavor.flavorPreference,
       variationId: priced.variationId,
-      variationLabel: priced.variationLabel
+      variationLabel: priced.variationLabel,
+      deliveryEstimateMin: delivery.min,
+      deliveryEstimateMax: delivery.max,
+      deliveryEstimateUnit: delivery.unit,
+      fulfillmentType: delivery.fulfillmentType,
+      deliveryEstimateLabel: delivery.label
     });
   }
 
@@ -1547,7 +1557,13 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
         unitPriceCents: i.unitPriceCents,
         lineTotalCents: i.lineTotalCents,
         flavorLine: formatFlavorCustomerLine(i.flavorPreference, i.flavorNameSnapshot),
-        variationLine: i.variationLabelSnapshot
+        variationLine: i.variationLabelSnapshot,
+        deliveryEstimateLabel: formatListingDeliveryEstimate({
+          min: i.deliveryEstimateMinSnapshot,
+          max: i.deliveryEstimateMaxSnapshot,
+          unit: i.deliveryEstimateUnitSnapshot,
+          fulfillmentType: i.fulfillmentTypeSnapshot
+        })
       })),
       deliveryStatus: order.linkedDeliveryGig?.status ?? null
     }

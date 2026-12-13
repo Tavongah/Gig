@@ -29,6 +29,7 @@ export type StorefrontAcc = {
   purchasable: boolean;
   score: number;
   flavorCount?: number;
+  deliveryEstimateLabel?: string | null;
 };
 
 export function clampStorefrontPage(limit?: number, offset?: number) {
@@ -137,7 +138,8 @@ export function presentStorefrontCard(input: StorefrontAcc): StorefrontProductCa
     currency: purchasable ? input.currency ?? "usd" : null,
     merchantOfferCount: purchasable ? input.merchantOfferCount : 0,
     offerCount: purchasable ? input.merchantOfferCount : 0,
-    flavorCount: input.flavorCount ?? 0
+    flavorCount: input.flavorCount ?? 0,
+    deliveryEstimateLabel: purchasable ? input.deliveryEstimateLabel ?? null : null
   };
 }
 

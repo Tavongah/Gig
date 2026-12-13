@@ -1313,6 +1313,8 @@ export const api = {
         currency?: string | null;
         available?: boolean;
         quantityApprox?: number | null;
+        deliveryEstimateLabel?: string | null;
+        fulfillmentType?: "LOCAL_STOCK" | "IMPORTED" | "PREORDER" | null;
         flavors?: Array<{ id: string; name: string; sortOrder: number }>;
         variations?: Array<{
           id: string;
@@ -1429,6 +1431,7 @@ export const api = {
         flavorPreference?: string | null;
         variationId?: string | null;
         variationLabel?: string | null;
+        deliveryEstimateLabel?: string | null;
       }>;
       subtotalCents: number;
       deliveryFeeCents: number;
@@ -1476,6 +1479,7 @@ export const api = {
         flavorName?: string | null;
         variationId?: string | null;
         variationLabel?: string | null;
+        deliveryEstimateLabel?: string | null;
       }>;
       subtotalCents: number;
       deliveryFeeCents: number;
@@ -1708,6 +1712,7 @@ export const api = {
           shopName?: string;
           flavorLine?: string | null;
           variationLine?: string | null;
+          deliveryEstimateLabel?: string | null;
         }>;
         deliveryStatus: string | null;
         shopCount?: number;

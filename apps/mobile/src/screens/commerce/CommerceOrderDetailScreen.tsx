@@ -181,6 +181,9 @@ export function CommerceOrderDetailScreen({ route }: Props) {
                 {item.quantity}× {item.name}
               </Text>
               {item.variationLine ? <Text className="text-xs text-muted">{item.variationLine}</Text> : null}
+              {item.deliveryEstimateLabel ? (
+                <Text className="text-xs text-muted">Estimated delivery · {item.deliveryEstimateLabel}</Text>
+              ) : null}
               {item.flavorLine ? <Text className="text-xs text-muted">{item.flavorLine}</Text> : null}
             </View>
             <Text className="text-base font-semibold text-ink">
