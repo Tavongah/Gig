@@ -339,7 +339,7 @@ export async function helperFulfillmentBlock(
   const helper = bigies.find((row) => row.userId === input.helperId);
   if (!helper) return NO_BIGIE_AVAILABLE_COPY;
   if (input.assigning && !helper.free) return NO_BIGIE_AVAILABLE_COPY;
-  const covers = bigieCoversJourney(helper, stops, limits.serviceRadiusKm, limits.walkingMaxKm, {
+  const covers = bigieCoversJourney({ ...helper, free: true }, stops, limits.serviceRadiusKm, limits.walkingMaxKm, {
     method: input.method,
     locationMaxAgeMs: limits.locationMaxAgeMs
   });
