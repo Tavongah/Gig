@@ -789,8 +789,12 @@ export function planShopCatalogSync(
     }
 
     const size = offerSizeKey(row.unit);
+    // `planned-` ids exist only inside this plan. They are not catalog rows.
     const matches = [...catalogs.values()].filter(
-      (catalog) => catalog.normalizedName === row.normalizedName && catalog.size === size
+      (catalog) =>
+        catalog.normalizedName === row.normalizedName &&
+        catalog.size === size &&
+        !catalog.id.startsWith("planned-")
     );
     const shareable = matches.filter((catalog) => !catalog.merchants.has(row.merchantId));
     const approved = shareable.filter((catalog) => catalog.status === "APPROVED");
