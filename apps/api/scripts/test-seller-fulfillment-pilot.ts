@@ -3,6 +3,7 @@
  * Flag stays off except inside this process. Creates only stamped rows and deletes them.
  * Run from apps/api: npx tsx scripts/test-seller-fulfillment-pilot.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

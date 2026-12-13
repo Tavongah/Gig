@@ -12,8 +12,20 @@ import {
   reactivateWorker,
   rejectWorker,
   setIdentityVerificationStatus,
+  suspendAccountGlobally,
   suspendWorker
 } from "./worker-approval.service.js";
+import {
+  actOnDeliveryRecovery,
+  claimDeliveryRecovery,
+  deliveryRecoveryOverview,
+  getDeliveryRecovery,
+  listDeliveryRecoveriesPage,
+  listDeliveryRecoveryAudit,
+  listOperationsModules,
+  noteDeliveryRecovery,
+  resolveDeliveryRecovery
+} from "../gigs/delivery-recovery.service.js";
 import { getCancellationPolicy } from "../gigs/cancellation-policy.service.js";
 
 export const adminRouter = Router();
@@ -26,7 +38,12 @@ adminRouter.get("/overview", async (_req, res, next) => {
       await Promise.all([
         prisma.user.count(),
         prisma.workerProfile.count(),
-        prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", roles: { has: UserRole.WORKER } } }),
+        prisma.workerProfile.count({
+          where: {
+            courierApprovalStatus: "PENDING",
+            user: { accountStatus: { not: "SUSPENDED" }, roles: { has: UserRole.WORKER } }
+          }
+        }),
         prisma.gig.count({
           where: {
             status: {
@@ -215,6 +232,178 @@ adminRouter.post("/workers/:workerId/suspend", validateBody(rejectSchema), async
     next(error);
   }
 });
+
+adminRouter.post("/accounts/:userId/suspend", async (req, res, next) => {
+  try {
+    const user = await suspendAccountGlobally(String(req.params.userId), req.auth!.userId);
+    res.json({ user, scope: "GLOBAL" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/operations", async (_req, res, next) => {
+  try {
+    res.json(await listOperationsModules());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/operations/alerts", async (_req, res, next) => {
+  try {
+    const { listOperationalAlerts } = await import("../notifications/ops-alerts.service.js");
+    res.json(await listOperationalAlerts());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/operations/alerts/:id/ack", async (req, res, next) => {
+  try {
+    const { acknowledgeOperationalAlert } = await import("../notifications/ops-alerts.service.js");
+    const packedId = decodeURIComponent(String(req.params.id));
+    res.json(await acknowledgeOperationalAlert(req.auth!.userId, packedId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/operations/notification-health", async (_req, res, next) => {
+  try {
+    const { notificationDeliveryHealth, listFailedOutboxEvents } = await import("../notifications/outbox.service.js");
+    const health = await notificationDeliveryHealth();
+    const failed = await listFailedOutboxEvents(50);
+    res.json({ health, failed: failed.events });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/operations/outbox/:id/replay", async (req, res, next) => {
+  try {
+    const { replayOutboxEvent } = await import("../notifications/outbox.service.js");
+    res.json(await replayOutboxEvent(req.auth!.userId, String(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/delivery-recoveries/overview", async (_req, res, next) => {
+  try {
+    res.json(await deliveryRecoveryOverview());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/delivery-recoveries", async (req, res, next) => {
+  try {
+    const status = req.query.status === "RESOLVED" || req.query.status === "OPEN" ? req.query.status : undefined;
+    const assigned =
+      req.query.assigned === "unassigned" || req.query.assigned === "assigned" || req.query.assigned === "mine"
+        ? req.query.assigned
+        : undefined;
+    const custodyKnown =
+      req.query.custodyKnown === "true" ? true : req.query.custodyKnown === "false" ? false : undefined;
+    const limitRaw = typeof req.query.limit === "string" ? Number.parseInt(req.query.limit, 10) : undefined;
+    const page = await listDeliveryRecoveriesPage({
+      status,
+      assigned,
+      custodyKnown,
+      search: typeof req.query.q === "string" ? req.query.q : undefined,
+      cursor: typeof req.query.cursor === "string" ? req.query.cursor : undefined,
+      limit: Number.isFinite(limitRaw) ? limitRaw : undefined,
+      adminId: req.auth!.userId
+    });
+    res.json(page);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/delivery-recoveries/:recoveryId/audit", async (req, res, next) => {
+  try {
+    res.json(await listDeliveryRecoveryAudit(String(req.params.recoveryId)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/delivery-recoveries/:recoveryId", async (req, res, next) => {
+  try {
+    const detail = await getDeliveryRecovery(String(req.params.recoveryId));
+    res.json(detail);
+  } catch (error) {
+    next(error);
+  }
+});
+
+const recoveryWriteSchema = z
+  .object({
+    reason: z.string().max(500).optional(),
+    expectedUpdatedAt: z.string().min(1).max(40).optional()
+  })
+  .default({});
+
+adminRouter.post("/delivery-recoveries/:recoveryId/note", validateBody(recoveryWriteSchema), async (req, res, next) => {
+  try {
+    const recovery = await noteDeliveryRecovery(
+      String(req.params.recoveryId),
+      req.auth!.userId,
+      req.body.reason ?? "",
+      req.body.expectedUpdatedAt
+    );
+    res.json({ recovery, resolved: false });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/delivery-recoveries/:recoveryId/claim", validateBody(recoveryWriteSchema), async (req, res, next) => {
+  try {
+    const recovery = await claimDeliveryRecovery(
+      String(req.params.recoveryId),
+      req.auth!.userId,
+      req.body.expectedUpdatedAt
+    );
+    res.json({ recovery });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/delivery-recoveries/:recoveryId/actions/:action", validateBody(recoveryWriteSchema), async (req, res, next) => {
+  try {
+    const result = await actOnDeliveryRecovery(
+      String(req.params.recoveryId),
+      req.auth!.userId,
+      String(req.params.action),
+      req.body.expectedUpdatedAt
+    );
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post(
+  "/delivery-recoveries/:recoveryId/resolve",
+  validateBody(z.object({ resolution: z.string().min(1).max(80), expectedUpdatedAt: z.string().min(1).max(40).optional() })),
+  async (req, res, next) => {
+    try {
+      const recovery = await resolveDeliveryRecovery(
+        String(req.params.recoveryId),
+        req.auth!.userId,
+        req.body.resolution,
+        req.body.expectedUpdatedAt
+      );
+      res.json({ recovery });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 adminRouter.post("/workers/:workerId/reactivate", async (req, res, next) => {
   try {

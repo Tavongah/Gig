@@ -81,7 +81,9 @@ assert.ok(orderDetail.includes("DUTS is arranging your delivery."), "Y arranging
 assert.ok(copy.includes("formatLocationAsk"), "Z WhatsApp location ask shared");
 assert.ok(copy.includes("Send your current location"), "Z short location copy");
 assert.ok(copy.includes("Type your delivery address"), "Z short location copy");
-assert.ok(wa.includes("formatLocationAsk()"), "Z WhatsApp uses short location ask");
+assert.ok(wa.includes("formatLocationAsk"), "Z WhatsApp handler still imports location ask");
+const interactive = readApi("modules/whatsapp/customer-interactive.ts");
+assert.ok(interactive.includes("formatLocationAsk()"), "Z WhatsApp interactive still sends the location ask");
 assert.ok(copy.includes("Your DUTS order"), "AA short order review heading");
 assert.ok(copy.includes("1. EcoCash USD"), "AB payment choice");
 assert.ok(!checkout.includes("sub-order"), "AC no sub-order leak");

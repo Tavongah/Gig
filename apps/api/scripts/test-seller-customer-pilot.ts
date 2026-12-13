@@ -3,6 +3,7 @@
  * The global flag stays off except inside this process. Rows created here are deleted.
  * Run from apps/api: npx tsx scripts/test-seller-customer-pilot.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

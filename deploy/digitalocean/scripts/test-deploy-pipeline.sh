@@ -106,6 +106,16 @@ if grep -q '/home/deploy' "$REPO_ROOT/deploy/digitalocean/docker-compose.prod.ym
 fi
 pass "release path is outside container rebuild mounts"
 
+if grep -q 'MIGRATE_BEFORE_LISTEN: "true"' "$REPO_ROOT/deploy/digitalocean/docker-compose.prod.yml"; then
+  fail "API must not migrate on boot by default"
+fi
+pass "MIGRATE_BEFORE_LISTEN is not hardcoded true"
+
+if ! grep -q 'MIGRATE_BEFORE_LISTEN:-false' "$REPO_ROOT/deploy/digitalocean/docker-compose.prod.yml"; then
+  fail "compose must default MIGRATE_BEFORE_LISTEN off"
+fi
+pass "compose defaults MIGRATE_BEFORE_LISTEN off"
+
 make_repo() {
   local origin="$1"
   local work="$2"

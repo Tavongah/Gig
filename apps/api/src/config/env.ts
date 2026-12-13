@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { selectCorsOrigin } from "./cors-origin.js";
 
 function emptyToUndefined(value: unknown): unknown {
   if (value === "" || value === undefined) {
@@ -102,7 +103,63 @@ const envSchema = z.object({
   UNLISTED_ITEM_COD_ENABLED: z.string().optional(),
   UNLISTED_ITEM_MIN_PRICE_CENTS: z.string().optional(),
   UNLISTED_ITEM_MAX_PRICE_CENTS: z.string().optional(),
-  UNLISTED_ITEM_SEARCH_TTL_SECONDS: z.string().optional()
+  UNLISTED_ITEM_SEARCH_TTL_SECONDS: z.string().optional(),
+  /**
+   * Customer Bigie errand chat. Master kill switch. Default OFF.
+   * Public customers still require BIGIE_ACCESS=public or BIGIE_PUBLIC_CUSTOMERS=true.
+   */
+  BIGIE_ENABLED: z.string().optional(),
+  /** Restricted allowlist (default) vs public authenticated customers: pilot | public */
+  BIGIE_ACCESS: optionalString,
+  /** When true with BIGIE_ENABLED, authenticated customers skip the pilot allowlist. */
+  BIGIE_PUBLIC_CUSTOMERS: optionalString,
+  /** Motorized Bigie methods. Default off in production. */
+  BIGIE_MOTORIZED_ENABLED: optionalString,
+  /** Real Bigie document uploads. Default off in production. */
+  BIGIE_DOCUMENT_UPLOADS_ENABLED: optionalString,
+  /**
+   * Hours after a helper accepts before an admin scan opens ACCEPTED_NOT_STARTED.
+   * Read at scan time. Safe default is 24. Missing, blank, zero, negative, and non-numeric values use 24.
+   */
+  BIGIE_ACCEPTED_NOT_STARTED_HOURS: z.string().optional(),
+  /**
+   * Hours after a helper starts before an admin scan opens IN_PROGRESS_OVERDUE.
+   * Read at scan time. Safe default is 24. There is no production cron.
+   */
+  BIGIE_IN_PROGRESS_OVERDUE_HOURS: z.string().optional(),
+  /**
+   * Comma-separated user ids for restricted Bigie pilot mode.
+   * Default empty denies those routes unless public customer access is on.
+   * Admin /v1/admin/bigie does not use this list.
+   * Never commit real customer ids. Read from process.env at request time.
+   */
+  BIGIE_PILOT_USER_IDS: optionalString,
+  /**
+   * Per-user hourly Bigie limits. Missing or invalid values keep the defaults in bigie-guard.ts:
+   * helper apply 5, task confirm 30, offer submit 60.
+   */
+  BIGIE_RATE_HELPER_APPLY: optionalString,
+  BIGIE_RATE_TASK_CONFIRM: optionalString,
+  BIGIE_RATE_OFFER_SUBMIT: optionalString,
+  /** Open Bigie drafts per customer. Default 20. Missing or invalid values keep 20. */
+  BIGIE_MAX_OPEN_DRAFTS: optionalString,
+  /** Transcript rows per Bigie task. Default 200. Missing or invalid values keep 200. */
+  BIGIE_MAX_TRANSCRIPT_ENTRIES: optionalString,
+  /**
+   * Server-authoritative authenticated shopping cart. Default OFF.
+   * Do not set this true in shared .env or production.
+   */
+  AUTHENTICATED_CART_ENABLED: optionalString,
+  /** Drain outbox into in-app inbox. Default OFF. Explicit true required in every lane. */
+  OUTBOX_WORKER_ENABLED: optionalString,
+  /** Document-reminder scheduler. Default OFF. */
+  NOTIFICATION_SCHEDULER_ENABLED: optionalString,
+  /** mock (default) | live. Do not set live in git. */
+  NOTIFICATION_TRANSPORT: optionalString,
+  /** Public Android APK HTTPS URL. Empty keeps the website download button as coming soon. */
+  ANDROID_APK_URL: optionalString,
+  ANDROID_APK_SHA256: optionalString,
+  ANDROID_APP_VERSION: optionalString
 });
 
 export const env = envSchema.parse(process.env);
@@ -124,14 +181,13 @@ export function isSpacesConfigured(): boolean {
 }
 
 export function getCorsOrigins(): string[] | true {
-  if (env.CORS_ORIGINS === "*") {
-    return true;
-  }
-
-  return env.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean);
+  return selectCorsOrigin({
+    corsOrigins: env.CORS_ORIGINS,
+    nodeEnv: env.NODE_ENV,
+    appEnv: env.APP_ENV
+  });
 }
 
 export function resolveCorsOrigin(): string[] | boolean {
-  const origins = getCorsOrigins();
-  return origins === true ? true : origins;
+  return getCorsOrigins();
 }

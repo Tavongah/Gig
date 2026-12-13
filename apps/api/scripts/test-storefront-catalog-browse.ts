@@ -2,6 +2,7 @@
  * Storefront catalog-browsing helpers (no DB unless DATABASE_URL is set).
  * Run: npx tsx scripts/test-storefront-catalog-browse.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

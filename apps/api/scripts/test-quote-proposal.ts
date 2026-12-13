@@ -2,6 +2,7 @@
  * Phase 2B.1 — one merchant may snapshot a price onto one unresolved checkout.
  * Payment, orders, courier, seller, and customer approval stay closed.
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

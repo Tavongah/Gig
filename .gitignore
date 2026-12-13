@@ -12,3 +12,12 @@ coverage
 *.log
 .DS_Store
 apps/api/prisma/migrations/dev*
+apps/api/.local-private-storage/
+*.apk
+*.keystore
+*.sql.gz
+*.dump
+/backups/
+deploy/digitalocean/downloads/*
+!deploy/digitalocean/downloads/.gitkeep
+__pycache__/

@@ -2,6 +2,7 @@
  * Shop offers become marketplace catalog products without merging different goods.
  * Run: npm run test:shop-catalog-sync --workspace=@gigflow/api
  */
+import "./local-regression-guard-autorun.js";
 import { config as loadEnv } from "dotenv";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";

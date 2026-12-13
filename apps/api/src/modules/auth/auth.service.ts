@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { AccountStatus, AuthProvider, UserRole } from "@prisma/client";
 import {
@@ -19,6 +20,14 @@ import { buildSimpleEmail, sendTransactionalEmail } from "../../lib/email.js";
 import { isSpacesConfigured, uploadPrivateObject, uploadPublicObject, createUploadSignedUrl, assertObjectKeyOwnedByUser, publicUrlForObjectKey } from "../../lib/spaces.js";
 import { normalizePhoneNumber } from "./access.service.js";
 import { passwordResetAppUrl, sendEmailVerification } from "./verification.service.js";
+import { disconnectUserSockets } from "../realtime/realtime.service.js";
+import { openDeliveryRecoveries } from "../gigs/delivery-recovery.service.js";
+import { disableAllPushTokensForUser } from "../notifications/push.service.js";
+import {
+  SESSION_VERSION_BOOTSTRAP,
+  consumeUnusedResetTokens,
+  incrementSessionVersion
+} from "./session-version.js";
 
 export const userInclude = {
   workerProfile: { include: { serviceCategories: true } }
@@ -29,17 +38,33 @@ export function issueToken(user: {
   roles: UserRole[];
   accountStatus: AccountStatus;
   defaultRole: UserRole;
+  sessionVersion?: number;
 }): string {
+  const sessionVersion =
+    typeof user.sessionVersion === "number" && Number.isInteger(user.sessionVersion)
+      ? user.sessionVersion
+      : SESSION_VERSION_BOOTSTRAP;
   return jwt.sign(
-    { roles: user.roles, accountStatus: user.accountStatus, defaultRole: user.defaultRole },
+    {
+      roles: user.roles,
+      accountStatus: user.accountStatus,
+      defaultRole: user.defaultRole,
+      jti: randomUUID(),
+      sessionVersion
+    },
     env.JWT_SECRET,
     { subject: user.id, expiresIn: "7d" }
   );
 }
 
-export function sanitizeUser<T extends { passwordHash?: string | null }>(user: T) {
-  const { passwordHash: _removed, ...safe } = user;
+export function sanitizeUser<T extends { passwordHash?: string | null; sessionVersion?: number }>(user: T) {
+  const { passwordHash: _removed, sessionVersion: _sessionVersion, ...safe } = user;
   return safe;
+}
+
+async function revokeAccountWideAccess(userId: string): Promise<void> {
+  await disableAllPushTokensForUser(userId);
+  await disconnectUserSockets(userId);
 }
 
 async function assertEmailAvailable(email: string): Promise<void> {
@@ -150,6 +175,7 @@ export async function registerWorker(input: WorkerRegisterInput) {
           platformRulesAgreed: parsed.platformRulesAgreed,
           governmentIdType: parsed.governmentIdType,
           identityVerificationStatus: "PENDING",
+          courierApprovalStatus: "PENDING",
           serviceCategories: {
             connect: parsed.serviceCategoryIds.map((id) => ({ id }))
           }
@@ -329,7 +355,7 @@ export async function requestPasswordReset(emailInput: string) {
       });
     } catch (error) {
       console.error("[auth] password_reset_email_failed", {
-        email: normalized,
+        userId: user.id,
         message: error instanceof Error ? error.message : String(error)
       });
       // Still return generic success to avoid email enumeration.
@@ -342,30 +368,42 @@ export async function requestPasswordReset(emailInput: string) {
 export async function resetPassword(token: string, password: string, confirmPassword: string) {
   const parsed = resetPasswordSchema.parse({ token, password, confirmPassword });
   const tokenHash = hashResetToken(parsed.token);
-  const record = await prisma.passwordResetToken.findUnique({
-    where: { tokenHash },
-    include: { user: true }
+  const passwordHash = await hashPassword(parsed.password);
+
+  const user = await prisma.$transaction(async (tx) => {
+    const record = await tx.passwordResetToken.findUnique({
+      where: { tokenHash }
+    });
+    if (!record || record.usedAt || record.expiresAt < new Date()) {
+      throw new AppError("INVALID_RESET_TOKEN", 400, "INVALID_RESET_TOKEN", {
+        token: "Reset link is invalid or expired"
+      });
+    }
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${record.userId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "PasswordResetToken" WHERE "id" = ${record.id} FOR UPDATE`;
+    const locked = await tx.passwordResetToken.findUnique({ where: { id: record.id } });
+    if (!locked || locked.usedAt || locked.expiresAt < new Date()) {
+      throw new AppError("INVALID_RESET_TOKEN", 400, "INVALID_RESET_TOKEN", {
+        token: "Reset link is invalid or expired"
+      });
+    }
+    await tx.user.update({
+      where: { id: locked.userId },
+      data: { passwordHash }
+    });
+    await incrementSessionVersion(tx, locked.userId);
+    await tx.passwordResetToken.update({
+      where: { id: locked.id },
+      data: { usedAt: new Date() }
+    });
+    await consumeUnusedResetTokens(tx, locked.userId);
+    return tx.user.findUniqueOrThrow({
+      where: { id: locked.userId },
+      include: userInclude
+    });
   });
 
-  if (!record || record.usedAt || record.expiresAt < new Date()) {
-    throw new AppError("INVALID_RESET_TOKEN", 400, "INVALID_RESET_TOKEN", {
-      token: "Reset link is invalid or expired"
-    });
-  }
-
-  const passwordHash = await hashPassword(parsed.password);
-  const [user] = await prisma.$transaction([
-    prisma.user.update({
-      where: { id: record.userId },
-      data: { passwordHash },
-      include: userInclude
-    }),
-    prisma.passwordResetToken.update({
-      where: { id: record.id },
-      data: { usedAt: new Date() }
-    })
-  ]);
-
+  await revokeAccountWideAccess(user.id);
   const authToken = issueToken(user);
   return { token: authToken, user: sanitizeUser(user) };
 }
@@ -591,41 +629,63 @@ export async function changePassword(
   input: { currentPassword: string; password: string; confirmPassword: string }
 ) {
   const parsed = changePasswordSchema.parse(input);
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-
-  if (!user) {
-    throw new AppError("NOT_FOUND", 404, "NOT_FOUND", { user: "User not found" });
-  }
-
-  if (!user.passwordHash) {
-    throw new AppError("USE_SOCIAL_LOGIN", 400, "USE_SOCIAL_LOGIN", {
-      password: "This account uses social sign-in instead of a password."
-    });
-  }
-
-  const valid = await verifyPassword(parsed.currentPassword, user.passwordHash);
-  if (!valid) {
-    throw new AppError("VALIDATION_ERROR", 400, "INVALID_PASSWORD", {
-      currentPassword: "Current password is incorrect."
-    });
-  }
-
   const passwordHash = await hashPassword(parsed.password);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUnique({ where: { id: userId } });
+
+    if (!user) {
+      throw new AppError("NOT_FOUND", 404, "NOT_FOUND", { user: "User not found" });
+    }
+
+    if (!user.passwordHash) {
+      throw new AppError("USE_SOCIAL_LOGIN", 400, "USE_SOCIAL_LOGIN", {
+        password: "This account uses social sign-in instead of a password."
+      });
+    }
+
+    const valid = await verifyPassword(parsed.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new AppError("VALIDATION_ERROR", 400, "INVALID_PASSWORD", {
+        currentPassword: "Current password is incorrect."
+      });
+    }
+
+    await tx.user.update({
+      where: { id: userId },
+      data: { passwordHash }
+    });
+    await incrementSessionVersion(tx, userId);
+    await consumeUnusedResetTokens(tx, userId);
   });
 
+  await revokeAccountWideAccess(userId);
+  return { ok: true as const };
+}
+
+export async function logoutAllSessions(userId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    await incrementSessionVersion(tx, userId);
+  });
+  await revokeAccountWideAccess(userId);
   return { ok: true as const };
 }
 
 export async function deleteAuthenticatedAccount(userId: string) {
   const tombstoneEmail = `deleted+${userId}@deleted.local`;
 
-  await prisma.$transaction([
-    prisma.emailVerificationToken.deleteMany({ where: { userId } }),
-    prisma.passwordResetToken.deleteMany({ where: { userId } }),
-    prisma.user.update({
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    await openDeliveryRecoveries(tx, {
+      courierUserId: userId,
+      reason: "ACCOUNT_DELETED",
+      openedByAdminId: userId
+    });
+    await tx.emailVerificationToken.deleteMany({ where: { userId } });
+    await tx.passwordResetToken.deleteMany({ where: { userId } });
+    await tx.user.update({
       where: { id: userId },
       data: {
         accountStatus: AccountStatus.SUSPENDED,
@@ -634,6 +694,7 @@ export async function deleteAuthenticatedAccount(userId: string) {
         phoneNumber: null,
         avatarUrl: null,
         passwordHash: null,
+        sessionVersion: { increment: 1 },
         firebaseUid: null,
         stripeCustomerId: null,
         authProvider: AuthProvider.EMAIL,
@@ -649,12 +710,13 @@ export async function deleteAuthenticatedAccount(userId: string) {
         latitude: null,
         longitude: null
       }
-    }),
-    prisma.workerProfile.updateMany({
+    });
+    await tx.workerProfile.updateMany({
       where: { userId },
       data: { availabilityStatus: "OFFLINE" }
-    })
-  ]);
+    });
+  });
 
+  await revokeAccountWideAccess(userId);
   return { ok: true as const };
 }

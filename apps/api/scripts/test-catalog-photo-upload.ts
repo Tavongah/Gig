@@ -2,6 +2,7 @@
  * Catalog photo normalize + unique keys + reject non-images.
  * Run: npx tsx apps/api/scripts/test-catalog-photo-upload.ts
  */
+import "./local-regression-isolate.js";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -10,7 +11,6 @@ import path from "node:path";
 import sharp from "sharp";
 
 const mediaDir = mkdtempSync(path.join(os.tmpdir(), "duts-catalog-media-"));
-process.env.DATABASE_URL ||= "postgresql://postgres:postgres@127.0.0.1:5432/gigflow";
 process.env.JWT_SECRET ||= "ci-jwt-secret-minimum-24-characters-long";
 process.env.API_PUBLIC_URL = "https://api.duts.tech";
 process.env.CATALOG_MEDIA_DIR = mediaDir;

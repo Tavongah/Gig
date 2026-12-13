@@ -6,8 +6,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShopHomeScreen, ShopSearchTabScreen } from "../screens/commerce/ShopHomeScreen";
 import { CommerceOrdersScreen } from "../screens/commerce/CommerceOrdersScreen";
 import { CartScreen } from "../screens/commerce/CartScreen";
-import { ProfileScreen } from "../screens/shared/ProfileScreen";
+import { AccountStack } from "./AccountStack";
 import type { ClientTabParamList } from "./types";
+import { useAuthorizedDeliveryBridge } from "../hooks/useAuthorizedDeliveryBridge";
 import { DUTS } from "../lib/theme";
 import { CountBadge } from "../components/motion/CountBadge";
 import { useCommerceCartStore } from "../stores/commerce-cart.store";
@@ -65,6 +66,7 @@ function TabIcon({
 }
 
 export function ClientTabs() {
+  useAuthorizedDeliveryBridge();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);
   const merchantCount = useCommerceCartStore((s) =>
@@ -117,7 +119,7 @@ export function ClientTabs() {
       <Tab.Screen name="Search" component={ShopSearchTabScreen} options={{ title: "Search" }} />
       <Tab.Screen name="Orders" component={CommerceOrdersScreen} options={{ title: "Orders" }} />
       <Tab.Screen name="Cart" component={CartScreen} options={{ title: "Cart" }} />
-      <Tab.Screen name="Account" component={ProfileScreen} options={{ title: "Account" }} />
+      <Tab.Screen name="Account" component={AccountStack} options={{ title: "Account" }} />
     </Tab.Navigator>
   );
 }

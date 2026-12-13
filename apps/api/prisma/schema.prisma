@@ -21,6 +21,21 @@ enum AccountStatus {
   REJECTED
 }
 
+/// Courier approval authority after Checkpoint I4.
+/// Null means unset, not approved. Do not default new profiles to APPROVED.
+/// User.accountStatus stays the global security field and is not courier permission.
+enum CourierApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum DeliveryRecoveryStatus {
+  OPEN
+  RESOLVED
+}
+
 enum GigStatus {
   POSTED
   WORKER_SELECTED
@@ -156,6 +171,35 @@ enum NotificationStatus {
   READ
 }
 
+/// J5.1 durable outbox. PENDING/FAILED are claimable. DEAD needs authorized admin replay.
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  DEAD
+}
+
+enum OutboxErrorClass {
+  TEMPORARY
+  INVALID_RECIPIENT
+  INVALID_TOKEN
+  PERMANENT
+  UNKNOWN
+}
+
+enum DeliveryAttemptChannel {
+  IN_APP
+  PUSH
+  SOCKET
+}
+
+enum DeliveryAttemptStatus {
+  SUCCESS
+  FAILED
+  SKIPPED
+}
+
 enum AvailabilityStatus {
   AVAILABLE
   BUSY
@@ -199,6 +243,8 @@ model User {
   roles                UserRole[]          @default([CLIENT])
   defaultRole          UserRole            @default(CLIENT)
   accountStatus        AccountStatus       @default(ACTIVE)
+  /** Durable account-wide session generation. Bumped on password change/reset, global suspend, deletion, logout-all. */
+  sessionVersion       Int                 @default(1)
   emailVerified        Boolean             @default(false)
   phoneVerified        Boolean             @default(false)
   profileCompleted     Boolean             @default(false)
@@ -235,17 +281,27 @@ model User {
   commerceCustomers    CommerceCustomer[]          @relation("CommerceCustomerUser")
   unlistedItemRequests UnlistedItemRequest[]       @relation("UnlistedItemCustomer")
   assignedUnlistedSearches UnlistedItemRequest[]   @relation("UnlistedItemCourier")
+  bigieTasks               BigieTask[]             @relation("BigieCustomer")
+  bigieAcceptedTasks       BigieTask[]             @relation("BigieAcceptedHelper")
+  bigieOffers              BigieOffer[]
+  helperProfile            HelperProfile?
+  bigieTransportProfiles   BigieTransportProfile[]
+  bigieTransportVehicles   BigieTransportVehicle[]
+  deliveryRecoveries       DeliveryRecovery[] @relation("DeliveryRecoveryCourier")
+  shoppingCart             ShoppingCart?
+  outboxEvents             OutboxEvent[]
 }
 
 model DevicePushToken {
-  id        String   @id @default(uuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  token     String   @unique
-  platform  String
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String    @unique
+  platform   String
+  enabled    Boolean   @default(true)
+  disabledAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([userId, enabled])
 }
@@ -297,6 +353,10 @@ model WorkerProfile {
   governmentIdFrontKey     String?
   governmentIdBackKey      String?
   identityVerificationStatus String          @default("PENDING")
+  /// Courier authority. Null fails closed. Global SUSPENDED and tombstones still block the whole account.
+  /// Do not drop this column on rollback. Restoring the old accountStatus checks would reopen courier access
+  /// for rows whose accountStatus is still APPROVED while this column is SUSPENDED.
+  courierApprovalStatus    CourierApprovalStatus?
   identityDocumentsUploadedAt DateTime?
   reviewedAt               DateTime?
   reviewedById             String?
@@ -436,6 +496,7 @@ model Gig {
   platformFeeCents      Int
   workerPayoutCents     Int
   assignments           GigAssignment[]
+  deliveryRecoveries    DeliveryRecovery[]
   interests             GigInterest[]
   payment               Payment?
   earningsTransactions  WorkerEarningsTransaction[]
@@ -499,6 +560,32 @@ model GigAssignment {
 
   @@unique([gigId, workerId])
   @@index([workerId, acceptedAt])
+}
+
+/// Admin recovery for an active assignment. Not BigieSupportReview.
+/// One OPEN row per gig is enforced by a partial unique index in SQL.
+/// Audit metadata stores ids only. No street, phone, or email columns.
+model DeliveryRecovery {
+  id                     String                 @id @default(uuid())
+  gigId                  String
+  gig                    Gig                    @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  courierUserId          String
+  courier                User                   @relation("DeliveryRecoveryCourier", fields: [courierUserId], references: [id], onDelete: Restrict)
+  reason                 String
+  deliveryStatusSnapshot GigStatus
+  custodyKnown           Boolean
+  status                 DeliveryRecoveryStatus @default(OPEN)
+  assignedAdminId        String?
+  openedByAdminId        String?
+  internalNote           String?
+  resolution             String?
+  resolvedById           String?
+  resolvedAt             DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  @@index([status, createdAt])
+  @@index([courierUserId, status])
 }
 
 model Payment {
@@ -571,18 +658,79 @@ model Review {
 }
 
 model Notification {
-  id        String              @id @default(uuid())
-  userId    String
-  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  gigId     String?
-  gig       Gig?                @relation(fields: [gigId], references: [id], onDelete: Cascade)
-  channel   NotificationChannel
-  status    NotificationStatus  @default(PENDING)
-  title     String
-  body      String
-  payload   Json?
-  createdAt DateTime            @default(now())
-  readAt    DateTime?
+  id             String              @id @default(uuid())
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gigId          String?
+  gig            Gig?                @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  /// Optional Bigie task. Null on historical rows. Not backfilled.
+  taskId         String?
+  task           BigieTask?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  channel        NotificationChannel
+  status         NotificationStatus  @default(PENDING)
+  title          String
+  body           String
+  payload        Json?
+  /// Durable uniqueness for inbox rows. Null on rows from before J5.1.
+  idempotencyKey String?             @unique
+  createdAt      DateTime            @default(now())
+  readAt         DateTime?
+
+  @@index([taskId])
+}
+
+/// Transactional outbox. Business transactions write this row. The worker
+/// creates the in-app Notification after claim. Do not deliver push inside
+/// the business transaction. id is the deterministic event key.
+model OutboxEvent {
+  id              String            @id
+  type            String
+  recipientUserId String
+  recipient       User              @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  taskId          String?
+  title           String
+  body            String
+  screen          String?
+  boundPush       Boolean           @default(true)
+  status          OutboxEventStatus @default(PENDING)
+  attemptCount    Int               @default(0)
+  nextAttemptAt   DateTime          @default(now())
+  leasedUntil     DateTime?
+  leasedBy        String?
+  lastError       String?
+  lastErrorClass  OutboxErrorClass?
+  processedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  attempts        DeliveryAttempt[]
+
+  @@index([status, nextAttemptAt])
+  @@index([recipientUserId, createdAt])
+  @@index([taskId])
+}
+
+model DeliveryAttempt {
+  id            String                 @id @default(uuid())
+  outboxEventId String
+  outboxEvent   OutboxEvent            @relation(fields: [outboxEventId], references: [id], onDelete: Cascade)
+  channel       DeliveryAttemptChannel
+  status        DeliveryAttemptStatus
+  errorClass    OutboxErrorClass?
+  errorMessage  String?
+  createdAt     DateTime               @default(now())
+
+  @@index([outboxEventId, createdAt])
+}
+
+/// DB-backed leases and measured heartbeats for the outbox worker and scheduler.
+model OperationalProcessor {
+  id            String    @id
+  leasedUntil   DateTime?
+  leasedBy      String?
+  lastSuccessAt DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 model AvailabilityWindow {
@@ -1566,6 +1714,73 @@ model GuestCommerceHandoff {
   @@index([merchantId])
 }
 
+/// Authenticated working cart. Not GuestCommerceHandoff and not CommerceCheckout.
+/// One cart per user. Stored unitPriceCents is a display snapshot, not checkout authority.
+model ShoppingCart {
+  id         String                  @id @default(uuid())
+  userId     String                  @unique
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopId     String?
+  revision   Int                     @default(1)
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+  items      ShoppingCartItem[]
+  claims     CartClaimReceipt[]
+  operations ShoppingCartOperation[]
+}
+
+/// One logical line. identityKey is the uniqueness strategy for PostgreSQL NULLs.
+model ShoppingCartItem {
+  id               String       @id @default(uuid())
+  cartId           String
+  cart             ShoppingCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  catalogProductId String
+  productId        String?
+  variantId        String?
+  sellerId         String?
+  merchantId       String?
+  shopId           String
+  identityKey      String
+  quantity         Int
+  name             String?
+  imageUrl         String?
+  sizeLabel        String?
+  unitPriceCents   Int?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([cartId, identityKey])
+  @@index([cartId])
+}
+
+/// Durable claim receipt. guestCartId is a random UUID, not a content hash.
+model CartClaimReceipt {
+  id              String       @id @default(uuid())
+  cartId          String
+  cart            ShoppingCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  userId          String
+  guestCartId     String
+  payloadHash     String
+  appliedRevision Int
+  applied         Boolean
+  createdAt       DateTime     @default(now())
+
+  @@unique([userId, guestCartId])
+  @@index([cartId])
+}
+
+/// Idempotency for cart increments and other mutations. Not a payment row.
+model ShoppingCartOperation {
+  id              String       @id @default(uuid())
+  cartId          String
+  cart            ShoppingCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  operationId     String
+  appliedRevision Int
+  createdAt       DateTime     @default(now())
+
+  @@unique([cartId, operationId])
+}
+
 enum UnlistedItemRequestStatus {
   REQUESTED
   SEARCHING
@@ -1916,6 +2131,444 @@ model CrossBorderNotification {
   updatedAt         DateTime                       @updatedAt
 
   @@index([requestId, createdAt])
+}
+
+/// Customer errand requests. Separate from Gig, commerce orders, and payments.
+enum BigieTaskStatus {
+  DRAFT
+  OPEN_FOR_OFFERS
+  OFFER_ACCEPTED
+  IN_PROGRESS
+  AWAITING_CUSTOMER_CONFIRMATION
+  COMPLETED
+  CANCELLED
+}
+
+enum BigieSpeaker {
+  SCRIPT
+  CUSTOMER
+}
+
+model BigieTask {
+  id                   String          @id @default(uuid())
+  customerId           String
+  customer             User            @relation("BigieCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  status               BigieTaskStatus @default(DRAFT)
+  category             String?
+  otherKind            String?
+  description          String?
+  instructions         String?
+  /// Customer-marked public summary. Null on older rows, which stay off the open board.
+  publicDescription    String?
+  /// Gate, apartment, or access note. Separate from the legacy instructions text.
+  privateInstructions  String?
+  /// Null means the customer has not consented. A number is stored only when this is true.
+  contactShareConsent  Boolean?
+  contactShareConsentAt DateTime?
+  contactNumber        String?
+  preferredTime        String?
+  handoff              Boolean?
+  locationLabel        String?
+  locationArea         String?
+  locationLine         String?
+  locationCity         String?
+  locationRegion       String?
+  locationCountry      String?         @default("ZW")
+  locationLat          Decimal?        @db.Decimal(9, 6)
+  locationLng          Decimal?        @db.Decimal(9, 6)
+  destinationLabel     String?
+  destinationArea      String?
+  destinationLine      String?
+  destinationCity      String?
+  destinationRegion    String?
+  destinationCountry   String?
+  destinationLat       Decimal?        @db.Decimal(9, 6)
+  destinationLng       Decimal?        @db.Decimal(9, 6)
+  idempotencyKey       String
+  /// Whole cents the customer is willing to pay. Null on tasks from before customer pricing. Not backfilled.
+  /// Immutable once the task leaves DRAFT.
+  customerOfferCents   Int?
+  confirmedPriceCents  Int?
+  /// Offer id copied at acceptance. No FK: a cycle with BigieOffer would block task deletion.
+  acceptedOfferId      String?         @unique
+  acceptedHelperId     String?
+  acceptedHelper       User?           @relation("BigieAcceptedHelper", fields: [acceptedHelperId], references: [id], onDelete: SetNull)
+  confirmedAt                DateTime?
+  startedAt                  DateTime?
+  helperFinishedAt           DateTime?
+  customerConfirmedAt        DateTime?
+  cancelledAt                DateTime?
+  cancellationReason         String?
+  cancelledByUserId          String?
+  completionDisagreementAt   DateTime?
+  completionDisagreementNote String?
+  /// What is being carried. Separate from the errand category. Null on rows from before transport selection.
+  itemCategory               String?
+  parcelSize                 BigieParcelSize?
+  /// True once the customer answered size, including "not sure". Null on older rows.
+  sizeDeclared               Boolean?
+  weightBand                 BigieWeightBand?
+  /// Public handling note. Exact address and gate codes stay in the private note.
+  handlingNotes              String?
+  /// Set when the customer picks one method. Null when they ask Bigie to choose, and on older rows.
+  preferredMethod            BigieTransportMethod?
+  /// True only for "choose for me". Null on older rows, which stay off the open board.
+  recommendTransport         Boolean?
+  /// Immutable copy of the accepted offer's method. A later suspension does not rewrite it.
+  acceptedTransportMethod    BigieTransportMethod?
+  /// Copied from the accepted offer. Null on historical tasks. Not backfilled.
+  acceptedVehicleId          String?
+  acceptedVehicle            BigieTransportVehicle? @relation("TaskAcceptedVehicle", fields: [acceptedVehicleId], references: [id], onDelete: Restrict)
+  /// Immutable display snapshot such as method and plate last4. Null on historical tasks.
+  acceptedVehicleNote        String?
+  /// True when the request is goods movement. Null on historical rows; those stay UNKNOWN.
+  goodsMovement              Boolean?
+  createdAt                  DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  transcript           BigieTranscriptEntry[]
+  offers               BigieOffer[]
+  supportReviews       BigieSupportReview[]
+  custodyEvents        BigieCustodyEvent[]
+  notifications        Notification[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, status])
+  @@index([status, createdAt])
+  @@index([acceptedHelperId])
+  @@index([acceptedVehicleId])
+}
+
+model BigieTranscriptEntry {
+  id        String       @id @default(uuid())
+  taskId    String
+  task      BigieTask    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  step      String
+  speaker   BigieSpeaker
+  body      String
+  optionKey String?
+  createdAt DateTime     @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+/// MATCH equals the customer price. COUNTER is a different amount. Null on offers from before this choice.
+enum BigieOfferKind {
+  MATCH
+  COUNTER
+}
+
+/// One price from one helper. Not a GigInterest and not a payment.
+enum BigieOfferStatus {
+  PROPOSED
+  REJECTED
+  CONFIRMED
+  SUPERSEDED
+  WITHDRAWN
+}
+
+model BigieOffer {
+  id          String           @id @default(uuid())
+  taskId      String
+  task        BigieTask        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  helperId    String
+  helper      User             @relation(fields: [helperId], references: [id], onDelete: Cascade)
+  amountCents Int
+  currency    String           @default("usd")
+  status      BigieOfferStatus @default(PROPOSED)
+  /// Method the helper proposed. Null on offers created before transport selection. Not a customer price.
+  transportMethod BigieTransportMethod?
+  /// Vehicle named on this offer. Changing it advances revision. Null on historical offers.
+  selectedVehicleId String?
+  selectedVehicle   BigieTransportVehicle? @relation("OfferSelectedVehicle", fields: [selectedVehicleId], references: [id], onDelete: Restrict)
+  /// Null on offers created before match and counter. Not invented for those rows.
+  kind        BigieOfferKind?
+  /// Starts at 1. Advances only when a still-PROPOSED offer changes amount, kind, or transport.
+  revision    Int              @default(1)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  /// One row per helper per task. A second submit must reuse this row.
+  @@unique([taskId, helperId])
+  @@index([helperId, createdAt])
+  @@index([taskId, status])
+  @@index([selectedVehicleId])
+  // One CONFIRMED row per task is BigieOffer_one_confirmed_per_task in SQL.
+  // Prisma 6.19 cannot declare a partial unique index in the schema.
+}
+
+/// One Bigie helper application per user. Applying does not change roles or courier eligibility.
+enum HelperStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model HelperProfile {
+  id              String       @id @default(uuid())
+  userId          String       @unique
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status          HelperStatus @default(PENDING)
+  reviewedAt      DateTime?
+  reviewedById    String?
+  rejectionReason String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  transports      BigieTransportProfile[]
+
+  @@index([status])
+}
+
+/// How a Bigie helper offers to carry a parcel. Not WorkerProfile.transportMode.
+enum BigieTransportMethod {
+  WALKER
+  MOTORBIKE
+  CAR
+  TRICYCLE
+  BAKKIE
+}
+
+enum BigieTransportStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+/// Document checks stay NOT_SUBMITTED until an admin action in that same request records the check.
+enum BigieVerificationStatus {
+  NOT_SUBMITTED
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum BigieParcelSize {
+  SMALL
+  MEDIUM
+  LARGE
+  BULKY
+}
+
+enum BigieWeightBand {
+  UNKNOWN
+  LIGHT
+  MEDIUM
+  HEAVY
+}
+
+/// One row per helper and method. Approving the method allows bidding. It does not verify documents.
+model BigieTransportProfile {
+  id                  String                   @id @default(uuid())
+  helperProfileId     String
+  helperProfile       HelperProfile            @relation(fields: [helperProfileId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method              BigieTransportMethod
+  status              BigieTransportStatus     @default(PENDING)
+  statusReason        String?
+  capacityNote        String?
+  reviewedAt          DateTime?
+  reviewedById        String?
+  licenceStatus       BigieVerificationStatus  @default(NOT_SUBMITTED)
+  registrationStatus  BigieVerificationStatus  @default(NOT_SUBMITTED)
+  insuranceStatus     BigieVerificationStatus  @default(NOT_SUBMITTED)
+  suitabilityStatus   BigieVerificationStatus  @default(NOT_SUBMITTED)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  vehicles            BigieTransportVehicle[]
+  documents           BigieTransportDocument[]
+
+  @@unique([helperProfileId, method])
+  @@unique([userId, method])
+  @@index([status])
+}
+
+/// Why a Bigie task is in the support queue. Not an account suspension and not a courier approval.
+enum BigieSupportReviewReason {
+  COMPLETION_DISAGREEMENT
+  CANCEL_AFTER_START
+  ACCEPTED_NOT_STARTED
+  IN_PROGRESS_OVERDUE
+  PROVIDER_SUSPENDED
+  TRANSPORT_SUSPENDED
+  PROVIDER_CUSTOMER_UNAVAILABLE
+  PROVIDER_INCORRECT_PICKUP
+  PROVIDER_GOODS_DIFFER
+  PROVIDER_UNSAFE
+  PROVIDER_ACCESS
+  PROVIDER_MISSING_DAMAGED
+  PROVIDER_UNABLE_TO_COMPLETE
+  PROVIDER_CUSTODY_UNCERTAINTY
+  PROVIDER_OTHER
+}
+
+enum BigieSupportReviewStatus {
+  OPEN
+  RESOLVED
+}
+
+/// One support-queue row for one Bigie task and reason.
+/// Deleting this row does not delete the task. Task deletion removes the row.
+/// No street, phone, email, or private instructions are stored here.
+/// Nullable columns stay nullable so a later transport approval or customerOfferCents column is not blocked.
+enum BigieSupportOpenedByRole {
+  CUSTOMER
+  HELPER
+  SYSTEM
+}
+
+model BigieSupportReview {
+  id              String                   @id @default(uuid())
+  taskId          String
+  task            BigieTask                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  reason          BigieSupportReviewReason
+  status          BigieSupportReviewStatus @default(OPEN)
+  createdAt       DateTime                 @default(now())
+  resolvedAt      DateTime?
+  /// Customer id, or null when a scan or provider suspension opened the row. No user FK.
+  openedByUserId  String?
+  openedByRole    BigieSupportOpenedByRole?
+  assignedAdminId String?
+  resolvedById    String?
+  internalNote    String?
+  resolutionNote  String?
+  /// First opener note. Independent later notes live on BigieSupportParticipantReport.
+  participantNote String?
+  participantReports BigieSupportParticipantReport[]
+
+  @@index([status, createdAt])
+  @@index([taskId, reason])
+  // One OPEN row per task and reason is BigieSupportReview_one_open_per_task_reason in SQL.
+  // Prisma 6.19 cannot declare a partial unique index in the schema.
+}
+
+/// Independent confidential note from one participant on one support review.
+/// Does not replace one_open_per_task_reason. Notes from different people are not merged.
+model BigieSupportParticipantReport {
+  id            String                   @id @default(uuid())
+  reviewId      String
+  review        BigieSupportReview       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  taskId        String
+  reporterUserId String
+  reporterRole  BigieSupportOpenedByRole
+  note          String
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@unique([reviewId, reporterUserId])
+  @@index([taskId, createdAt])
+}
+
+enum BigieDocumentKind {
+  LICENCE
+  REGISTRATION
+  INSURANCE
+  SUITABILITY_PHOTO
+}
+
+enum BigieCustodyKind {
+  COLLECTION
+  HANDOVER
+  RETURN
+  UNCERTAIN
+}
+
+enum BigieCustodyActorRole {
+  HELPER
+  CUSTOMER
+  RECIPIENT
+  ADMIN
+}
+
+/// Append-only custody record state. Corrections insert a new row.
+enum BigieCustodyEventStatus {
+  REPORTED
+  CONFIRMED
+  DISPUTED
+  CORRECTION
+  FINAL
+}
+
+/// One vehicle for one method. Approving a method does not approve this row.
+/// Walker methods must not have vehicle rows.
+model BigieTransportVehicle {
+  id                 String                @id @default(uuid())
+  transportProfileId String
+  transportProfile   BigieTransportProfile @relation(fields: [transportProfileId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method             BigieTransportMethod
+  plateLast4         String?
+  plateFingerprint   String?
+  makeModelNote      String?
+  status             BigieTransportStatus  @default(PENDING)
+  statusReason       String?
+  reviewedAt         DateTime?
+  reviewedById       String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  documents          BigieTransportDocument[]
+  selectedOffers     BigieOffer[]          @relation("OfferSelectedVehicle")
+  acceptedTasks      BigieTask[]           @relation("TaskAcceptedVehicle")
+
+  @@unique([transportProfileId, plateFingerprint])
+  @@index([userId, method, status])
+  @@index([transportProfileId, status])
+}
+
+/// Private document metadata. objectKey is a storage key, never a public URL.
+/// Deleting a transport profile removes documents. AuditLog rows are not cascaded.
+/// Deleting a vehicle removes that vehicle's documents. Licence rows have null vehicleId.
+model BigieTransportDocument {
+  id                 String                   @id @default(uuid())
+  transportProfileId String
+  transportProfile   BigieTransportProfile    @relation(fields: [transportProfileId], references: [id], onDelete: Cascade)
+  vehicleId          String?
+  vehicle            BigieTransportVehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  userId             String
+  kind               BigieDocumentKind
+  objectKey          String
+  contentType        String
+  byteSize           Int
+  sha256             String?
+  uploadedById       String
+  uploadedAt         DateTime                 @default(now())
+  reviewStatus       BigieVerificationStatus  @default(SUBMITTED)
+  reviewedAt         DateTime?
+  reviewedById       String?
+  expiresAt          DateTime?
+  rejectionReason    String?
+
+  @@index([transportProfileId, kind])
+  @@index([vehicleId, kind])
+  @@index([userId, uploadedAt])
+  @@unique([objectKey])
+}
+
+/// Append-only custody events. Never overwrite. Historical tasks are not backfilled.
+/// Uniqueness: one CONFIRMED collection and one CONFIRMED handover per task, SQL-only.
+/// Reports, disputes, corrections, returns, and UNCERTAIN may repeat.
+model BigieCustodyEvent {
+  id                    String                  @id @default(uuid())
+  taskId                String
+  task                  BigieTask               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  kind                  BigieCustodyKind
+  status                BigieCustodyEventStatus @default(REPORTED)
+  actorRole             BigieCustodyActorRole
+  actorUserId           String?
+  claimedAt             DateTime                @default(now())
+  confirmedAt           DateTime?
+  confirmationMethod    String?
+  confirmationCodeHash  String?
+  confirmationExpiresAt DateTime?
+  confirmationAttempts  Int                     @default(0)
+  publicNote            String?
+  supersedesEventId     String?
+  goodsApplicable       Boolean?
+
+  @@index([taskId, kind, claimedAt])
+  @@index([taskId, status])
 }
 
 model CrossBorderAuditEvent {

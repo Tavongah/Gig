@@ -38,6 +38,7 @@ import { shouldSilenceWorkerNotification } from "../../lib/commerce-notification
 
 export function DeliveryJobScreen() {
   const session = useSessionStore((state) => state.session)!;
+  const profile = useSessionStore((state) => state.profile);
   const activeRole = useSessionStore((state) => state.activeRole);
   const route = useRoute<RouteProp<RootStackParamList, "DeliveryJob">>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -70,10 +71,25 @@ export function DeliveryJobScreen() {
   });
 
   const gig = gigQuery.data?.gig;
+  const viewer = profile ?? session.user;
+  const assignedToViewer = Boolean(gig?.assignedWorkerId === session.user.id);
+  const courierAuthorized =
+    assignedToViewer &&
+    viewer.workerProfile?.courierApprovalStatus === "APPROVED" &&
+    viewer.accountStatus !== "SUSPENDED";
+  const roleView: "WORKER" | "CLIENT" | "RESTRICTED" = assignedToViewer
+    ? courierAuthorized
+      ? "WORKER"
+      : "RESTRICTED"
+    : gig
+      ? "CLIENT"
+      : activeRole === "WORKER"
+        ? "WORKER"
+        : "CLIENT";
   const action = gig ? nextCourierDeliveryAction(gig.status) : null;
   const commercePickup = gig?.commercePickup;
   const assistedConfirmNeeded = Boolean(
-    activeRole === "WORKER" &&
+    roleView === "WORKER" &&
       gig?.assignedWorkerId === session.user.id &&
       commercePickup?.confirmationRequired &&
       gig?.status === "WORKER_ARRIVED"
@@ -403,7 +419,7 @@ export function DeliveryJobScreen() {
     Boolean(sourceDelivery) &&
     (gig.status === "WORKER_ASSIGNED" || gig.status === "WORKER_EN_ROUTE" || gig.status === "WORKER_ARRIVED");
   const needsPin =
-    activeRole === "WORKER" &&
+    roleView === "WORKER" &&
     !sourceLeaving &&
     (action?.kind === "verify_pickup" || action?.kind === "verify_delivery") &&
     !pinLocked &&
@@ -423,16 +439,22 @@ export function DeliveryJobScreen() {
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 14 }}
     >
+      {roleView === "RESTRICTED" ? (
+        <DutsInlineBanner
+          title="Courier tools are not available"
+          body="This assignment is still on the account, but courier actions are closed until access is restored. Shopping and the cart stay as they are."
+        />
+      ) : null}
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1 gap-1">
           <Text className="text-xs font-bold uppercase tracking-[2px] text-brand">Delivery</Text>
           <Text className="text-2xl font-black text-ink">
-            {activeRole === "CLIENT"
+            {roleView === "CLIENT"
               ? deliveryCustomerStatusLabel(gig.status)
               : deliveryCourierStatusLabel(gig.status)}
           </Text>
           <Text className="text-sm text-muted">
-            {activeRole === "CLIENT"
+            {roleView === "CLIENT"
               ? deliveryCustomerHeadline(gig.status)
               : gig.packageDescription ?? packageLabel}
           </Text>
@@ -503,7 +525,7 @@ export function DeliveryJobScreen() {
               <Text className="text-sm text-muted">Waiting for the customer to confirm this total.</Text>
             ) : null}
             <Row label="Delivery fee" value={formatCents(sourceDelivery.deliveryFeeCents)} />
-            {activeRole === "WORKER" &&
+            {roleView === "WORKER" &&
             gig.assignedWorkerId === session.user.id &&
             (sourceDelivery.merchandisePriceStatus !== "CONFIRMED" || sourceDelivery.customerConfirmed) ? (
               <>
@@ -572,7 +594,7 @@ export function DeliveryJobScreen() {
         {gig.estimatedDistanceKm != null ? (
           <Row label="Distance" value={`${Number(gig.estimatedDistanceKm).toFixed(1)} km`} />
         ) : null}
-        {activeRole === "WORKER" && commercePickup?.paymentLabel ? (
+        {roleView === "WORKER" && commercePickup?.paymentLabel ? (
           <>
             <Row label="Payment" value={commercePickup.paymentLabel} />
             {commercePickup.paid ? (
@@ -586,12 +608,12 @@ export function DeliveryJobScreen() {
         ) : null}
           </>
         )}
-        {activeRole === "CLIENT" && !sourceDelivery ? (
+        {roleView === "CLIENT" && !sourceDelivery ? (
           <Row label="Delivery fee" value={formatCents(gig.totalCents)} />
         ) : null}
       </DutsCard>
 
-      {activeRole === "CLIENT" ? (
+      {roleView === "CLIENT" ? (
         <DutsCard className="gap-2 p-5">
           <Text className="text-xs font-bold uppercase text-brand">Delivery</Text>
           <Text className="text-xl font-black text-ink">
@@ -603,7 +625,7 @@ export function DeliveryJobScreen() {
         </DutsCard>
       ) : null}
 
-      {activeRole === "CLIENT" && isSearching(gig.status) && !commercePickup && !sourceDelivery ? (
+      {roleView === "CLIENT" && isSearching(gig.status) && !commercePickup && !sourceDelivery ? (
         <DutsCard className="gap-3 border border-dashed border-slate-200 p-5">
           <Text className="text-center font-semibold text-ink">Finding a courier near your pickup…</Text>
           <Text className="text-center text-sm text-muted">Keep your pickup and delivery codes ready.</Text>
@@ -620,7 +642,7 @@ export function DeliveryJobScreen() {
         </DutsCard>
       ) : null}
 
-      {activeRole === "WORKER" && gig.assignedWorkerId === session.user.id && !isDeliveryCompleteUi(gig.status) ? (
+      {roleView === "WORKER" && gig.assignedWorkerId === session.user.id && !isDeliveryCompleteUi(gig.status) ? (
         <DutsCard className="gap-3 p-5">
           <Text className="text-xs font-bold uppercase text-brand">Delivery estimate</Text>
           <Text className="text-sm text-muted">The customer sees this as a DUTS estimate. Your name is not included.</Text>
@@ -653,7 +675,7 @@ export function DeliveryJobScreen() {
         </DutsCard>
       ) : null}
 
-      {activeRole === "WORKER" && gig.assignedWorkerId === session.user.id ? (
+      {roleView === "WORKER" && gig.assignedWorkerId === session.user.id ? (
         <DutsCard className="gap-3 p-5">
           {isPickupPhase(gig.status) ? (
             <>
@@ -745,7 +767,7 @@ export function DeliveryJobScreen() {
         </DutsCard>
       ) : null}
 
-      {activeRole === "WORKER" && gig.assignedWorkerId === session.user.id && commercePickup ? (
+      {roleView === "WORKER" && gig.assignedWorkerId === session.user.id && commercePickup ? (
         <DutsCard className="gap-3 p-5">
           <Text className="text-xs font-bold uppercase text-brand">Pickup from</Text>
           <Text className="text-xl font-black text-ink">{commercePickup.shopName}</Text>
@@ -819,7 +841,7 @@ export function DeliveryJobScreen() {
       ) : null}
 
       <View className="gap-3">
-        {activeRole === "CLIENT" && gigNeedsPayment(gig) ? (
+        {roleView === "CLIENT" && gigNeedsPayment(gig) ? (
           <LoadingButton
             label={isPaying ? "Opening Stripe…" : "Pay to confirm courier"}
             onPress={() => payWithStripe(gig.id)}
@@ -827,7 +849,7 @@ export function DeliveryJobScreen() {
           />
         ) : null}
 
-        {activeRole === "WORKER" && isSearching(gig.status) ? (
+        {roleView === "WORKER" && isSearching(gig.status) ? (
           <LoadingButton
             label="Accept delivery"
             onPress={() => acceptMutation.mutate()}
@@ -836,7 +858,7 @@ export function DeliveryJobScreen() {
           />
         ) : null}
 
-        {activeRole === "WORKER" &&
+        {roleView === "WORKER" &&
         gig.assignedWorkerId === session.user.id &&
         action &&
         !pinLocked &&
@@ -853,7 +875,7 @@ export function DeliveryJobScreen() {
           />
         ) : null}
 
-        {activeRole === "WORKER" &&
+        {roleView === "WORKER" &&
         gig.assignedWorkerId === session.user.id &&
         !isDeliveryCompleteUi(gig.status) &&
         !isSearching(gig.status) ? (
@@ -871,7 +893,7 @@ export function DeliveryJobScreen() {
           </View>
         ) : null}
 
-        {activeRole === "WORKER" && problemPanel ? (
+        {roleView === "WORKER" && problemPanel ? (
           <DutsCard className="gap-3 p-5">
             <Text className="text-lg font-black text-ink">Report a problem</Text>
             {(
@@ -900,7 +922,7 @@ export function DeliveryJobScreen() {
           </DutsCard>
         ) : null}
 
-        {activeRole === "WORKER" && releasePanel !== "none" ? (
+        {roleView === "WORKER" && releasePanel !== "none" ? (
           <DutsCard className="gap-3 p-5">
             {releasePanel === "reasons" ? (
               <>
@@ -951,7 +973,7 @@ export function DeliveryJobScreen() {
           </DutsCard>
         ) : null}
 
-        {activeRole === "CLIENT" ? (
+        {roleView === "CLIENT" ? (
           <LoadingButton
             label="Messages"
             variant="secondary"
@@ -959,11 +981,11 @@ export function DeliveryJobScreen() {
           />
         ) : null}
 
-        {activeRole === "CLIENT" && canCancelDelivery(gig.status) ? (
+        {roleView === "CLIENT" && canCancelDelivery(gig.status) ? (
           <ClientCancelBookingButton gig={gig} label="Cancel delivery" />
         ) : null}
 
-        {activeRole === "CLIENT" && isPostPickupDelivery(gig.status) ? (
+        {roleView === "CLIENT" && isPostPickupDelivery(gig.status) ? (
           <DutsCard className="gap-3 p-4">
             <Text className="text-center text-sm text-muted">
               Need help with this delivery? Ordinary cancellation is not available after pickup.
@@ -982,14 +1004,14 @@ export function DeliveryJobScreen() {
           </DutsCard>
         ) : null}
 
-        {activeRole === "CLIENT" && gig.status === "WAITING_CUSTOMER_CONFIRMATION" ? (
+        {roleView === "CLIENT" && gig.status === "WAITING_CUSTOMER_CONFIRMATION" ? (
           <LoadingButton
             label="Confirm delivery complete"
             onPress={() => navigation.navigate("GigCompletionReview", { gigId: gig.id })}
           />
         ) : null}
 
-        {activeRole === "CLIENT" && !isSearching(gig.status) ? (
+        {roleView === "CLIENT" && !isSearching(gig.status) ? (
           <LoadingButton
             label="View or regenerate codes"
             variant="secondary"
@@ -1005,7 +1027,7 @@ export function DeliveryJobScreen() {
         />
       </View>
 
-      {activeRole === "WORKER" && gig.offer?.distanceToPickupMiles != null ? (
+      {roleView === "WORKER" && gig.offer?.distanceToPickupMiles != null ? (
         <Text className="text-center text-xs text-muted">
           About {(Number(gig.offer.distanceToPickupMiles) * 1.60934).toFixed(1)} km to pickup
         </Text>

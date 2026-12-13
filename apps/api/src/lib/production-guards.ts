@@ -112,8 +112,13 @@ export function logProductionReadinessWarnings(): void {
   if (process.env.ALLOW_DEV_SESSION === "true") {
     warnings.push("ALLOW_DEV_SESSION=true — remove before public launch.");
   }
-  if (env.CORS_ORIGINS === "*") {
-    warnings.push('CORS_ORIGINS is "*" — set explicit admin and mobile origins.');
+  if (
+    env.CORS_ORIGINS === "*" ||
+    env.CORS_ORIGINS.split(",").some((origin) => /localhost|127\.0\.0\.1|::1/i.test(origin.trim()))
+  ) {
+    warnings.push(
+      "CORS_ORIGINS wildcard or loopback entries are ignored in production; explicit https web origins apply."
+    );
   }
   if (process.env.ALLOW_WHATSAPP_MOCK === "true") {
     warnings.push("ALLOW_WHATSAPP_MOCK=true — forbidden for pilot; remove immediately.");

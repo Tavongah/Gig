@@ -1,7 +1,14 @@
+import "./local-regression-isolate.js";
+import {
+  assertLocalRegressionDatabase,
+  blankOutboundCredentials,
+  installLocalTestNetworkGuard,
+  LocalDatabaseRefusedError
+} from "./local-regression-guard.js";
+
 process.env.NODE_ENV = process.env.NODE_ENV || "test";
 process.env.APP_ENV = process.env.APP_ENV || "development";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-min-24-chars!!";
-process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:5432/duts_gig_dev";
 process.env.WHATSAPP_PROVIDER = "mock";
 
 /**
@@ -198,6 +205,9 @@ assert.equal(
 
 let dbRan = false;
 try {
+  assertLocalRegressionDatabase();
+  blankOutboundCredentials();
+  installLocalTestNetworkGuard();
   const { prisma } = await import("../src/config/prisma.js");
   await prisma.$queryRaw`SELECT 1`;
   const { getMockWhatsAppProvider, resetWhatsAppProviderForTests } = await import(
@@ -266,6 +276,7 @@ try {
   dbRan = true;
   await prisma.$disconnect();
 } catch (err) {
+  if (err instanceof LocalDatabaseRefusedError) throw err;
   skipped.push(`DB:${err instanceof Error ? err.message.slice(0, 80) : "unavailable"}`);
 }
 

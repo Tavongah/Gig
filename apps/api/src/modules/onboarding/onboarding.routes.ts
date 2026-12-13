@@ -46,6 +46,7 @@ onboardingRouter.post("/complete", requireAuth, validateBody(onboardingSchema), 
             travelDistanceMiles: input.workerProfile.travelDistanceMiles,
             hourlyRateCents: input.workerProfile.hourlyRateCents,
             minJobAmountCents: input.workerProfile.minJobAmountCents,
+            courierApprovalStatus: "PENDING",
             serviceCategories: {
               connect: input.workerProfile.serviceCategoryIds.map((id) => ({ id }))
             }

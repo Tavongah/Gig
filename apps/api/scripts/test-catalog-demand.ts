@@ -3,6 +3,7 @@
  * A complete nearby shop stays on the priced cart. Otherwise Gweru/Harare
  * persists one unresolved checkout and calls the existing proposer once.
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

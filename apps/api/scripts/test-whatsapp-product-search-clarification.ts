@@ -2,6 +2,7 @@
  * WhatsApp product search relevance + stale clarification escape.
  * Run: npm run test:whatsapp-product-search-clarification --workspace=@gigflow/api
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

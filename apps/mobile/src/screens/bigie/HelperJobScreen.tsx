@@ -1,0 +1,313 @@
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import {
+  BIGIE_AGREED_AMOUNT_COPY,
+  BIGIE_HELPER_SUSPENDED_READONLY_COPY,
+  BIGIE_NO_BUILTIN_CHAT_COPY,
+  BIGIE_NO_INSURANCE_GUARANTEE_COPY,
+  BIGIE_PILOT_PAYMENT_DISCLOSURE,
+  BIGIE_PROVIDER_PROBLEM_COPY,
+  BIGIE_SAFETY_COPY,
+  BIGIE_SUPPORT_NO_REFUND_COPY,
+  bigieCategoryLabel,
+  bigieTransportLabel,
+  formatMoney,
+  type BigieCategory,
+  type BigieOtherKind,
+  type BigieTransportMethod
+} from "@gigflow/shared";
+import { BigieSupportStatus } from "../../components/bigie/BigieSupportStatus";
+import { AppButton } from "../../components/AppButton";
+import { DutsCard } from "../../components/DutsCard";
+import { ErrorMessage } from "../../components/ErrorMessage";
+import { FormInput } from "../../components/FormInput";
+import { Screen } from "../../components/Screen";
+import { api } from "../../lib/api";
+import { bigieAgeLabel, bigieDollarsToCents } from "../../lib/bigie-offer";
+import { useBigieFlag } from "../../lib/bigie-flag";
+import { DUTS } from "../../lib/theme";
+import type { RootStackParamList } from "../../navigation/types";
+import { useSessionStore } from "../../stores/session.store";
+
+type Props = NativeStackScreenProps<RootStackParamList, "HelperJob">;
+
+function detailMethods(value: string[] | undefined): BigieTransportMethod[] {
+  return (value ?? []).filter((method): method is BigieTransportMethod =>
+    method === "WALKER" || method === "MOTORBIKE" || method === "CAR" || method === "TRICYCLE" || method === "BAKKIE"
+  );
+}
+
+export function HelperJobScreen({ navigation, route }: Props) {
+  const session = useSessionStore((state) => state.session);
+  const { ready, enabled } = useBigieFlag();
+  const [price, setPrice] = useState("");
+  const [method, setMethod] = useState<BigieTransportMethod | null>(null);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [counter, setCounter] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const me = useQuery({
+    queryKey: ["bigie-helper-me", session?.user.id],
+    enabled: Boolean(session && enabled),
+    queryFn: () => api.bigieHelperMe(session!.token)
+  });
+  const myVehicles = useQuery({
+    queryKey: ["bigie-helper-vehicles", session?.user.id],
+    enabled: Boolean(session && enabled),
+    queryFn: () => api.bigieMyVehicles(session!.token)
+  });
+  const helperStatus = me.data?.profile?.status;
+  const approved = helperStatus === "APPROVED";
+  const canReadHistory = helperStatus === "APPROVED" || helperStatus === "SUSPENDED";
+  const job = useQuery({
+    queryKey: ["bigie-helper-job", route.params.taskId, session?.user.id],
+    enabled: Boolean(session && enabled && canReadHistory),
+    queryFn: () => api.bigieHelperJob(session!.token, route.params.taskId)
+  });
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!enabled) {
+      if (navigation.canGoBack()) navigation.goBack();
+      else navigation.navigate("MainTabs", { screen: "Home" });
+      return;
+    }
+    if (!session) {
+      navigation.navigate("MainTabs", {
+        screen: "SignIn",
+        params: { screen: "Login", params: { customerOnly: true } }
+      });
+    }
+  }, [enabled, navigation, ready, session]);
+
+  async function submit(amountCents: number, kind: "MATCH" | "COUNTER") {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const choices = detailMethods(job.data?.job?.eligibleTransportMethods);
+      const current = job.data?.job?.myOffer?.transportMethod;
+      const selected =
+        choices.length === 1 ? choices[0] : method ?? (current && choices.includes(current as BigieTransportMethod) ? (current as BigieTransportMethod) : null);
+      if (!selected) {
+        setError("Choose the transport method you will use.");
+        setBusy(false);
+        return;
+      }
+      const methodVehicles = (myVehicles.data?.vehicles ?? []).filter(
+        (row) => row.method === selected && row.status === "APPROVED"
+      );
+      const vehicleId =
+        selected === "WALKER"
+          ? undefined
+          : selectedVehicleId && methodVehicles.some((row) => row.id === selectedVehicleId)
+            ? selectedVehicleId
+            : methodVehicles.length === 1
+              ? methodVehicles[0]?.id
+              : undefined;
+      if (selected !== "WALKER" && !vehicleId) {
+        setError("Choose the approved vehicle you will use.");
+        setBusy(false);
+        return;
+      }
+      const result = await api.bigieSubmitOffer(session.token, route.params.taskId, amountCents, selected, {
+        kind,
+        expectedRevision: job.data?.job?.myOffer?.status === "PROPOSED" ? job.data.job.myOffer.revision : undefined,
+        selectedVehicleId: vehicleId
+      });
+      setSent(
+        result.created
+          ? `Offer sent for ${formatMoney(result.offer.amountCents)}.`
+          : `Your offer is ${formatMoney(result.offer.amountCents)}.`
+      );
+      setCounter(false);
+      await job.refetch();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send that offer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function acceptCustomerPrice() {
+    const cents = job.data?.job?.customerOfferCents;
+    if (cents == null) {
+      setError("This request was created before customer pricing and cannot receive bids.");
+      return;
+    }
+    void submit(cents, "MATCH");
+  }
+
+  function sendCounter() {
+    const amountCents = bigieDollarsToCents(price);
+    if (amountCents == null) {
+      setError("Enter a price in dollars and cents, like 12.00.");
+      return;
+    }
+    if (amountCents === job.data?.job?.customerOfferCents) {
+      setError("Another offer has to be a different amount. Use Accept price to match the customer.");
+      return;
+    }
+    void submit(amountCents, "COUNTER");
+  }
+
+  if (!ready || !session || me.isLoading || (canReadHistory && job.isLoading)) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator color={DUTS.purple} />
+      </View>
+    );
+  }
+
+  const detail = job.data?.job;
+  const title = bigieCategoryLabel((detail?.category ?? null) as BigieCategory | null, (detail?.otherKind ?? null) as BigieOtherKind | null);
+  const fulfillment = detail?.disclosure === "fulfillment";
+
+  return (
+    <Screen>
+      <View className="gap-4">
+        <Text className="text-2xl font-black text-ink">{detail?.availability === "unavailable" ? "Request unavailable" : title}</Text>
+        <ErrorMessage message={error ?? (job.error instanceof Error ? job.error.message : null)} />
+        {detail?.availability === "unavailable" ? (
+          <DutsCard className="gap-2 p-4">
+            <Text className="text-base leading-6 text-ink">{detail.message ?? "This request is no longer available."}</Text>
+          </DutsCard>
+        ) : null}
+        {detail && detail.availability !== "unavailable" ? (
+          <DutsCard className="gap-2 p-4">
+            <Text className="text-xs font-bold uppercase tracking-wider" style={{ color: DUTS.purple }}>
+              {fulfillment ? "Accepted" : detail.disclosure === "closed" ? "Closed" : "Open for offers"}
+            </Text>
+            {detail.description ? <Text className="text-base leading-6 text-ink">{detail.description}</Text> : null}
+            {fulfillment ? (
+              <>
+                {detail.location?.label ? <Text className="text-base leading-6 text-ink">{detail.location.label}</Text> : null}
+                {detail.location?.line ? <Text className="text-base leading-6 text-ink">{detail.location.line}</Text> : null}
+                {detail.destination?.label ? <Text className="text-base leading-6 text-ink">Drop-off: {detail.destination.label}</Text> : null}
+                {detail.destination?.line ? <Text className="text-base leading-6 text-ink">{detail.destination.line}</Text> : null}
+                {detail.privateInstructions ? <Text className="text-sm leading-5 text-muted">{detail.privateInstructions}</Text> : null}
+                {detail.contactNumber ? (
+                  <>
+                    <Text className="text-base leading-6 text-ink">{detail.contactNumber}</Text>
+                    <Text className="text-sm leading-5 text-muted">{BIGIE_NO_BUILTIN_CHAT_COPY}</Text>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <Text className="text-sm leading-5 text-muted">
+                {[detail.area, detail.city].filter(Boolean).join(", ") || "Area shared after a customer accepts you."}
+              </Text>
+            )}
+            {detail.preferredTime ? <Text className="text-sm text-muted">{detail.preferredTime}</Text> : null}
+            {typeof detail.ageSeconds === "number" ? <Text className="text-sm text-muted">{bigieAgeLabel(detail.ageSeconds)}</Text> : null}
+            {detail.confirmedPriceCents != null ? (
+              <>
+                <Text className="text-base font-black text-ink">Agreed price {formatMoney(detail.confirmedPriceCents)}</Text>
+                <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>
+              </>
+            ) : null}
+            <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
+            <BigieSupportStatus reviews={detail.supportReviews} />
+            {fulfillment && (detail.status === "IN_PROGRESS" || detail.status === "AWAITING_CUSTOMER_CONFIRMATION") ? (
+              <>
+                <Text className="text-sm leading-5 text-muted">{BIGIE_PROVIDER_PROBLEM_COPY}</Text>
+                <Text className="text-sm leading-5 text-muted">{BIGIE_SUPPORT_NO_REFUND_COPY}</Text>
+                <Text className="text-sm leading-5 text-muted">{BIGIE_SAFETY_COPY}</Text>
+                <Text className="text-sm leading-5 text-muted">{BIGIE_NO_INSURANCE_GUARANTEE_COPY}</Text>
+                {detail.packageCustodyNote ? (
+                  <Text className="text-sm leading-5 text-muted">{detail.packageCustodyNote}</Text>
+                ) : null}
+              </>
+            ) : null}
+            {helperStatus === "SUSPENDED" ? (
+              <Text className="text-sm leading-5 text-muted">{BIGIE_HELPER_SUSPENDED_READONLY_COPY}</Text>
+            ) : null}
+          </DutsCard>
+        ) : null}
+        {approved && detail?.availability === "open" && detail.customerOfferCents != null ? (
+          <View className="gap-3">
+            <Text className="text-base font-black text-ink">The customer is offering {formatMoney(detail.customerOfferCents)}.</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
+            {detailMethods(detail.eligibleTransportMethods).length > 1 ? (
+              <View className="gap-2">
+                <Text className="text-sm font-semibold text-ink">Transport method</Text>
+                {detailMethods(detail.eligibleTransportMethods).map((choice) => (
+                  <Pressable
+                    key={choice}
+                    accessibilityRole="button"
+                    accessibilityLabel={bigieTransportLabel(choice)}
+                    onPress={() => setMethod(choice)}
+                    className="min-h-[48px] justify-center rounded-2xl border px-4"
+                    style={{ borderColor: method === choice ? DUTS.purple : "#E6E6E6" }}
+                  >
+                    <Text className="text-base font-semibold text-ink">{bigieTransportLabel(choice)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : detailMethods(detail.eligibleTransportMethods).length === 1 ? (
+              <Text className="text-sm text-muted">Using {bigieTransportLabel(detailMethods(detail.eligibleTransportMethods)[0])}</Text>
+            ) : null}
+            {(() => {
+              const chosen =
+                detailMethods(detail.eligibleTransportMethods).length === 1
+                  ? detailMethods(detail.eligibleTransportMethods)[0]
+                  : method;
+              const vehicles = (myVehicles.data?.vehicles ?? []).filter(
+                (row) => row.method === chosen && row.status === "APPROVED"
+              );
+              if (!chosen || chosen === "WALKER") return null;
+              return (
+                <View className="gap-2">
+                  <Text className="text-sm font-semibold text-ink">Vehicle</Text>
+                  {vehicles.map((vehicle) => (
+                    <Pressable
+                      key={vehicle.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Vehicle last4 ${vehicle.plateLast4 ?? "none"}`}
+                      onPress={() => setSelectedVehicleId(vehicle.id)}
+                      className="min-h-[48px] justify-center rounded-2xl border px-4"
+                      style={{ borderColor: selectedVehicleId === vehicle.id || (vehicles.length === 1 && !selectedVehicleId) ? DUTS.purple : "#E6E6E6" }}
+                    >
+                      <Text className="text-base font-semibold text-ink">
+                        {bigieTransportLabel(chosen)} last4 {vehicle.plateLast4 ?? "—"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  {vehicles.length === 0 ? (
+                    <Text className="text-sm leading-5 text-muted">No approved vehicle is ready for this method.</Text>
+                  ) : null}
+                </View>
+              );
+            })()}
+            {detail.myOffer?.status === "PROPOSED" ? (
+              <Text className="text-base leading-6 text-ink">Your offer is {formatMoney(detail.myOffer.amountCents)}.</Text>
+            ) : null}
+            <AppButton label="Accept price" onPress={acceptCustomerPrice} loading={busy} disabled={busy} />
+            <AppButton label="Make another offer" variant="secondary" onPress={() => setCounter(true)} disabled={busy} />
+            {counter ? (
+              <>
+                <FormInput
+                  label="Your price"
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="12.00"
+                  keyboardType="decimal-pad"
+                  accessibilityLabel="Your price"
+                />
+                <AppButton label="Submit Offer" onPress={sendCounter} loading={busy} disabled={busy} />
+              </>
+            ) : null}
+          </View>
+        ) : null}
+        {sent ? <Text className="text-base leading-6 text-ink">{sent}</Text> : null}
+        {fulfillment ? (
+          <AppButton label="My Accepted Tasks" variant="secondary" onPress={() => navigation.navigate("HelperAccepted")} />
+        ) : null}
+        <AppButton label="My Offers" variant="secondary" onPress={() => navigation.navigate("HelperOffers")} />
+      </View>
+    </Screen>
+  );
+}

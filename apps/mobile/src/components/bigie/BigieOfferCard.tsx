@@ -1,0 +1,63 @@
+import { Text, View } from "react-native";
+import { BIGIE_PILOT_PAYMENT_DISCLOSURE, bigieTransportLabel, formatMoney, type BigieTransportMethod } from "@gigflow/shared";
+import { AppButton } from "../AppButton";
+import { DutsCard } from "../DutsCard";
+
+export function BigieOfferCard({
+  helperName,
+  amountCents,
+  status,
+  submittedAt,
+  transportMethod,
+  pricePosition,
+  onAccept
+}: {
+  helperName: string;
+  amountCents: number;
+  status: string;
+  submittedAt: string;
+  transportMethod?: string | null;
+  pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
+  onAccept?: () => void;
+}) {
+  const when = new Date(submittedAt);
+  const submitted = Number.isNaN(when.getTime()) ? "" : when.toLocaleString();
+  const price = formatMoney(amountCents);
+  const method =
+    transportMethod === "WALKER" ||
+    transportMethod === "MOTORBIKE" ||
+    transportMethod === "CAR" ||
+    transportMethod === "TRICYCLE" ||
+    transportMethod === "BAKKIE"
+      ? bigieTransportLabel(transportMethod as BigieTransportMethod)
+      : null;
+  const comparison =
+    pricePosition === "MATCH" ? "Matches your price" : pricePosition === "ABOVE" ? "Above your price" : pricePosition === "BELOW" ? "Below your price" : null;
+  return (
+    <DutsCard className="gap-2 p-4">
+      <Text className="text-xs font-bold uppercase tracking-wider text-label">Offer</Text>
+      <Text className="text-lg font-black text-ink">
+        {helperName} · {price}
+      </Text>
+      {method ? <Text className="text-sm text-ink">{method}</Text> : null}
+      {comparison ? <Text className="text-sm text-ink">{comparison}</Text> : null}
+      <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
+      <Text className="text-sm text-muted">{statusLabel(status)}</Text>
+      {submitted ? <Text className="text-sm text-muted">Submitted {submitted}</Text> : null}
+      {status === "PROPOSED" && onAccept ? (
+        <View className="pt-2">
+          <AppButton label="Accept price" onPress={onAccept} />
+        </View>
+      ) : null}
+    </DutsCard>
+  );
+}
+
+function statusLabel(status: string): string {
+  if (status === "PROPOSED") return "Waiting for you";
+  if (status === "CONFIRMED") return "Accepted";
+  if (status === "SUPERSEDED") return "Replaced by the accepted offer";
+  if (status === "WITHDRAWN") return "Withdrawn";
+  if (status === "REJECTED") return "Not accepted";
+  return status;
+}

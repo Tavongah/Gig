@@ -1,7 +1,11 @@
-import { AccountStatus, UserRole } from "@prisma/client";
+import { AccountStatus, CourierApprovalStatus, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { createDownloadSignedUrl, isSpacesConfigured } from "../../lib/spaces.js";
+import { holdCourierLockForTests, isAccountTombstone } from "../gigs/courier-authority.js";
+import { openDeliveryRecoveries } from "../gigs/delivery-recovery.service.js";
+import { disconnectUserSockets, revokeCourierSocketAccess } from "../realtime/realtime.service.js";
+import { disableAllPushTokensForUser } from "../notifications/push.service.js";
 
 const workerUserSelect = {
   id: true,
@@ -71,8 +75,8 @@ async function withIdentityDocumentUrls(user: {
 export async function listPendingWorkers() {
   const workers = await prisma.user.findMany({
     where: {
-      roles: { has: UserRole.WORKER },
-      accountStatus: AccountStatus.PENDING_APPROVAL
+      accountStatus: { not: AccountStatus.SUSPENDED },
+      workerProfile: { is: { courierApprovalStatus: CourierApprovalStatus.PENDING } }
     },
     select: workerUserSelect,
     orderBy: { createdAt: "desc" }
@@ -82,7 +86,10 @@ export async function listPendingWorkers() {
 
 export async function getWorkerApplication(userId: string) {
   const user = await prisma.user.findFirst({
-    where: { id: userId, roles: { has: UserRole.WORKER } },
+    where: {
+      id: userId,
+      OR: [{ roles: { has: UserRole.WORKER } }, { workerProfile: { isNot: null } }]
+    },
     select: workerUserSelect
   });
   if (!user) {
@@ -107,59 +114,201 @@ export async function setIdentityVerificationStatus(
 }
 
 async function getWorkerOrThrow(workerId: string) {
-  const user = await prisma.user.findFirst({
-    where: { id: workerId, roles: { has: UserRole.WORKER } },
+  const user = await prisma.user.findUnique({
+    where: { id: workerId },
     include: { workerProfile: true }
   });
-  if (!user) {
+  if (!user || (!user.roles.includes(UserRole.WORKER) && !user.workerProfile)) {
     throw new AppError("NOT_FOUND", 404, "NOT_FOUND", { worker: "Worker not found" });
   }
   return user;
 }
 
-async function applyWorkerReview(
-  workerId: string,
+async function holdReviewPrelockForTests(): Promise<void> {
+  const hold = Number(process.env.COURIER_REVIEW_PRELOCK_MS ?? "0");
+  if (!Number.isFinite(hold) || hold <= 0 || hold > 3000) return;
+  await new Promise((resolve) => setTimeout(resolve, hold));
+}
+
+/**
+ * Checkpoint I4. Approve, reject, suspend, and reactivate write courierApprovalStatus.
+ * They do not change User.accountStatus. Global suspension is a separate path.
+ * Courier suspend does not cancel, reassign, refund, or complete a delivery.
+ * It opens a delivery recovery for each active assignment and blocks new courier work.
+ * Courier reactivate does not clear a global SUSPENDED and does not resolve recoveries.
+ * Do not drop courierApprovalStatus. Do not reset the database.
+ *
+ * Rollback: keep these checks, or copy courierApprovalStatus back onto accountStatus
+ * only for unambiguous non-global, non-tombstone rows. Never clear SUSPENDED or a tombstone.
+ */
+async function denySelfWorkerReview(workerId: string, adminId: string): Promise<void> {
+  const admin = await prisma.user.findUnique({
+    where: { id: adminId },
+    select: {
+      id: true,
+      roles: true,
+      accountStatus: true,
+      email: true,
+      fullName: true,
+      passwordHash: true
+    }
+  });
+  if (
+    !admin ||
+    isAccountTombstone(admin) ||
+    admin.accountStatus === AccountStatus.SUSPENDED ||
+    !admin.roles.includes(UserRole.ADMIN)
+  ) {
+    throw new AppError("FORBIDDEN", 403, "FORBIDDEN");
+  }
+  if (workerId !== adminId) return;
+
+  try {
+    await prisma.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: "worker.self_review_denied",
+        entity: "User",
+        entityId: workerId,
+        metadata: { adminId, workerId }
+      }
+    });
+  } catch {
+    /* The review is still denied when the audit row cannot be written. */
+  }
+  throw new AppError("You cannot review your own worker profile.", 403, "SELF_APPROVAL");
+}
+
+async function ensureWorkerProfile(
+  tx: Prisma.TransactionClient,
+  user: { id: string; city: string | null; region: string | null; workerProfile: { id: string } | null },
+  status: CourierApprovalStatus,
   adminId: string,
-  status: AccountStatus,
   rejectionReason: string | null
 ) {
-  const user = await getWorkerOrThrow(workerId);
-
-  await prisma.user.update({
-    where: { id: workerId },
+  const review = {
+    courierApprovalStatus: status,
+    reviewedAt: new Date(),
+    reviewedById: adminId,
+    rejectionReason
+  };
+  if (user.workerProfile) return;
+  await tx.workerProfile.create({
     data: {
-      accountStatus: status,
-      isVerified: status === AccountStatus.APPROVED ? true : user.isVerified
+      userId: user.id,
+      bio: "Worker profile created during admin review.",
+      city: user.city ?? "Unknown",
+      serviceArea: user.region ?? "Unknown",
+      workExperience: "Pending",
+      platformRulesAgreed: true,
+      backgroundCheckConsent: true,
+      governmentIdAcknowledged: true,
+      proofOfAddressAcknowledged: true,
+      ...review
+    }
+  });
+}
+
+async function applyCourierReview(
+  workerId: string,
+  adminId: string,
+  status: CourierApprovalStatus,
+  rejectionReason: string | null
+) {
+  await denySelfWorkerReview(workerId, adminId);
+  const user = await getWorkerOrThrow(workerId);
+  if (isAccountTombstone(user)) {
+    throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+  }
+  if (user.accountStatus === AccountStatus.SUSPENDED && status !== CourierApprovalStatus.SUSPENDED) {
+    throw new AppError("Global suspension is still in effect.", 403, "ACCOUNT_SUSPENDED");
+  }
+
+  const current = user.workerProfile?.courierApprovalStatus ?? null;
+  if (current === status) {
+    return prisma.user.findUniqueOrThrow({ where: { id: workerId }, select: workerUserSelect });
+  }
+
+  await holdReviewPrelockForTests();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${workerId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "WorkerProfile" WHERE "userId" = ${workerId} FOR UPDATE`;
+    const locked = await tx.user.findUnique({
+      where: { id: workerId },
+      include: { workerProfile: true }
+    });
+    if (!locked || isAccountTombstone(locked)) {
+      throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+    }
+    if (locked.accountStatus === AccountStatus.SUSPENDED && status !== CourierApprovalStatus.SUSPENDED) {
+      throw new AppError("Global suspension is still in effect.", 403, "ACCOUNT_SUSPENDED");
+    }
+    const lockedStatus = locked.workerProfile?.courierApprovalStatus ?? null;
+    if (lockedStatus === status) return;
+    if (locked.workerProfile && lockedStatus !== current) {
+      throw new AppError("Another review updated this courier first.", 409, "REVIEW_CONFLICT");
+    }
+    if (!locked.workerProfile) {
+      await ensureWorkerProfile(tx, locked, status, adminId, rejectionReason);
+    } else {
+      const won = await tx.workerProfile.updateMany({
+        where: { userId: workerId, courierApprovalStatus: current },
+        data: {
+          courierApprovalStatus: status,
+          reviewedAt: new Date(),
+          reviewedById: adminId,
+          rejectionReason,
+          ...(status === CourierApprovalStatus.SUSPENDED ? { availabilityStatus: "OFFLINE" } : {})
+        }
+      });
+      if (won.count !== 1) {
+        const now = await tx.workerProfile.findUnique({ where: { userId: workerId }, select: { courierApprovalStatus: true } });
+        if (now?.courierApprovalStatus !== status) {
+          throw new AppError("Another review updated this courier first.", 409, "REVIEW_CONFLICT");
+        }
+      }
+    }
+    if (status === CourierApprovalStatus.APPROVED) {
+      const fresh = await tx.user.findUnique({
+        where: { id: workerId },
+        select: { id: true, roles: true, accountStatus: true, email: true, fullName: true, passwordHash: true }
+      });
+      if (!fresh || isAccountTombstone(fresh)) {
+        throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+      }
+      if (fresh.accountStatus === AccountStatus.SUSPENDED) {
+        throw new AppError("Global suspension is still in effect.", 403, "ACCOUNT_SUSPENDED");
+      }
+      await tx.user.update({
+        where: { id: workerId },
+        data: {
+          isVerified: true,
+          ...(fresh.roles.includes(UserRole.WORKER) ? {} : { roles: { push: UserRole.WORKER } })
+        }
+      });
+    }
+    await tx.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: "courier.review",
+        entity: "WorkerProfile",
+        entityId: workerId,
+        metadata: { adminId, workerId, courierApprovalStatus: status }
+      }
+    });
+    if (status === CourierApprovalStatus.SUSPENDED) {
+      await holdCourierLockForTests();
+      await openDeliveryRecoveries(tx, {
+        courierUserId: workerId,
+        reason: "COURIER_SUSPENDED",
+        openedByAdminId: adminId
+      });
     }
   });
 
-  if (user.workerProfile) {
-    await prisma.workerProfile.update({
-      where: { userId: workerId },
-      data: {
-        reviewedAt: new Date(),
-        reviewedById: adminId,
-        rejectionReason
-      }
-    });
-  } else if (status === AccountStatus.APPROVED || status === AccountStatus.REJECTED) {
-    // Social / incomplete signups can be pending without a profile row.
-    await prisma.workerProfile.create({
-      data: {
-        userId: workerId,
-        bio: "Worker profile created during admin review.",
-        city: user.city ?? "Unknown",
-        serviceArea: user.region ?? "Unknown",
-        workExperience: "Pending",
-        platformRulesAgreed: true,
-        backgroundCheckConsent: true,
-        governmentIdAcknowledged: true,
-        proofOfAddressAcknowledged: true,
-        reviewedAt: new Date(),
-        reviewedById: adminId,
-        rejectionReason
-      }
-    });
+  if (status === CourierApprovalStatus.SUSPENDED) {
+    await revokeCourierSocketAccess(workerId);
   }
 
   return prisma.user.findUniqueOrThrow({
@@ -169,41 +318,68 @@ async function applyWorkerReview(
 }
 
 export async function approveWorker(workerId: string, adminId: string) {
-  return applyWorkerReview(workerId, adminId, AccountStatus.APPROVED, null);
+  return applyCourierReview(workerId, adminId, CourierApprovalStatus.APPROVED, null);
 }
 
 export async function rejectWorker(workerId: string, adminId: string, reason?: string) {
-  return applyWorkerReview(
-    workerId,
-    adminId,
-    AccountStatus.REJECTED,
-    reason ?? "Application not approved"
-  );
+  return applyCourierReview(workerId, adminId, CourierApprovalStatus.REJECTED, reason ?? "Application not approved");
 }
 
 export async function suspendWorker(workerId: string, adminId: string, reason?: string) {
-  return applyWorkerReview(workerId, adminId, AccountStatus.SUSPENDED, reason ?? null);
+  return applyCourierReview(workerId, adminId, CourierApprovalStatus.SUSPENDED, reason ?? null);
 }
 
 export async function reactivateWorker(workerId: string, adminId: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: workerId },
-    include: { workerProfile: true }
-  });
-  if (!user) {
-    throw new AppError("NOT_FOUND", 404, "NOT_FOUND", { worker: "User not found" });
-  }
+  return applyCourierReview(workerId, adminId, CourierApprovalStatus.APPROVED, null);
+}
 
-  const isWorker = user.roles.includes(UserRole.WORKER);
-  if (isWorker) {
-    return applyWorkerReview(workerId, adminId, AccountStatus.APPROVED, null);
+/** Explicit global suspension. Does not rewrite courierApprovalStatus and does not cancel deliveries. */
+export async function suspendAccountGlobally(userId: string, adminId: string) {
+  await denySelfWorkerReview(userId, adminId);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || isAccountTombstone(user)) {
+    throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
   }
-
-  return prisma.user.update({
-    where: { id: workerId },
-    data: { accountStatus: AccountStatus.ACTIVE },
-    select: workerUserSelect
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    const locked = await tx.user.findUnique({ where: { id: userId } });
+    if (!locked || isAccountTombstone(locked)) {
+      throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+    }
+    if (locked.accountStatus !== AccountStatus.SUSPENDED) {
+      const won = await tx.user.updateMany({
+        where: { id: userId, accountStatus: locked.accountStatus },
+        data: { accountStatus: AccountStatus.SUSPENDED, sessionVersion: { increment: 1 } }
+      });
+      if (won.count !== 1) {
+        const now = await tx.user.findUnique({ where: { id: userId }, select: { accountStatus: true } });
+        if (now?.accountStatus !== AccountStatus.SUSPENDED) {
+          throw new AppError("Another review updated this account first.", 409, "REVIEW_CONFLICT");
+        }
+      }
+    }
+    await tx.workerProfile.updateMany({
+      where: { userId },
+      data: { availabilityStatus: "OFFLINE" }
+    });
+    await openDeliveryRecoveries(tx, {
+      courierUserId: userId,
+      reason: "ACCOUNT_SUSPENDED",
+      openedByAdminId: adminId
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: "account.global_suspend",
+        entity: "User",
+        entityId: userId,
+        metadata: { adminId, userId }
+      }
+    });
   });
+  await disableAllPushTokensForUser(userId);
+  await disconnectUserSockets(userId);
+  return prisma.user.findUniqueOrThrow({ where: { id: userId }, select: workerUserSelect });
 }
 
 export async function listAllGigs(status?: string) {

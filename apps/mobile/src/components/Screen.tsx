@@ -18,7 +18,11 @@ export function Screen({ children }: PropsWithChildren) {
   if (Platform.OS === "web") {
     return (
       <View style={styles.root}>
-        <ScrollView contentContainerStyle={styles.content} style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+        >
           {children}
         </ScrollView>
       </View>

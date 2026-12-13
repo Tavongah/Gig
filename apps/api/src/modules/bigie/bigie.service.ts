@@ -1,0 +1,516 @@
+import { Prisma, type BigieTask, type BigieTaskStatus } from "@prisma/client";
+import {
+  refusalInBigiePatch,
+  validateBigieConfirm,
+  bigieHelperPublicName,
+  bigieOfferPricePosition,
+  parseBigieContactNumber,
+  parseBigieOfferCents,
+  bigiePublicTextOrNull,
+  BIGIE_CONFIRMED_COPY,
+  BIGIE_HANDLING_UNSAFE,
+  BIGIE_LEGACY_PRICE_COPY,
+  bigieLooksLikeGoodsMovement,
+  bigiePackageCustodyNote,
+  type BigiePatchInput,
+  type BigiePlaceInput
+} from "@gigflow/shared";
+import { prisma } from "../../config/prisma.js";
+import { AppError } from "../../lib/errors.js";
+import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
+import { loadCustodySummary } from "./custody.service.js";
+
+type CustomerOfferRow = {
+  id: string;
+  amountCents: number;
+  currency: string;
+  status: "PROPOSED" | "REJECTED" | "CONFIRMED" | "SUPERSEDED" | "WITHDRAWN";
+  transportMethod: string | null;
+  kind: "MATCH" | "COUNTER" | null;
+  revision: number;
+  createdAt: Date;
+  helper: { fullName: string } | null;
+};
+
+type TaskWithTranscript = BigieTask & {
+  transcript?: Array<{
+    id: string;
+    step: string;
+    speaker: "SCRIPT" | "CUSTOMER";
+    body: string;
+    optionKey: string | null;
+    createdAt: Date;
+  }>;
+  offers?: CustomerOfferRow[];
+  _count?: { offers: number };
+};
+
+function decimalToNumber(value: Prisma.Decimal | number | null | undefined): number | null {
+  if (value == null) return null;
+  return typeof value === "number" ? value : value.toNumber();
+}
+
+export function bigieTaskPlace(task: BigieTask, kind: "location" | "destination"): BigiePlaceInput | null {
+  return placeFrom(task, kind);
+}
+
+function placeFrom(task: BigieTask, kind: "location" | "destination"): BigiePlaceInput | null {
+  const label = kind === "location" ? task.locationLabel : task.destinationLabel;
+  if (!label) return null;
+  return {
+    label,
+    area: (kind === "location" ? task.locationArea : task.destinationArea) ?? null,
+    line: (kind === "location" ? task.locationLine : task.destinationLine) ?? null,
+    city: (kind === "location" ? task.locationCity : task.destinationCity) ?? null,
+    region: (kind === "location" ? task.locationRegion : task.destinationRegion) ?? null,
+    country: (kind === "location" ? task.locationCountry : task.destinationCountry) ?? "ZW",
+    lat: decimalToNumber(kind === "location" ? task.locationLat : task.destinationLat),
+    lng: decimalToNumber(kind === "location" ? task.locationLng : task.destinationLng)
+  };
+}
+
+function listingFor(status: BigieTaskStatus): "draft" | "open" | "closed" {
+  if (status === "DRAFT") return "draft";
+  if (status === "OPEN_FOR_OFFERS") return "open";
+  return "closed";
+}
+
+export function presentBigieTask(task: TaskWithTranscript, includeTranscript: boolean) {
+  return {
+    id: task.id,
+    status: task.status,
+    listing: listingFor(task.status),
+    category: task.category,
+    otherKind: task.otherKind,
+    description: task.description,
+    publicDescription: task.publicDescription,
+    instructions: task.instructions,
+    privateInstructions: task.privateInstructions,
+    contactShareConsent: task.contactShareConsent,
+    contactShareConsentAt: task.contactShareConsentAt?.toISOString() ?? null,
+    contactNumber: task.contactShareConsent === true ? task.contactNumber : null,
+    preferredTime: task.preferredTime,
+    handoff: task.handoff,
+    itemCategory: task.itemCategory,
+    parcelSize: task.parcelSize,
+    sizeDeclared: task.sizeDeclared,
+    weightBand: task.weightBand,
+    handlingNotes: task.handlingNotes,
+    preferredMethod: task.preferredMethod,
+    recommendTransport: task.recommendTransport,
+    acceptedTransportMethod: task.acceptedTransportMethod,
+    customerOfferCents: task.customerOfferCents,
+    legacyPricingMessage:
+      task.status === "OPEN_FOR_OFFERS" && task.customerOfferCents == null ? BIGIE_LEGACY_PRICE_COPY : null,
+    location: placeFrom(task, "location"),
+    destination: placeFrom(task, "destination"),
+    idempotencyKey: task.idempotencyKey,
+    confirmedPriceCents: task.confirmedPriceCents ?? null,
+    acceptedOfferId: task.acceptedOfferId ?? null,
+    offerCount: task._count?.offers ?? task.offers?.length ?? 0,
+    confirmedAt: task.confirmedAt?.toISOString() ?? null,
+    startedAt: task.startedAt?.toISOString() ?? null,
+    helperFinishedAt: task.helperFinishedAt?.toISOString() ?? null,
+    customerConfirmedAt: task.customerConfirmedAt?.toISOString() ?? null,
+    cancelledAt: task.cancelledAt?.toISOString() ?? null,
+    cancellationReason: task.cancellationReason ?? null,
+    completionDisagreementAt: task.completionDisagreementAt?.toISOString() ?? null,
+    completionDisagreementNote: task.completionDisagreementNote ?? null,
+    packageCustody: "UNKNOWN" as const,
+    packageCustodyNote: bigiePackageCustodyNote(
+      bigieLooksLikeGoodsMovement({
+        category: task.category,
+        itemCategory: task.itemCategory,
+        parcelSize: task.parcelSize,
+        handoff: task.handoff,
+        destinationLabel: task.destinationLabel,
+        destinationLine: task.destinationLine
+      })
+    ),
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
+    ...(task.offers
+      ? {
+          offers: task.offers.map((offer) => ({
+            id: offer.id,
+            amountCents: offer.amountCents,
+            currency: offer.currency,
+            status: offer.status,
+            transportMethod: offer.transportMethod,
+            kind: offer.kind,
+            revision: offer.revision,
+            pricePosition: bigieOfferPricePosition(offer.amountCents, task.customerOfferCents),
+            submittedAt: offer.createdAt.toISOString(),
+            helperName: bigieHelperPublicName(offer.helper?.fullName)
+          }))
+        }
+      : {}),
+    ...(includeTranscript
+      ? {
+          transcript: (task.transcript ?? []).map((entry) => ({
+            id: entry.id,
+            step: entry.step,
+            speaker: entry.speaker,
+            body: entry.body,
+            optionKey: entry.optionKey,
+            createdAt: entry.createdAt.toISOString()
+          }))
+        }
+      : {})
+  };
+}
+
+function isUniqueConflict(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+const taskInclude = {
+  transcript: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }] },
+  offers: {
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+    select: {
+      id: true,
+      amountCents: true,
+      currency: true,
+      status: true,
+      transportMethod: true,
+      kind: true,
+      revision: true,
+      createdAt: true,
+      helper: { select: { fullName: true } }
+    }
+  },
+  _count: { select: { offers: true } }
+};
+
+const listInclude = {
+  _count: { select: { offers: true } }
+};
+
+async function ownTask(customerId: string, taskId: string) {
+  const task = await prisma.bigieTask.findFirst({
+    where: { id: taskId, customerId },
+    include: taskInclude
+  });
+  if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  return task;
+}
+
+export async function createBigieDraft(customerId: string, idempotencyKey: string) {
+  const existing = await prisma.bigieTask.findUnique({
+    where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+    include: taskInclude
+  });
+  if (existing) return presentBigieTask(existing, true);
+
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const again = await tx.bigieTask.findUnique({
+        where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+        include: taskInclude
+      });
+      if (again) return again;
+      const openDrafts = await tx.bigieTask.count({ where: { customerId, status: "DRAFT" } });
+      if (openDrafts >= bigieMaxOpenDrafts()) {
+        throw new AppError("You already have the maximum number of open drafts.", 409, "DRAFT_CAP_EXCEEDED");
+      }
+      return tx.bigieTask.create({
+        data: {
+          customerId,
+          idempotencyKey,
+          status: "DRAFT",
+          locationCountry: "ZW"
+        },
+        include: taskInclude
+      });
+    });
+    return presentBigieTask(created, true);
+  } catch (error) {
+    if (!isUniqueConflict(error)) throw error;
+    const raced = await prisma.bigieTask.findUnique({
+      where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+      include: taskInclude
+    });
+    if (!raced || raced.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    return presentBigieTask(raced, true);
+  }
+}
+
+function placeColumns(kind: "location" | "destination", place: BigiePlaceInput | null) {
+  const country = place ? place.country || (kind === "location" ? "ZW" : null) : null;
+  return {
+    [`${kind}Label`]: place?.label ?? null,
+    [`${kind}Area`]: place?.area ?? null,
+    [`${kind}Line`]: place?.line ?? null,
+    [`${kind}City`]: place?.city ?? null,
+    [`${kind}Region`]: place?.region ?? null,
+    [`${kind}Country`]: country,
+    [`${kind}Lat`]: place?.lat ?? null,
+    [`${kind}Lng`]: place?.lng ?? null
+  };
+}
+
+export async function updateBigieDraft(customerId: string, taskId: string, patch: BigiePatchInput) {
+  const refusal = refusalInBigiePatch(patch);
+  if (refusal) throw new AppError(refusal.message, 400, "BIGIE_NOT_ALLOWED");
+
+  return prisma.$transaction(async (tx) => {
+    const task = await tx.bigieTask.findFirst({ where: { id: taskId, customerId } });
+    if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    if (task.status !== "DRAFT") {
+      throw new AppError("Only a draft can be edited.", 409, "INVALID_STATUS_TRANSITION");
+    }
+
+    const data: Prisma.BigieTaskUpdateInput = {};
+    if (patch.category !== undefined) data.category = patch.category;
+    if (patch.otherKind !== undefined) data.otherKind = patch.otherKind;
+    if (patch.description !== undefined) data.description = patch.description;
+    if (patch.publicDescription !== undefined) data.publicDescription = patch.publicDescription;
+    if (patch.instructions !== undefined) data.instructions = patch.instructions;
+    if (patch.privateInstructions !== undefined) data.privateInstructions = patch.privateInstructions;
+    if (patch.contactShareConsent === true) {
+      const number = parseBigieContactNumber(patch.contactNumber ?? "");
+      if (!number) throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
+      data.contactShareConsent = true;
+      data.contactShareConsentAt = new Date();
+      data.contactNumber = number;
+    } else if (patch.contactShareConsent === false) {
+      data.contactShareConsent = false;
+      data.contactShareConsentAt = new Date();
+      data.contactNumber = null;
+    } else if (typeof patch.contactNumber === "string" && patch.contactNumber.trim()) {
+      data.contactNumber = null;
+    }
+    if (patch.preferredTime !== undefined) data.preferredTime = patch.preferredTime;
+    if (patch.handoff !== undefined) data.handoff = patch.handoff;
+    if (patch.handlingNotes !== undefined) {
+      if (patch.handlingNotes && !bigiePublicTextOrNull(patch.handlingNotes)) {
+        throw new AppError(BIGIE_HANDLING_UNSAFE, 400, "BIGIE_NOT_ALLOWED");
+      }
+      data.handlingNotes = patch.handlingNotes;
+    }
+    if (patch.itemCategory !== undefined) data.itemCategory = patch.itemCategory;
+    if (patch.parcelSize !== undefined) data.parcelSize = patch.parcelSize;
+    if (patch.sizeDeclared !== undefined) data.sizeDeclared = patch.sizeDeclared;
+    if (patch.weightBand !== undefined) data.weightBand = patch.weightBand;
+    if (patch.preferredMethod !== undefined) data.preferredMethod = patch.preferredMethod;
+    if (patch.recommendTransport !== undefined) data.recommendTransport = patch.recommendTransport;
+    if (patch.customerOfferCents !== undefined) {
+      const cents = parseBigieOfferCents(patch.customerOfferCents);
+      if (cents == null) throw new AppError("Enter how much you would like to pay.", 400, "INVALID_AMOUNT");
+      data.customerOfferCents = cents;
+    }
+    if (patch.location !== undefined) Object.assign(data, placeColumns("location", patch.location));
+    if (patch.destination !== undefined) Object.assign(data, placeColumns("destination", patch.destination));
+
+    if (Object.keys(data).length > 0) {
+      await tx.bigieTask.update({ where: { id: task.id }, data });
+    }
+
+    if (patch.transcript && patch.transcript.length > 0) {
+      const existingEntries = await tx.bigieTranscriptEntry.count({ where: { taskId: task.id } });
+      if (existingEntries + patch.transcript.length > bigieMaxTranscriptEntries()) {
+        throw new AppError("This request already has the maximum number of messages.", 409, "TRANSCRIPT_CAP_EXCEEDED");
+      }
+      const base = Date.now();
+      await tx.bigieTranscriptEntry.createMany({
+        data: patch.transcript.map((entry, index) => ({
+          taskId: task.id,
+          step: entry.step,
+          speaker: entry.speaker,
+          body: entry.body,
+          optionKey: entry.optionKey ?? null,
+          createdAt: new Date(base + index)
+        }))
+      });
+    }
+
+    const updated = await tx.bigieTask.findFirstOrThrow({
+      where: { id: task.id, customerId },
+      include: taskInclude
+    });
+    return presentBigieTask(updated, true);
+  });
+}
+
+export async function confirmBigieTask(customerId: string, taskId: string) {
+  return prisma.$transaction(async (tx) => {
+    const task = await tx.bigieTask.findFirst({ where: { id: taskId, customerId } });
+    if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    if (task.status === "OPEN_FOR_OFFERS") {
+      const current = await tx.bigieTask.findFirstOrThrow({
+        where: { id: task.id, customerId },
+        include: taskInclude
+      });
+      return presentBigieTask(current, true);
+    }
+    if (task.status !== "DRAFT") {
+      throw new AppError("This request can no longer be confirmed.", 409, "INVALID_STATUS_TRANSITION");
+    }
+
+    const verdict = validateBigieConfirm({
+      category: task.category,
+      otherKind: task.otherKind,
+      description: task.description,
+      publicDescription: task.publicDescription,
+      instructions: task.instructions,
+      privateInstructions: task.privateInstructions,
+      contactShareConsent: task.contactShareConsent,
+      contactNumber: task.contactShareConsent === true ? task.contactNumber : null,
+      preferredTime: task.preferredTime,
+      handoff: task.handoff,
+      location: placeFrom(task, "location"),
+      destination: placeFrom(task, "destination"),
+      itemCategory: task.itemCategory,
+      parcelSize: task.parcelSize,
+      sizeDeclared: task.sizeDeclared === true ? true : undefined,
+      weightBand: task.weightBand,
+      handlingNotes: task.handlingNotes,
+      preferredMethod: task.preferredMethod,
+      recommendTransport: task.recommendTransport,
+      customerOfferCents: task.customerOfferCents ?? undefined
+    });
+    if (!verdict.ok) throw new AppError(verdict.message, 400, verdict.code);
+
+    if (task.contactShareConsent === true && !parseBigieContactNumber(task.contactNumber)) {
+      throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
+    }
+
+    const existingEntries = await tx.bigieTranscriptEntry.count({ where: { taskId: task.id } });
+    if (existingEntries + 1 > bigieMaxTranscriptEntries()) {
+      throw new AppError("This request already has the maximum number of messages.", 409, "TRANSCRIPT_CAP_EXCEEDED");
+    }
+
+    const opened = await tx.bigieTask.updateMany({
+      where: { id: task.id, customerId, status: "DRAFT" },
+      data: {
+        status: "OPEN_FOR_OFFERS",
+        confirmedAt: new Date(),
+        goodsMovement: bigieLooksLikeGoodsMovement({
+          category: task.category,
+          itemCategory: task.itemCategory,
+          parcelSize: task.parcelSize,
+          handoff: task.handoff,
+          destinationLabel: task.destinationLabel,
+          destinationLine: task.destinationLine
+        }),
+        ...(task.contactShareConsent === true ? {} : { contactNumber: null })
+      }
+    });
+    if (opened.count !== 1) {
+      const current = await tx.bigieTask.findFirst({
+        where: { id: task.id, customerId },
+        include: taskInclude
+      });
+      if (current?.status === "OPEN_FOR_OFFERS") return presentBigieTask(current, true);
+      throw new AppError("This request can no longer be confirmed.", 409, "INVALID_STATUS_TRANSITION");
+    }
+
+    await tx.bigieTranscriptEntry.create({
+      data: {
+        taskId: task.id,
+        step: "summary",
+        speaker: "SCRIPT",
+        body: BIGIE_CONFIRMED_COPY,
+        optionKey: "confirm"
+      }
+    });
+
+    const updated = await tx.bigieTask.findFirstOrThrow({
+      where: { id: task.id, customerId },
+      include: taskInclude
+    });
+    return presentBigieTask(updated, true);
+  });
+}
+
+type SupportReviewSummary = { id: string; reason: string; status: "OPEN" | "RESOLVED" };
+
+async function supportReviewSummaries(db: Prisma.TransactionClient | typeof prisma, taskIds: string[]) {
+  const summaries = new Map<string, SupportReviewSummary[]>();
+  if (!taskIds.length) return summaries;
+  const rows = await db.bigieSupportReview.findMany({
+    where: { taskId: { in: taskIds } },
+    select: { id: true, taskId: true, reason: true, status: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+  });
+  for (const row of rows) {
+    const list = summaries.get(row.taskId) ?? [];
+    list.push({ id: row.id, reason: row.reason, status: row.status });
+    summaries.set(row.taskId, list);
+  }
+  return summaries;
+}
+
+function withSupportReviews<T extends { id: string }>(
+  task: T,
+  reviews: SupportReviewSummary[] | undefined,
+  extra?: Record<string, unknown>
+) {
+  return {
+    ...task,
+    ...(reviews?.length ? { supportReviews: reviews } : {}),
+    ...(extra ?? {})
+  };
+}
+
+export async function listOwnBigieTasks(customerId: string) {
+  const tasks = await prisma.bigieTask.findMany({
+    where: { customerId },
+    include: listInclude,
+    orderBy: { updatedAt: "desc" }
+  });
+  const reviews = await supportReviewSummaries(
+    prisma,
+    tasks.map((task) => task.id)
+  );
+  const presented = [];
+  for (const task of tasks) {
+    const custody = await loadCustodySummary(prisma, task);
+    presented.push(
+      withSupportReviews(presentBigieTask(task, false), reviews.get(task.id), {
+        packageCustody: custody.packageCustody,
+        packageCustodyNote: custody.packageCustodyNote,
+        handoverConfirmationMethod: custody.handoverConfirmationMethod,
+        goodsMovement: task.goodsMovement,
+        acceptedVehicleId: task.acceptedVehicleId,
+        acceptedVehicleNote: task.acceptedVehicleNote
+      })
+    );
+  }
+  return presented;
+}
+
+export async function getOwnBigieTask(customerId: string, taskId: string) {
+  const task = await ownTask(customerId, taskId);
+  const reviews = await supportReviewSummaries(prisma, [task.id]);
+  const custody = await loadCustodySummary(prisma, task);
+  return withSupportReviews(presentBigieTask(task, true), reviews.get(task.id), {
+    packageCustody: custody.packageCustody,
+    packageCustodyNote: custody.packageCustodyNote,
+    handoverConfirmationMethod: custody.handoverConfirmationMethod,
+    goodsMovement: task.goodsMovement,
+    acceptedVehicleId: task.acceptedVehicleId,
+    acceptedVehicleNote: task.acceptedVehicleNote,
+    custodyEvents: custody.events
+  });
+}
+
+export async function presentOwnedBigieTask(customerId: string, taskId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
+  const task = await db.bigieTask.findFirst({
+    where: { id: taskId, customerId },
+    include: taskInclude
+  });
+  if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  const reviews = await supportReviewSummaries(db, [task.id]);
+  const custody = await loadCustodySummary(db, task);
+  return withSupportReviews(presentBigieTask(task, true), reviews.get(task.id), {
+    packageCustody: custody.packageCustody,
+    packageCustodyNote: custody.packageCustodyNote,
+    handoverConfirmationMethod: custody.handoverConfirmationMethod,
+    goodsMovement: task.goodsMovement,
+    acceptedVehicleId: task.acceptedVehicleId,
+    acceptedVehicleNote: task.acceptedVehicleNote,
+    custodyEvents: custody.events
+  });
+}

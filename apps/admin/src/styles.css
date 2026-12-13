@@ -1258,3 +1258,152 @@ li {
     height: min(280px, 50vh);
   }
 }
+
+.recovery-overview {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 16px 0 8px;
+}
+
+.recovery-overview article {
+  padding: 16px;
+}
+
+.recovery-overview article strong {
+  font-size: 24px;
+}
+
+.recovery-filters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 16px 0;
+  align-items: end;
+}
+
+.recovery-filters label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recovery-filters input,
+.recovery-filters select,
+.recovery-filters textarea,
+.recovery-detail textarea {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  padding: 10px 12px;
+  width: 100%;
+}
+
+.recovery-filters button {
+  background: var(--gradient);
+  border: 0;
+  border-radius: 12px;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+
+.recovery-layout {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.9fr);
+  margin-top: 8px;
+}
+
+.recovery-detail {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.recovery-detail h3,
+.recovery-detail h4 {
+  margin: 0 0 8px;
+}
+
+.recovery-snapshot {
+  margin: 12px 0;
+}
+
+.recovery-row-active {
+  background: rgba(123, 63, 228, 0.06);
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  color: var(--brand);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 0;
+  text-align: left;
+}
+
+.recovery-urgent {
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.recovery-urgent-note {
+  border-color: rgba(220, 38, 38, 0.35);
+  color: var(--error);
+}
+
+.recovery-pager,
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.recovery-audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recovery-audit li {
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  margin: 0;
+  padding: 8px 0;
+}
+
+@media (max-width: 1279px) {
+  .recovery-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .recovery-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .recovery-overview,
+  .recovery-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .recovery-filters button,
+  .recovery-actions button,
+  .recovery-pager button {
+    min-height: 44px;
+    width: 100%;
+  }
+}

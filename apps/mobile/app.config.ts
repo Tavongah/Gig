@@ -1,11 +1,49 @@
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import { existsSync } from "node:fs";
+import { assertApiHostAllowed } from "./src/lib/api-host-guard.cjs";
 
 loadEnv({ path: path.resolve(__dirname, "../../.env") });
 loadEnv({ path: path.resolve(__dirname, ".env") });
 
+const appEnv = process.env.EXPO_PUBLIC_APP_ENV ?? "development";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000/v1";
+const easProfile = (process.env.EAS_BUILD_PROFILE ?? "").trim();
+const appVariant = (process.env.APP_VARIANT ?? "").trim();
+const isPrivateDevClient =
+  easProfile === "development" ||
+  easProfile === "device-testing" ||
+  appVariant === "development";
+const androidPackage = isPrivateDevClient ? "com.gigflow.android.dev" : "com.gigflow.android";
+const appName = isPrivateDevClient ? "DUTS Dev" : "DUTS";
+const appScheme = isPrivateDevClient ? "gigflow-dev" : "gigflow";
+if (appEnv === "device") {
+  let apiHost = "";
+  try {
+    apiHost = new URL(apiUrl).hostname;
+  } catch {
+    apiHost = "";
+  }
+  const blockedHost =
+    !process.env.EXPO_PUBLIC_API_URL ||
+    apiHost === "localhost" ||
+    apiHost === "127.0.0.1" ||
+    apiHost === "api.duts.tech";
+  if (blockedHost) {
+    throw new Error(
+      "The device-testing profile needs EXPO_PUBLIC_API_URL set to a reachable non-production DUTS API. Localhost and https://api.duts.tech are not allowed."
+    );
+  }
+}
+
+// Ordinary `expo start` is development and is not covered by the device guard.
+// Reject non-loopback hosts at config time as well as before fetch. Release
+// envs (production, staging, pilot, preview) may still use api.duts.tech.
+assertApiHostAllowed({
+  apiUrl,
+  appEnv,
+  allowRemoteApi: process.env.EXPO_PUBLIC_ALLOW_REMOTE_API
+});
 const googleServicesJson = "./firebase/google-services.json";
 const googleServicesPlist = "./firebase/GoogleService-Info.plist";
 const hasIosFirebase = existsSync(path.resolve(__dirname, googleServicesPlist));
@@ -13,10 +51,10 @@ const hasAndroidFirebase = existsSync(path.resolve(__dirname, googleServicesJson
 
 export default {
   expo: {
-    name: "DUTS",
+    name: appName,
     slug: "gigflow",
     owner: "tdutumas-team",
-    scheme: "gigflow",
+    scheme: appScheme,
     version: "1.0.0",
     orientation: "portrait",
     userInterfaceStyle: "automatic",
@@ -48,7 +86,7 @@ export default {
       ...(hasIosFirebase ? { googleServicesFile: googleServicesPlist } : {})
     },
     android: {
-      package: "com.gigflow.android",
+      package: androidPackage,
       versionCode: 1,
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
@@ -63,9 +101,12 @@ export default {
         "READ_MEDIA_IMAGES",
         "READ_EXTERNAL_STORAGE"
       ],
-      ...(hasAndroidFirebase ? { googleServicesFile: googleServicesJson } : {})
+      ...(hasAndroidFirebase && androidPackage === "com.gigflow.android"
+        ? { googleServicesFile: googleServicesJson }
+        : {})
     },
     plugins: [
+      "expo-dev-client",
       "expo-font",
       "expo-apple-authentication",
       "@react-native-community/datetimepicker",
@@ -97,7 +138,7 @@ export default {
     ],
     extra: {
       apiUrl,
-      appEnv: process.env.EXPO_PUBLIC_APP_ENV ?? "development",
+      appEnv,
       webUrl: process.env.EXPO_PUBLIC_WEB_URL ?? "",
       supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? "info@duts.tech",
       supportPhone: process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? "+12036769717",

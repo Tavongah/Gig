@@ -27,6 +27,10 @@ httpServer.on("request", app);
 
 async function shutdown(): Promise<void> {
   console.log("Shutting down...");
+  const { stopOutboxWorker } = await import("./modules/notifications/outbox-worker.js");
+  const { stopNotificationScheduler } = await import("./modules/notifications/scheduler-runtime.js");
+  await stopOutboxWorker();
+  await stopNotificationScheduler();
   await new Promise<void>((resolve) => {
     httpServer.close(() => resolve());
   });
@@ -96,6 +100,11 @@ async function bootstrap(): Promise<void> {
       expireStaleUnlistedRequests().catch(() => undefined)
     );
   }, 60 * 1000);
+  const { startOutboxWorker } = await import("./modules/notifications/outbox-worker.js");
+  const { startNotificationScheduler } = await import("./modules/notifications/scheduler-runtime.js");
+  startOutboxWorker();
+  startNotificationScheduler();
+
   setInterval(() => {
     void import("./modules/gigs/gig-workflow.service.js").then(async ({ checkTimerThreshold }) => {
       const { prisma } = await import("./config/prisma.js");

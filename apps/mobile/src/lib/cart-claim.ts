@@ -1,4 +1,10 @@
-import { cartLineIdentity } from "@gigflow/shared";
+import {
+  cartLineIdentity,
+  hashCartPayload,
+  isDurableGuestCartId,
+  newDurableGuestCartId,
+  type CartPayloadLine
+} from "@gigflow/shared";
 
 /**
  * One-shop identity for a persisted basket.
@@ -36,6 +42,77 @@ export function cartsConflict(
 }
 
 export type CartClaimPlan = "guest" | "saved" | "merge" | "ask";
+
+/**
+ * Stable identity of a guest basket snapshot. Claiming the same identity twice
+ * must be a no-op. Independently added account lines use a different identity.
+ */
+export { isDurableGuestCartId, newDurableGuestCartId };
+
+export function toClaimPayloadLines(
+  lines: Array<{
+    catalogProductId: string | null;
+    productId: string;
+    flavorOptionId?: string | null;
+    merchantId?: string | null;
+    sellerOfferId?: string | null;
+    quantity: number;
+  }>
+): CartPayloadLine[] {
+  return lines
+    .filter((line) => Boolean(line.catalogProductId))
+    .map((line) => ({
+      catalogProductId: line.catalogProductId as string,
+      productId: line.productId,
+      variantId: line.flavorOptionId ?? null,
+      sellerId: line.sellerOfferId ?? null,
+      merchantId: line.merchantId ?? null,
+      shopId: line.sellerOfferId ? `seller:${line.sellerOfferId}` : line.merchantId ?? "",
+      quantity: line.quantity
+    }))
+    .filter((line) => Boolean(line.shopId));
+}
+
+export async function guestBasketPayloadHash(
+  lines: Parameters<typeof toClaimPayloadLines>[0]
+): Promise<string> {
+  return hashCartPayload(toClaimPayloadLines(lines));
+}
+
+export function guestCartClaimIdentity(cart: {
+  lines: Array<{
+    productId: string;
+    flavorOptionId?: string | null;
+    quantity: number;
+    merchantId?: string | null;
+    sellerOfferId?: string | null;
+  }>;
+}): string {
+  const parts = cart.lines
+    .map(
+      (line) =>
+        `${line.productId}:${line.flavorOptionId ?? ""}:${line.quantity}:${line.merchantId ?? ""}:${line.sellerOfferId ?? ""}`
+    )
+    .sort();
+  const raw = parts.join("|");
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `g1:${(hash >>> 0).toString(16).padStart(8, "0")}:${raw.length}`;
+}
+
+export function cartAlreadyClaimed(claimedIds: string[] | undefined, guestCartId: string): boolean {
+  if (!guestCartId || !claimedIds?.length) return false;
+  return claimedIds.includes(guestCartId);
+}
+
+export function rememberClaimedIdentity(claimedIds: string[] | undefined, guestCartId: string): string[] {
+  const next = [...(claimedIds ?? [])];
+  if (guestCartId && !next.includes(guestCartId)) next.push(guestCartId);
+  return next.slice(-20);
+}
 
 export function planCartClaim(input: {
   guestHasItems: boolean;

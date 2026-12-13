@@ -7,6 +7,7 @@
  *
  * Run: npm run test:whatsapp-regression --workspace=@gigflow/api
  */
+import "./local-regression-isolate.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

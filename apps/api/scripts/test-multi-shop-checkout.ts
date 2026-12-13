@@ -2,6 +2,8 @@
  * DUTS 3-shop checkout V1 tests A–X (unit + source). DB cases skip when Postgres is down.
  * Run: npx tsx scripts/test-multi-shop-checkout.ts
  */
+import "./local-regression-isolate.js";
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

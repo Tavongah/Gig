@@ -2,6 +2,7 @@
  * Assisted fulfillment phase 1 — unresolved supported-city requests.
  * DB required. Does not take payment or create a merchant order for unmatched demand.
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

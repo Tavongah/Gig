@@ -1,5 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
-import { AccountStatus, AuthProvider, UserRole, type User } from "@prisma/client";
+import { AuthProvider, CourierApprovalStatus, UserRole, type User } from "@prisma/client";
 import { AppError } from "../../lib/errors.js";
 
 export function normalizePhoneNumber(phone: string): string {
@@ -30,7 +30,9 @@ export function assertClientCanPostGigs(
 }
 
 export function assertWorkerCanGoOnline(
-  user: Pick<User, "emailVerified" | "profileCompleted" | "accountStatus" | "roles" | "avatarUrl">
+  user: Pick<User, "emailVerified" | "profileCompleted" | "roles" | "avatarUrl"> & {
+    courierApprovalStatus?: CourierApprovalStatus | null;
+  }
 ): void {
   if (!user.roles.includes(UserRole.WORKER)) {
     throw new AppError("FORBIDDEN", 403, "FORBIDDEN", { role: "Worker account required." });
@@ -46,17 +48,22 @@ export function assertWorkerCanGoOnline(
       profile: "Complete your worker profile before going online."
     });
   }
-  if (user.accountStatus === AccountStatus.PENDING_APPROVAL) {
+  if (user.courierApprovalStatus === CourierApprovalStatus.PENDING) {
     throw new AppError("WORKER_PENDING_APPROVAL", 403, "WORKER_PENDING_APPROVAL", {
       status: "Your worker application is still under review."
     });
   }
-  if (user.accountStatus === AccountStatus.REJECTED) {
+  if (user.courierApprovalStatus === CourierApprovalStatus.REJECTED) {
     throw new AppError("WORKER_REJECTED", 403, "WORKER_REJECTED", {
       status: "Your worker application was not approved."
     });
   }
-  if (user.accountStatus !== AccountStatus.APPROVED) {
+  if (user.courierApprovalStatus === CourierApprovalStatus.SUSPENDED) {
+    throw new AppError("COURIER_SUSPENDED", 403, "COURIER_SUSPENDED", {
+      status: "Courier access is suspended."
+    });
+  }
+  if (user.courierApprovalStatus !== CourierApprovalStatus.APPROVED) {
     throw new AppError("WORKER_NOT_APPROVED", 403, "WORKER_NOT_APPROVED", {
       status: "Admin approval is required before going online."
     });
@@ -64,7 +71,9 @@ export function assertWorkerCanGoOnline(
 }
 
 export function assertWorkerCanAcceptGigs(
-  user: Pick<User, "emailVerified" | "profileCompleted" | "accountStatus" | "roles" | "avatarUrl">
+  user: Pick<User, "emailVerified" | "profileCompleted" | "roles" | "avatarUrl"> & {
+    courierApprovalStatus?: CourierApprovalStatus | null;
+  }
 ): void {
   assertWorkerCanGoOnline(user);
 }

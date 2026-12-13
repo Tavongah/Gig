@@ -63,8 +63,23 @@ export type RootStackParamList = {
   ShopSouthAfrica: undefined;
   CrossBorderPay: { token: string };
   CrossBorderTrack: { token: string };
+  BigieChat: { taskId?: string } | undefined;
+  BigieRequests: undefined;
+  HelperApply: undefined;
+  CourierApply: undefined;
+  HelperJobs: undefined;
+  HelperJob: { taskId: string };
+  HelperAccepted: undefined;
+  HelperOffers: undefined;
   ForgotPassword: undefined;
   ResetPassword: { token?: string } | undefined;
+};
+
+export type AccountStackParamList = {
+  AccountHome: undefined;
+  CourierCenter: undefined;
+  CourierNearby: undefined;
+  CourierEarnings: undefined;
 };
 
 export type ClientTabParamList = {
@@ -72,7 +87,7 @@ export type ClientTabParamList = {
   Search: undefined;
   Orders: undefined;
   Cart: undefined;
-  Account: undefined;
+  Account: import("@react-navigation/native").NavigatorScreenParams<AccountStackParamList> | undefined;
 };
 
 export type GuestTabParamList = {

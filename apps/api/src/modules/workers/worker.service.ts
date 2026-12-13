@@ -6,8 +6,9 @@ import {
   compareWorkersForMatching
 } from "@gigflow/shared";
 import type { WorkerAvailabilityInput, WorkerPreferencesInput } from "@gigflow/shared";
-import { AccountStatus, AvailabilityStatus, GigStatus } from "@prisma/client";
+import { AccountStatus, AvailabilityStatus, CourierApprovalStatus, GigStatus, UserRole } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
+import { AppError } from "../../lib/errors.js";
 import { getWorkerConnectStatus } from "../payments/payment.service.js";
 import { commerceLinkedGigIdSet } from "../commerce/commerce-gig.js";
 import { resolveGeocodedLocation, reverseGeocodeCoordinates } from "../location/geocoding.service.js";
@@ -51,8 +52,17 @@ export async function updateWorkerPreferences(userId: string, input: WorkerPrefe
 
 export async function updateWorkerAvailability(userId: string, input: WorkerAvailabilityInput) {
   const parsed = workerAvailabilitySchema.parse(input);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  assertWorkerCanGoOnline(user);
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: { workerProfile: { select: { courierApprovalStatus: true } } }
+  });
+  if (user.accountStatus === AccountStatus.SUSPENDED) {
+    throw new AppError("Your account has been suspended.", 403, "ACCOUNT_SUSPENDED");
+  }
+  assertWorkerCanGoOnline({
+    ...user,
+    courierApprovalStatus: user.workerProfile?.courierApprovalStatus ?? null
+  });
 
   return prisma.workerProfile.update({
     where: { userId },
@@ -87,7 +97,8 @@ export async function findAvailableWorkersNearby(latitude: number, longitude: nu
       availabilityStatus: AvailabilityStatus.AVAILABLE,
       currentLatitude: { not: null },
       currentLongitude: { not: null },
-      user: { accountStatus: AccountStatus.APPROVED }
+      courierApprovalStatus: CourierApprovalStatus.APPROVED,
+      user: { accountStatus: { not: AccountStatus.SUSPENDED }, roles: { has: UserRole.WORKER } }
     },
     include: {
       user: { select: { id: true, fullName: true, accountStatus: true } },

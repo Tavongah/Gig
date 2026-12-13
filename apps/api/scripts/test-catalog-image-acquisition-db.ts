@@ -2,6 +2,7 @@
  * H4 acquisition assignment safety (DB required, no production catalog IDs).
  * Run from apps/api: npx tsx scripts/test-catalog-image-acquisition-db.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { prisma } from "../src/config/prisma.js";

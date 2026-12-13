@@ -15,6 +15,7 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { assertClientCanPostGigs } from "../auth/access.service.js";
+import { recheckCourierAuthority, withCourierAuthority } from "./courier-authority.js";
 import { notifyUser } from "../realtime/realtime.service.js";
 import { assertWithinDeliveryRadius, estimateDeliveryFee } from "./delivery-pricing.service.js";
 import { publishPostedGig } from "../payments/payment.service.js";
@@ -638,41 +639,42 @@ export async function verifyPickupPin(
 
   if (checkout && currentStop && commerceOrder) {
     const remaining = checkout.pickupStops.filter((s) => s.sequence > currentStop.sequence);
-    await prisma.commerceCheckoutPickupStop.update({
-      where: { id: currentStop.id },
-      data: { status: "COLLECTED", collectedAt: new Date() }
-    });
-    await prisma.commerceOrder.update({
-      where: { id: commerceOrder.id },
-      data: { status: "PICKED_UP" }
-    });
-
     if (remaining.length > 0) {
       const nextStop = remaining.sort((a, b) => a.sequence - b.sequence)[0]!;
       const nextOrder = checkout.orders.find((o) => o.id === nextStop.commerceOrderId);
       const nextMerchant = nextOrder?.merchant;
-      await prisma.commerceCheckout.update({
-        where: { id: checkout.id },
-        data: { currentPickupIndex: nextStop.sequence }
-      });
-      const updated = await prisma.gig.update({
-        where: { id: gigId },
-        data: {
-          status: GigStatus.WORKER_EN_ROUTE,
-          pickupPinFailCount: 0,
-          pickupPinLockedUntil: null,
-          ...(nextMerchant
-            ? {
-                latitude: nextMerchant.latitude,
-                longitude: nextMerchant.longitude,
-                formattedAddress: `${nextMerchant.name}, ${nextMerchant.locationLabel}`,
-                addressLine1: nextMerchant.locationLabel,
-                pickupContactName: (nextMerchant.contactName?.trim() || nextMerchant.name).slice(0, 80),
-                pickupInstructions: `Pickup ${nextStop.sequence + 1} of ${checkout.pickupStops.length} · ${nextMerchant.name}`
-              }
-            : {})
-        },
-        include: { assignments: true, serviceCategory: true, payment: true }
+      const updated = await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+        await tx.commerceCheckoutPickupStop.update({
+          where: { id: currentStop.id },
+          data: { status: "COLLECTED", collectedAt: new Date() }
+        });
+        await tx.commerceOrder.update({
+          where: { id: commerceOrder.id },
+          data: { status: "PICKED_UP" }
+        });
+        await tx.commerceCheckout.update({
+          where: { id: checkout.id },
+          data: { currentPickupIndex: nextStop.sequence }
+        });
+        return tx.gig.update({
+          where: { id: gigId },
+          data: {
+            status: GigStatus.WORKER_EN_ROUTE,
+            pickupPinFailCount: 0,
+            pickupPinLockedUntil: null,
+            ...(nextMerchant
+              ? {
+                  latitude: nextMerchant.latitude,
+                  longitude: nextMerchant.longitude,
+                  formattedAddress: `${nextMerchant.name}, ${nextMerchant.locationLabel}`,
+                  addressLine1: nextMerchant.locationLabel,
+                  pickupContactName: (nextMerchant.contactName?.trim() || nextMerchant.name).slice(0, 80),
+                  pickupInstructions: `Pickup ${nextStop.sequence + 1} of ${checkout.pickupStops.length} · ${nextMerchant.name}`
+                }
+              : {})
+          },
+          include: { assignments: true, serviceCategory: true, payment: true }
+        });
       });
       if (io) {
         io.to(`gig:${gigId}`).emit("gig:status", {
@@ -693,20 +695,32 @@ export async function verifyPickupPin(
     }
   }
 
-  const updated = await prisma.gig.update({
-    where: { id: gigId },
-    data: {
-      status: GigStatus.PACKAGE_COLLECTED,
-      pickupVerifiedAt: new Date(),
-      pickupPinFailCount: 0,
-      pickupPinLockedUntil: null
-    },
-    include: { assignments: true, serviceCategory: true, payment: true }
-  });
-
-  await prisma.gigAssignment.update({
-    where: { id: assignment.id },
-    data: { startedAt: new Date() }
+  const updated = await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+    if (checkout && currentStop && commerceOrder) {
+      await tx.commerceCheckoutPickupStop.update({
+        where: { id: currentStop.id },
+        data: { status: "COLLECTED", collectedAt: new Date() }
+      });
+      await tx.commerceOrder.update({
+        where: { id: commerceOrder.id },
+        data: { status: "PICKED_UP" }
+      });
+    }
+    const row = await tx.gig.update({
+      where: { id: gigId },
+      data: {
+        status: GigStatus.PACKAGE_COLLECTED,
+        pickupVerifiedAt: new Date(),
+        pickupPinFailCount: 0,
+        pickupPinLockedUntil: null
+      },
+      include: { assignments: true, serviceCategory: true, payment: true }
+    });
+    await tx.gigAssignment.update({
+      where: { id: assignment.id },
+      data: { startedAt: new Date() }
+    });
+    return row;
   });
 
   if (io) {
@@ -772,10 +786,12 @@ export async function confirmAssistedPickup(gigId: string, courierUserId: string
   ) {
     return { confirmed: true, alreadyConfirmed: true };
   }
-  await prisma.commerceOrder.update({
-    where: { id: order.id },
-    data: { notes: addFulfillmentNote(order.notes, FULFILLMENT_NOTE.PICKUP_CONFIRMED) }
-  });
+  await withCourierAuthority(courierUserId, gigId, true, (tx) =>
+    tx.commerceOrder.update({
+      where: { id: order.id },
+      data: { notes: addFulfillmentNote(order.notes, FULFILLMENT_NOTE.PICKUP_CONFIRMED) }
+    })
+  );
   logDutsFlow("COMMERCE_ASSISTED_PICKUP_CONFIRMED", {
     gigId,
     userId: courierUserId,
@@ -807,17 +823,21 @@ export async function reportAssistedPickupProblem(gigId: string, courierUserId: 
     addFulfillmentNote(order.notes, FULFILLMENT_NOTE.PICKUP_PROBLEM),
     FULFILLMENT_NOTE.NEEDS_ATTENTION
   );
-  await prisma.commerceOrder.update({
-    where: { id: order.id },
-    data: { notes }
+  await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+    await tx.commerceOrder.update({
+      where: { id: order.id },
+      data: { notes }
+    });
+    if (order.checkoutId) {
+      await tx.commerceCheckoutPickupStop.updateMany({
+        where: { commerceOrderId: order.id },
+        data: { status: "PROBLEM" }
+      });
+    }
   });
   if (order.checkoutId) {
     const { markCheckoutNeedsAttention } = await import("../commerce/multi-shop-checkout.service.js");
     await markCheckoutNeedsAttention(order.checkoutId, FULFILLMENT_NOTE.PICKUP_PROBLEM);
-    await prisma.commerceCheckoutPickupStop.updateMany({
-      where: { commerceOrderId: order.id },
-      data: { status: "PROBLEM" }
-    });
   }
   logDutsFlow("COMMERCE_ASSISTED_PICKUP_PROBLEM", {
     gigId,
@@ -847,15 +867,17 @@ export async function startTravelToDropoff(gigId: string, courierUserId: string,
     throw new AppError("Start drop-off travel only after package collection.", 409, "INVALID_STATUS_TRANSITION");
   }
 
-  const updated = await prisma.gig.update({
-    where: { id: gigId },
-    data: { status: GigStatus.EN_ROUTE_TO_DROPOFF },
-    include: { assignments: true, serviceCategory: true, payment: true }
-  });
-
-  await prisma.gigAssignment.update({
-    where: { id: assignment.id },
-    data: { enRouteAt: assignment.enRouteAt ?? new Date() }
+  const updated = await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+    const row = await tx.gig.update({
+      where: { id: gigId },
+      data: { status: GigStatus.EN_ROUTE_TO_DROPOFF },
+      include: { assignments: true, serviceCategory: true, payment: true }
+    });
+    await tx.gigAssignment.update({
+      where: { id: assignment.id },
+      data: { enRouteAt: assignment.enRouteAt ?? new Date() }
+    });
+    return row;
   });
 
   if (io) {
@@ -935,19 +957,21 @@ export async function arriveAtDropoff(
     }
   }
 
-  const updated = await prisma.gig.update({
-    where: { id: gigId },
-    data: { status: GigStatus.ARRIVED_AT_DROPOFF },
-    include: { assignments: true, serviceCategory: true, payment: true }
-  });
-
-  await prisma.gigAssignment.update({
-    where: { id: assignment.id },
-    data: {
-      arrivedAt: assignment.arrivedAt ?? new Date(),
-      endLatitude: location.latitude,
-      endLongitude: location.longitude
-    }
+  const updated = await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+    const row = await tx.gig.update({
+      where: { id: gigId },
+      data: { status: GigStatus.ARRIVED_AT_DROPOFF },
+      include: { assignments: true, serviceCategory: true, payment: true }
+    });
+    await tx.gigAssignment.update({
+      where: { id: assignment.id },
+      data: {
+        arrivedAt: assignment.arrivedAt ?? new Date(),
+        endLatitude: location.latitude,
+        endLongitude: location.longitude
+      }
+    });
+    return row;
   });
 
   if (io) {
@@ -987,25 +1011,26 @@ export async function verifyDeliveryPinAndComplete(
     await recordFailedPinAttempt(gigId, "delivery", gig.deliveryPinFailCount);
   }
 
-  await prisma.gig.update({
-    where: { id: gigId },
-    data: {
-      deliveryVerifiedAt: new Date(),
-      deliveryPinFailCount: 0,
-      deliveryPinLockedUntil: null,
-      status: GigStatus.WAITING_CUSTOMER_CONFIRMATION,
-      autoApproveAt: new Date(Date.now() + getDeliveryAutoApproveSeconds() * 1000)
-    }
-  });
-
-  await prisma.gigAssignment.update({
-    where: { id: assignment.id },
-    data: {
-      endedAt: new Date(),
-      completedAt: new Date(),
-      endLatitude: location?.latitude ?? assignment.endLatitude,
-      endLongitude: location?.longitude ?? assignment.endLongitude
-    }
+  await withCourierAuthority(courierUserId, gigId, true, async (tx) => {
+    await tx.gig.update({
+      where: { id: gigId },
+      data: {
+        deliveryVerifiedAt: new Date(),
+        deliveryPinFailCount: 0,
+        deliveryPinLockedUntil: null,
+        status: GigStatus.WAITING_CUSTOMER_CONFIRMATION,
+        autoApproveAt: new Date(Date.now() + getDeliveryAutoApproveSeconds() * 1000)
+      }
+    });
+    await tx.gigAssignment.update({
+      where: { id: assignment.id },
+      data: {
+        endedAt: new Date(),
+        completedAt: new Date(),
+        endLatitude: location?.latitude ?? assignment.endLatitude,
+        endLongitude: location?.longitude ?? assignment.endLongitude
+      }
+    });
   });
 
   // Stay in WAITING_CUSTOMER_CONFIRMATION — customer confirms or auto-approve job runs.
@@ -1178,10 +1203,12 @@ export async function markSourceOutForDelivery(gigId: string, courierUserId: str
   ) {
     throw new AppError("Accept the sourcing job before delivery.", 409, "INVALID_STATUS_TRANSITION");
   }
-  await prisma.gig.update({
-    where: { id: gigId, assignedWorkerId: courierUserId },
-    data: { status: GigStatus.PACKAGE_COLLECTED, pickupVerifiedAt: new Date() }
-  });
+  await withCourierAuthority(courierUserId, gigId, true, (tx) =>
+    tx.gig.update({
+      where: { id: gigId, assignedWorkerId: courierUserId },
+      data: { status: GigStatus.PACKAGE_COLLECTED, pickupVerifiedAt: new Date() }
+    })
+  );
   const { syncCommerceOrderFromGig } = await import("../commerce/order.service.js");
   await syncCommerceOrderFromGig(gigId, GigStatus.PACKAGE_COLLECTED);
   if (io) {
@@ -1225,10 +1252,12 @@ export async function setCustomerDeliveryEstimate(
   const same =
     gig.customerDeliveryEstimateStart?.getTime() === start.getTime() &&
     (gig.customerDeliveryEstimateEnd?.getTime() ?? null) === (end?.getTime() ?? null);
-  await prisma.gig.update({
-    where: { id: gigId },
-    data: { customerDeliveryEstimateStart: start, customerDeliveryEstimateEnd: end }
-  });
+  await withCourierAuthority(courierUserId, gigId, true, (tx) =>
+    tx.gig.update({
+      where: { id: gigId, assignedWorkerId: courierUserId },
+      data: { customerDeliveryEstimateStart: start, customerDeliveryEstimateEnd: end }
+    })
+  );
   if (!same) {
     const { formatCustomerDeliveryEstimateMessage } = await import("@gigflow/shared");
     const { notifyCustomerStatus } = await import("../whatsapp/merchant-handler.js");
@@ -1347,6 +1376,7 @@ export async function releaseCommerceDelivery(
 
   if (postPickup) {
     await prisma.$transaction(async (tx) => {
+      await recheckCourierAuthority(tx, courierUserId, { delivery: true, gigId });
       await tx.courierDeliveryRelease.create({
         data: {
           courierId: courierUserId,
@@ -1392,6 +1422,7 @@ export async function releaseCommerceDelivery(
   const assignment = gig.assignments.find((a) => a.workerId === courierUserId && !a.cancelledAt);
 
   await prisma.$transaction(async (tx) => {
+    await recheckCourierAuthority(tx, courierUserId, { delivery: true, gigId });
     await tx.courierDeliveryRelease.create({
       data: {
         courierId: courierUserId,

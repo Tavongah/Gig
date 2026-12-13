@@ -173,8 +173,9 @@ async function offerUnlistedSearchToCouriers(row: UnlistedItemRequest) {
   const workers = await prisma.user.findMany({
     where: {
       roles: { has: UserRole.WORKER },
-      accountStatus: AccountStatus.APPROVED,
+      accountStatus: { not: AccountStatus.SUSPENDED },
       workerProfile: {
+        courierApprovalStatus: "APPROVED",
         availabilityStatus: AvailabilityStatus.AVAILABLE,
         deliveryEligible: true,
         currentLatitude: { not: null },

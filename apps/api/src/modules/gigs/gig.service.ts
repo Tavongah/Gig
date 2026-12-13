@@ -26,6 +26,7 @@ import type { CreateGigInput, GigEstimateInput } from "@gigflow/shared";
 import { AccountStatus, AvailabilityStatus, GigStatus, LaunchPhase, PaymentLifecycle, PricingType, Prisma, UserRole } from "@prisma/client";
 
 import { prisma } from "../../config/prisma.js";
+import { recheckCourierAuthority, recheckLiveAccount } from "./courier-authority.js";
 
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
@@ -352,16 +353,13 @@ export async function findNearbyGigs(workerId: string) {
 
 
 
-  if (!worker.roles.includes(UserRole.WORKER) || !worker.workerProfile) {
-
+  if (
+    !worker.roles.includes(UserRole.WORKER) ||
+    !worker.workerProfile ||
+    worker.accountStatus === AccountStatus.SUSPENDED ||
+    worker.workerProfile.courierApprovalStatus !== "APPROVED"
+  ) {
     return [];
-
-  }
-
-  if (worker.accountStatus !== AccountStatus.APPROVED) {
-
-    return [];
-
   }
 
   if (worker.workerProfile.availabilityStatus !== AvailabilityStatus.AVAILABLE) {
@@ -843,96 +841,7 @@ export async function updateGigStatus(
 
 
 
-  if (assignment && nextStatus === GigStatus.WORKER_EN_ROUTE) {
-    await prisma.gigAssignment.update({
-      where: { id: assignment.id },
-      data: { enRouteAt: new Date() }
-    });
-    await markTravelStarted(gigId, io);
-  }
-
-  if (assignment && nextStatus === GigStatus.WORKER_ARRIVED) {
-    await prisma.gigAssignment.update({
-      where: { id: assignment.id },
-      data: {
-        arrivedAt: new Date(),
-        startLatitude: location?.latitude,
-        startLongitude: location?.longitude
-      }
-    });
-    logDutsFlow("COURIER_ARRIVAL", {
-      gigId,
-      userId,
-      userRole: "WORKER",
-      fulfillmentType: gig.fulfillmentType,
-      stop: "pickup",
-      accuracyMeters: location?.accuracyMeters ?? null
-    });
-  }
-
-  if (assignment && nextStatus === GigStatus.IN_PROGRESS) {
-
-    await prisma.gigAssignment.update({
-
-      where: { id: assignment.id },
-
-      data: {
-        startedAt: new Date(),
-        startLatitude: location?.latitude,
-        startLongitude: location?.longitude
-      }
-
-    });
-
-  }
-
-
-
-  if (assignment && nextStatus === GigStatus.WAITING_CUSTOMER_CONFIRMATION) {
-
-    await prisma.gigAssignment.update({
-
-      where: { id: assignment.id },
-
-      data: {
-        endedAt: new Date(),
-        completedAt: new Date(),
-        endLatitude: location?.latitude,
-        endLongitude: location?.longitude
-      }
-
-    });
-
-    await prisma.gig.update({
-      where: { id: gigId },
-      data: { autoApproveAt: new Date(Date.now() + 24 * 60 * 60 * 1000) }
-    });
-
-  }
-
-
-
-  if (assignment && nextStatus === GigStatus.COMPLETED) {
-
-    await prisma.gigAssignment.update({
-
-      where: { id: assignment.id },
-
-      data: { completedAt: new Date() }
-
-    });
-
-
-
-    await prisma.workerProfile.updateMany({
-
-      where: { userId },
-
-      data: { completedGigCount: { increment: 1 } }
-
-    });
-
-  }
+  let travelStarted = false;
 
 
 
@@ -949,6 +858,46 @@ export async function updateGigStatus(
 
 
   const updatedGig = await prisma.$transaction(async (tx) => {
+    if (isAssignedWorker) {
+      await recheckCourierAuthority(tx, userId, { delivery: gig.fulfillmentType === "DELIVERY", gigId });
+      if (assignment && nextStatus === GigStatus.WORKER_EN_ROUTE) {
+        await tx.gigAssignment.update({ where: { id: assignment.id }, data: { enRouteAt: new Date() } });
+        travelStarted = true;
+      }
+      if (assignment && nextStatus === GigStatus.WORKER_ARRIVED) {
+        await tx.gigAssignment.update({
+          where: { id: assignment.id },
+          data: { arrivedAt: new Date(), startLatitude: location?.latitude, startLongitude: location?.longitude }
+        });
+      }
+      if (assignment && nextStatus === GigStatus.IN_PROGRESS) {
+        await tx.gigAssignment.update({
+          where: { id: assignment.id },
+          data: { startedAt: new Date(), startLatitude: location?.latitude, startLongitude: location?.longitude }
+        });
+      }
+      if (assignment && nextStatus === GigStatus.WAITING_CUSTOMER_CONFIRMATION) {
+        await tx.gigAssignment.update({
+          where: { id: assignment.id },
+          data: {
+            endedAt: new Date(),
+            completedAt: new Date(),
+            endLatitude: location?.latitude,
+            endLongitude: location?.longitude
+          }
+        });
+        await tx.gig.update({
+          where: { id: gigId },
+          data: { autoApproveAt: new Date(Date.now() + 24 * 60 * 60 * 1000) }
+        });
+      }
+      if (assignment && nextStatus === GigStatus.COMPLETED) {
+        await tx.gigAssignment.update({ where: { id: assignment.id }, data: { completedAt: new Date() } });
+        await tx.workerProfile.updateMany({ where: { userId }, data: { completedGigCount: { increment: 1 } } });
+      }
+    } else if (isClient) {
+      await recheckLiveAccount(tx, userId);
+    }
     const updated = await tx.gig.update({
 
     where: { id: gigId },
@@ -1013,7 +962,19 @@ export async function updateGigStatus(
     return updated;
   });
 
-
+  if (travelStarted) {
+    await markTravelStarted(gigId, io);
+  }
+  if (assignment && nextStatus === GigStatus.WORKER_ARRIVED) {
+    logDutsFlow("COURIER_ARRIVAL", {
+      gigId,
+      userId,
+      userRole: "WORKER",
+      fulfillmentType: gig.fulfillmentType,
+      stop: "pickup",
+      accuracyMeters: location?.accuracyMeters ?? null
+    });
+  }
 
   if (nextStatus === GigStatus.COMPLETED) {
     await processWorkerPayout(gigId);
@@ -1205,8 +1166,8 @@ export async function getGigDetail(gigId: string, userId: string) {
 
   const isApprovedWorker =
     Boolean(viewer?.roles.includes(UserRole.WORKER)) &&
-    viewer?.accountStatus === AccountStatus.APPROVED &&
-    Boolean(viewer.workerProfile);
+    viewer?.accountStatus !== AccountStatus.SUSPENDED &&
+    viewer?.workerProfile?.courierApprovalStatus === "APPROVED";
 
   if (gig.deliveryJobKind === "SOURCE_AND_DELIVER" && !isClient && !isAssignedWorker) {
     const { isSourceDeliveryPilotCourier } = await import("../commerce/source-delivery-pilot.js");

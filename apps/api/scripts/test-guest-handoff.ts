@@ -2,6 +2,9 @@
  * Offline + optional DB checks for guest basket handoff.
  * Run: npx tsx apps/api/scripts/test-guest-handoff.ts
  */
+import "./local-regression-isolate.js";
+import "./local-regression-guard-autorun.js";
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -190,6 +193,7 @@ async function dbSuite() {
     skipped.push("handoff DB (no DATABASE_URL)");
     return;
   }
+  assertLocalRegressionDatabase();
 
   try {
     const { prisma } = await import("../src/config/prisma.js");
@@ -216,7 +220,7 @@ async function dbSuite() {
     assert.match(missing.message, /couldn't find that basket/i);
 
     const expiredHash = hashHandoffToken(generateHandoffToken());
-    const merchant = await prisma.merchant.findFirst({ where: { active: true }, select: { id: true } });
+    const merchant = await prisma.merchant.findFirst({ where: { isActive: true }, select: { id: true } });
     if (!merchant) {
       skipped.push("handoff expiry/consume DB (no active merchant)");
       await prisma.$disconnect();

@@ -30,6 +30,7 @@
     "setup:firebase": "node scripts/import-firebase-env.mjs",
     "firebase:config": "node scripts/generate-firebase-native-config.mjs",
     "docker:up": "docker compose up --build",
+    "postinstall": "patch-package",
     "eas-build-pre-install": "node apps/mobile/scripts/eas-pre-install.js",
     "eas-build-post-install": "npm run build --workspace @gigflow/shared"
   },
@@ -38,6 +39,7 @@
     "npm": ">=10.0.0"
   },
   "devDependencies": {
+    "patch-package": "^8.0.1",
     "prettier": "^3.8.3",
     "typescript": "^6.0.3"
   },

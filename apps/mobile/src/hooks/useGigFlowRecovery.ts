@@ -4,19 +4,21 @@ import { api } from "../lib/api";
 import { ACTIVE_WORKER_STATUSES, isSearching } from "../lib/gig-status";
 import { useSessionStore } from "../stores/session.store";
 
-export function useWorkerFlowRecovery() {
+export function useWorkerFlowRecovery(enabled = true) {
   const session = useSessionStore((state) => state.session)!;
 
   const matchingQuery = useQuery({
     queryKey: ["worker-matching-list"],
     queryFn: () => api.listWorkerMatchingInterests(session.token),
-    refetchInterval: 10_000
+    enabled,
+    refetchInterval: enabled ? 10_000 : false
   });
 
   const myGigsQuery = useQuery({
     queryKey: ["my-gigs", "WORKER"],
     queryFn: () => api.myGigs(session.token, "WORKER"),
-    refetchInterval: 10_000
+    enabled,
+    refetchInterval: enabled ? 10_000 : false
   });
 
   const matchingOffers = useMemo(

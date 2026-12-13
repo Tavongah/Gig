@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { formatFlavorCustomerLine, resolveCustomerPrimaryMerchant } from "@gigflow/shared";
 import { TabScreen } from "../../components/TabScreen";
@@ -14,8 +15,9 @@ import { logDutsFlow } from "../../lib/flow-log";
 import { useShopBrowse } from "../../lib/shop-browse";
 import { DUTS } from "../../lib/theme";
 import { isSmartBasketEnabled } from "../../lib/storefront-categories";
+import { useStorefrontLayout } from "../../lib/storefront-ui";
 import type { RootStackParamList } from "../../navigation/types";
-import { cartLineKey, useCommerceCartStore } from "../../stores/commerce-cart.store";
+import { cartLineKey, refreshAuthenticatedCart, useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { desiredFlavorLabel, desiredLineKey, useDesiredBasketStore } from "../../stores/desired-basket.store";
 import { applyMerchantCatalogCart, toCheckoutLine } from "../../lib/storefront-cart";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
@@ -23,6 +25,9 @@ import { useReducedMotion } from "../../lib/use-reduced-motion";
 export function CartScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const browse = useShopBrowse();
+  const insets = useSafeAreaInsets();
+  const { isDesktopNav } = useStorefrontLayout();
+  const footerBottom = 20 + (isDesktopNav ? insets.bottom : 0);
   const lines = useCommerceCartStore((s) => s.lines);
   const setQuantity = useCommerceCartStore((s) => s.setQuantity);
   const clear = useCommerceCartStore((s) => s.clear);
@@ -41,6 +46,12 @@ export function CartScreen() {
   const reduceMotion = useReducedMotion();
 
   const sellerCart = lines.length > 0 && lines.every((line) => Boolean(line.sellerOfferId));
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshAuthenticatedCart();
+    }, [])
+  );
 
   const quoteMut = useMutation({
     mutationFn: () => {
@@ -371,7 +382,7 @@ export function CartScreen() {
     <View className="flex-1 bg-background">
       <StoreHeader compact showCategories={false} />
       <TabScreen style={{ paddingTop: 8, flex: 1 }}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
           {shoppingListBlock()}
           {lines.length ? (
             <>
@@ -414,13 +425,16 @@ export function CartScreen() {
           >
             <Text className="text-sm font-semibold text-muted">Continue shopping</Text>
           </Pressable>
+        </ScrollView>
+        <View
+          className={`border-t border-border bg-background px-1 pt-3${ctaCue ? " duts-cta-ready" : ""}`}
+          style={{ paddingBottom: footerBottom }}
+        >
           {lines.length ? (
-            <Pressable onPress={() => clear()} className="mt-3 items-center" accessibilityRole="button">
+            <Pressable onPress={() => clear()} className="mb-3 items-center" accessibilityRole="button">
               <Text className="text-sm font-semibold text-muted">Clear basket</Text>
             </Pressable>
           ) : null}
-        </ScrollView>
-        <View className={`border-t border-border bg-background px-1 pb-5 pt-3${ctaCue ? " duts-cta-ready" : ""}`}>
           {Platform.OS === "web" && browse.isGuest && lines.length > 0 ? (
             <View className="gap-3">
               <AppButton

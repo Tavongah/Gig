@@ -21,6 +21,7 @@ function baseUser(over: Partial<ApiUser> = {}): ApiUser {
     roles: ["WORKER"],
     defaultRole: "WORKER",
     accountStatus: "APPROVED",
+    workerProfile: { courierApprovalStatus: "APPROVED" },
     emailVerified: true,
     phoneVerified: true,
     profileCompleted: true,

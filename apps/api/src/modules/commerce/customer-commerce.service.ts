@@ -19,6 +19,13 @@ import {
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import {
+  assertCartCoversCheckoutLines,
+  checkoutLinesFromAuthenticatedCart,
+  getAuthenticatedCart,
+  isAuthenticatedCartEnabled,
+  reconcilePurchasedCartItems
+} from "./authenticated-cart.service.js";
+import {
   buildOneStoreBasket,
   findNearbyMerchants,
   listMerchantProducts,
@@ -736,17 +743,26 @@ export async function prepareCheckout(input: {
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) {
     throw new AppError("Tell us where to deliver.", 400, "LOCATION_REQUIRED");
   }
-  if (!input.lines.length) {
+  let lines = input.lines;
+  if (isAuthenticatedCartEnabled() && input.userId) {
+    const cart = await getAuthenticatedCart(input.userId);
+    if (!lines.length) {
+      lines = await checkoutLinesFromAuthenticatedCart(input.userId);
+    } else {
+      assertCartCoversCheckoutLines(cart, lines);
+    }
+  }
+  if (!lines.length) {
     throw new AppError("Your cart is empty.", 400, "EMPTY_BASKET");
   }
-  if (input.lines.length > 40) {
+  if (lines.length > 40) {
     throw new AppError("That's too many items for one order.", 400, "TOO_MANY_ITEMS");
   }
   try {
     const quoteInput = {
       lat: input.lat,
       lng: input.lng,
-      lines: input.lines,
+      lines,
       locationMode: input.locationMode,
       deliveryPrecision: input.deliveryPrecision,
       deliveryLabel: input.deliveryLabel,
@@ -762,7 +778,7 @@ export async function prepareCheckout(input: {
         lat: input.lat,
         lng: input.lng,
         deliveryLabel: input.deliveryLabel?.trim() || "Delivery location",
-        lines: input.lines.map((line) => ({ productId: line.productId, quantity: line.quantity }))
+        lines: lines.map((line) => ({ productId: line.productId, quantity: line.quantity }))
       });
       if (accepted) return accepted;
     }
@@ -802,10 +818,18 @@ export async function checkoutCart(input: {
   /** Exact order total the customer is confirming. */
   confirmTotalCents?: number;
 }) {
+  const checkoutLines = input.lines;
+  if (isAuthenticatedCartEnabled()) {
+    const cart = await getAuthenticatedCart(input.userId);
+    if (!checkoutLines.length) {
+      throw new AppError("Your cart is empty.", 400, "EMPTY_BASKET");
+    }
+    assertCartCoversCheckoutLines(cart, checkoutLines);
+  }
   const prepared = await prepareCheckout({
     lat: input.lat,
     lng: input.lng,
-    lines: input.lines,
+    lines: checkoutLines,
     locationMode: input.locationMode,
     deliveryPrecision: input.deliveryPrecision,
     deliveryLabel: input.deliveryLabel,
@@ -837,7 +861,7 @@ export async function checkoutCart(input: {
         deliveryLabel: input.deliveryLabel,
         locationMode: input.locationMode,
         deliveryPrecision: input.deliveryPrecision,
-        lines: input.lines
+        lines: checkoutLines
       });
   const presented =
     clientPresented ??
@@ -963,6 +987,15 @@ export async function checkoutCart(input: {
       }
     });
     const view = presentCustomerCheckout(fresh);
+    await reconcilePurchasedCartItems(
+      input.userId,
+      quote.lines.map((line) => ({
+        productId: line.productId,
+        quantity: line.quantity,
+        flavorOptionId: line.flavorOptionId
+      })),
+      `checkout:${view.id}`
+    );
     return {
       order: {
         id: view.id,
@@ -1027,6 +1060,15 @@ export async function checkoutCart(input: {
   }
 
   const fresh = await prisma.commerceOrder.findUniqueOrThrow({ where: { id: order.id } });
+  await reconcilePurchasedCartItems(
+    input.userId,
+    quote.lines.map((line) => ({
+      productId: line.productId,
+      quantity: line.quantity,
+      flavorOptionId: line.flavorOptionId
+    })),
+    `order:${fresh.id}`
+  );
 
   return {
     order: {

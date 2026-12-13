@@ -4,6 +4,7 @@
  *
  * Run: npx tsx apps/api/scripts/test-global-courier-visibility.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";

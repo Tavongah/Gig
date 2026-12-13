@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import { socketUrl } from "../lib/api";
+import { guardedApiSend, socketUrl } from "../lib/api";
+import { notifySessionInvalidated } from "../lib/session-invalidation";
 import { useSessionStore } from "../stores/session.store";
 
 let sharedSocket: Socket | null = null;
@@ -16,13 +17,21 @@ export function useSocket(): Socket | null {
     }
 
     if (!sharedSocket) {
-      sharedSocket = io(socketUrl, {
-        auth: { token },
-        autoConnect: true,
-        transports: ["websocket", "polling"],
-        reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 1000
+      sharedSocket = guardedApiSend(() =>
+        io(socketUrl, {
+          auth: { token },
+          autoConnect: true,
+          transports: ["websocket", "polling"],
+          reconnection: true,
+          reconnectionAttempts: Infinity,
+          reconnectionDelay: 1000
+        })
+      );
+      sharedSocket.on("connect_error", (error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message !== "INVALID_TOKEN" && message !== "AUTH_REQUIRED") return;
+        const liveToken = useSessionStore.getState().session?.token;
+        if (liveToken) notifySessionInvalidated(liveToken);
       });
     } else {
       sharedSocket.auth = { token };

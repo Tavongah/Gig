@@ -2,6 +2,8 @@
  * WhatsApp catalog discovery: category words, phrases, typos, and exact names.
  * Run: npm run test:whatsapp-catalog-discovery --workspace=@gigflow/api
  */
+import "./local-regression-isolate.js";
+import "./local-regression-guard-autorun.js";
 import { config as loadEnv } from "dotenv";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";

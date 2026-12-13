@@ -1,11 +1,12 @@
 /**
  * Disposable-database verification for cross-border shopping.
- * Refuses every database except postgresql://127.0.0.1:5435/duts_cb17.
- * ZB calls stay inside the test fetch hook. No live provider traffic.
+ * The shared local-regression guard refuses this script before connect because its
+ * disposable target is not 127.0.0.1:55432/duts_gig_dev. ZB calls stay inside the test fetch hook.
  *
  * Run: npx tsx scripts/test-cross-border-db.ts
  */
 import assert from "node:assert/strict";
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { readFileSync } from "node:fs";
@@ -20,6 +21,7 @@ if (database.hostname !== "127.0.0.1" || database.port !== "5436" || database.pa
 }
 
 process.env.DATABASE_URL = databaseUrl;
+assertLocalRegressionDatabase();
 process.env.NODE_ENV = "test";
 process.env.APP_ENV = "test";
 process.env.JWT_SECRET = "cb17-local-verification-secret-32";

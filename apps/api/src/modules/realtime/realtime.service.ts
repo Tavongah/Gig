@@ -2,6 +2,7 @@ import type { Server, Socket } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { AccountStatus, UserRole, type GigSize, type GigUrgency } from "@prisma/client";
 import {
   getGigMatchingRadiusMiles,
   haversineMiles,
@@ -9,11 +10,18 @@ import {
   MAX_CHAT_MESSAGE_LENGTH,
   brandSanitizeText
 } from "@gigflow/shared";
-import type { GigSize, GigUrgency, UserRole } from "@prisma/client";
 import { redis } from "../../config/redis.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { peekSocketServer } from "../../lib/socket.js";
+import { resolveLiveAccount } from "../../middleware/auth.js";
+import {
+  accessTokenFingerprint,
+  isAccessTokenDenied,
+  isAccessTokenFingerprintDenied
+} from "../auth/token-denylist.js";
+import { canPublishCourierPresence } from "../gigs/courier-authority.js";
 
 const coordsSchema = z.object({
   latitude: z.number().min(-90).max(90),
@@ -70,8 +78,175 @@ async function assertGigParticipant(userId: string, gigId: string): Promise<bool
 }
 
 interface SocketAuthPayload {
-  sub: string;
-  roles: UserRole[];
+  sub?: string;
+  sessionVersion?: unknown;
+}
+
+export const SOCKET_AUTH_RECHECK_MS = 15_000;
+let socketAuthReconcileTimer: NodeJS.Timeout | null = null;
+let socketAuthReconcileInFlight = false;
+
+function dropRestrictedSocket(socket: Socket): void {
+  for (const room of [...socket.rooms]) {
+    if (room !== socket.id) {
+      socket.leave(room);
+    }
+  }
+  socket.disconnect(true);
+}
+
+async function assertSocketStillLive(socket: Socket): Promise<boolean> {
+  const userId = typeof socket.data.userId === "string" ? socket.data.userId : "";
+  if (!userId) {
+    dropRestrictedSocket(socket);
+    return false;
+  }
+  try {
+    const fingerprint = typeof socket.data.tokenFingerprint === "string" ? socket.data.tokenFingerprint : "";
+    if (fingerprint && (await isAccessTokenFingerprintDenied(fingerprint))) {
+      dropRestrictedSocket(socket);
+      return false;
+    }
+    const decision = await resolveLiveAccount(userId, socket.data.tokenSessionVersion);
+    if (!decision.ok) {
+      dropRestrictedSocket(socket);
+      return false;
+    }
+    socket.data.roles = decision.auth.roles;
+    socket.data.accountStatus = decision.auth.accountStatus;
+    socket.data.sessionVersion = decision.auth.sessionVersion;
+    return true;
+  } catch {
+    dropRestrictedSocket(socket);
+    return false;
+  }
+}
+
+async function courierApprovalFor(userId: string) {
+  const profile = await prisma.workerProfile.findUnique({
+    where: { userId },
+    select: { courierApprovalStatus: true }
+  });
+  return profile?.courierApprovalStatus ?? null;
+}
+
+async function socketIsApprovedCourier(socket: Socket): Promise<boolean> {
+  const roles = Array.isArray(socket.data.roles) ? (socket.data.roles as UserRole[]) : [];
+  const accountStatus = socket.data.accountStatus === AccountStatus.SUSPENDED
+    ? AccountStatus.SUSPENDED
+    : AccountStatus.ACTIVE;
+  return canPublishCourierPresence({
+    roles,
+    accountStatus,
+    courierApprovalStatus: await courierApprovalFor(String(socket.data.userId ?? ""))
+  });
+}
+
+/**
+ * Courier-only suspend drops courier rooms, availability, and location publishing.
+ * A socket that also has CLIENT or ADMIN stays connected so shopping and Bigie can continue.
+ * A worker-only socket is disconnected because this process has no separate courier namespace.
+ * Reconnect still uses the live account row: global SUSPENDED is rejected, courier SUSPENDED can connect
+ * and shop when the account has a customer role. Cross-instance revoke was not run against a second API.
+ * Logout does not call this.
+ */
+export async function revokeCourierSocketAccess(userId: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { roles: true } });
+  await prisma.workerProfile.updateMany({
+    where: { userId },
+    data: { availabilityStatus: "OFFLINE" }
+  });
+  await redis.del(`worker:available:${userId}`).catch(() => undefined);
+  const io = peekSocketServer();
+  if (!io || !userId) return;
+  const sockets = await io.in(`user:${userId}`).fetchSockets();
+  for (const socket of sockets) {
+    for (const room of [...socket.rooms]) {
+      if (room.startsWith("category:") || room.startsWith("gig:")) {
+        socket.leave(room);
+      }
+    }
+  }
+  const keepsSession = Boolean(user?.roles.includes(UserRole.CLIENT) || user?.roles.includes(UserRole.ADMIN));
+  if (!keepsSession) await disconnectUserSockets(userId);
+}
+
+const ACCESS_REVOKE_CHANNEL = "duts:access-revoke";
+
+function disconnectLocalUserSockets(userId: string): void {
+  const io = peekSocketServer();
+  if (!io || !userId) return;
+  io.local.in(`user:${userId}`).disconnectSockets(true);
+}
+
+/**
+ * Closes sockets for this user on this process and publishes a Redis revoke so
+ * other loopback instances sharing isolated Redis drop the same user rooms.
+ * Logout uses disconnectSocketsForAccessToken (this device) instead of this helper.
+ */
+export async function disconnectUserSockets(userId: string): Promise<void> {
+  if (!userId) return;
+  const io = peekSocketServer();
+  if (io) {
+    try {
+      const sockets = await io.in(`user:${userId}`).fetchSockets();
+      console.log(`[realtime] revoke fetched=${sockets.length}`);
+      for (const socket of sockets) {
+        for (const room of [...socket.rooms]) {
+          if (room !== socket.id) socket.leave(room);
+        }
+        socket.disconnect(true);
+      }
+    } catch {
+      io.in(`user:${userId}`).disconnectSockets(true);
+    }
+    disconnectLocalUserSockets(userId);
+  }
+  const published = await redis.publish(ACCESS_REVOKE_CHANNEL, userId).catch(() => 0);
+  console.log(`[realtime] revoke published=${typeof published === "number" ? published : 0}`);
+}
+
+function disconnectLocalSocketsForFingerprint(fingerprint: string): void {
+  const io = peekSocketServer();
+  if (!io || !fingerprint) return;
+  void io.local.fetchSockets().then((sockets) => {
+    for (const socket of sockets) {
+      if (socket.data.tokenFingerprint === fingerprint) {
+        for (const room of [...socket.rooms]) {
+          if (room !== socket.id) socket.leave(room);
+        }
+        socket.disconnect(true);
+      }
+    }
+  });
+}
+
+/**
+ * Disconnect sockets that presented this access token on this process, then
+ * publish a token fingerprint revoke so other instances sharing isolated Redis
+ * drop matching sockets. Other devices that hold a different token stay connected.
+ */
+export async function disconnectSocketsForAccessToken(token: string): Promise<void> {
+  if (!token) return;
+  const fingerprint = accessTokenFingerprint(token);
+  disconnectLocalSocketsForFingerprint(fingerprint);
+  const io = peekSocketServer();
+  if (io) {
+    try {
+      const sockets = await io.fetchSockets();
+      for (const socket of sockets) {
+        if (socket.data.tokenFingerprint === fingerprint) {
+          for (const room of [...socket.rooms]) {
+            if (room !== socket.id) socket.leave(room);
+          }
+          socket.disconnect(true);
+        }
+      }
+    } catch {
+      // local drop already ran
+    }
+  }
+  await redis.publish(ACCESS_REVOKE_CHANNEL, `token:${fingerprint}`).catch(() => 0);
 }
 
 export interface GigOfferPayload {
@@ -120,6 +295,23 @@ export function notifyUser(io: Server, userId: string, payload: NotificationPayl
     title: brandSanitizeText(payload.title),
     body: brandSanitizeText(payload.body)
   };
+  void persistThenNotify(io, userId, sanitized);
+}
+
+async function persistThenNotify(io: Server, userId: string, sanitized: NotificationPayload): Promise<void> {
+  try {
+    const { persistInAppNotification } = await import("../notifications/inbox.service.js");
+    await persistInAppNotification({
+      userId,
+      title: sanitized.title,
+      body: sanitized.body,
+      type: sanitized.type,
+      gigId: sanitized.gigId ?? null,
+      idempotencyKey: `gig.${sanitized.type}.${sanitized.gigId ?? "none"}`
+    });
+  } catch (error) {
+    console.warn("[notify] persist in-app failed", error);
+  }
   io.to(`user:${userId}`).emit("notification", sanitized);
   void import("../notifications/push.service.js")
     .then(({ sendPushToUser }) => sendPushToUser(userId, sanitized))
@@ -152,6 +344,15 @@ export async function persistAndBroadcastChatMessage(
     });
   }
 
+  const senderAccount = await resolveLiveAccount(params.senderId, undefined, { ignoreSessionVersion: true });
+  if (!senderAccount.ok) {
+    throw new AppError(
+      senderAccount.message ?? "Your account has been suspended.",
+      senderAccount.status,
+      senderAccount.error
+    );
+  }
+
   const gig = await prisma.gig.findUnique({
     where: { id: params.gigId },
     include: {
@@ -173,6 +374,9 @@ export async function persistAndBroadcastChatMessage(
   const isWorker = Boolean(activeWorkerId && params.senderId === activeWorkerId);
   if (!isClient && !isWorker) {
     throw new AppError("FORBIDDEN", 403, "FORBIDDEN");
+  }
+  if (isWorker && (await courierApprovalFor(params.senderId)) !== "APPROVED") {
+    throw new AppError("Courier access is suspended.", 403, "COURIER_SUSPENDED");
   }
 
   const thread = await prisma.chatThread.upsert({
@@ -227,32 +431,112 @@ export function broadcastGigStatus(io: Server, gig: { id: string; clientId: stri
   io.to(`gig:${gig.id}`).to(`user:${gig.clientId}`).emit("gig:status", { gig: gigPayload });
 }
 
-export function configureRealtime(io: Server): void {
-  const pubClient = redis.duplicate();
-  const subClient = redis.duplicate();
-  io.adapter(createAdapter(pubClient, subClient));
+const realtimeAdapterClients: Array<ReturnType<typeof redis.duplicate>> = [];
 
+/** Close Socket.IO Redis adapter duplicates so local tests do not hang on extra connections. */
+export function stopSocketAuthReconcile(): void {
+  if (socketAuthReconcileTimer) {
+    clearInterval(socketAuthReconcileTimer);
+    socketAuthReconcileTimer = null;
+  }
+}
+
+async function reconcileConnectedSockets(io: Server): Promise<void> {
+  if (socketAuthReconcileInFlight) return;
+  socketAuthReconcileInFlight = true;
+  try {
+    const sockets = await io.local.fetchSockets();
+    for (const socket of sockets) {
+      const asSocket = socket as unknown as Socket;
+      await assertSocketStillLive(asSocket);
+    }
+  } catch {
+    // Fail closed per socket inside assertSocketStillLive.
+  } finally {
+    socketAuthReconcileInFlight = false;
+  }
+}
+
+export function startSocketAuthReconcile(io: Server): void {
+  if (socketAuthReconcileTimer) return;
+  socketAuthReconcileTimer = setInterval(() => {
+    void reconcileConnectedSockets(io);
+  }, SOCKET_AUTH_RECHECK_MS);
+}
+
+export async function closeRealtimeAdapterClients(): Promise<void> {
+  stopSocketAuthReconcile();
+  const clients = realtimeAdapterClients.splice(0);
+  await Promise.all(
+    clients.map(async (client) => {
+      try {
+        if (client.status === "wait") {
+          client.disconnect();
+          return;
+        }
+        await Promise.race([
+          client.quit().catch(() => client.disconnect()),
+          new Promise<void>((done) => setTimeout(done, 1500))
+        ]);
+        if (client.status !== "close") client.disconnect();
+      } catch {
+        try {
+          client.disconnect();
+        } catch {
+          // already closed
+        }
+      }
+    })
+  );
+}
+
+export async function configureRealtime(io: Server): Promise<void> {
   io.use((socket, next) => {
     const token = socket.handshake.auth.token;
-    if (typeof token !== "string") {
+    if (typeof token !== "string" || token.length === 0) {
       next(new Error("AUTH_REQUIRED"));
       return;
     }
 
-    try {
-      const payload = jwt.verify(token, env.JWT_SECRET) as SocketAuthPayload;
-      socket.data.userId = payload.sub;
-      socket.data.roles = payload.roles;
-      next();
-    } catch {
-      next(new Error("INVALID_TOKEN"));
-    }
+    void (async () => {
+      try {
+        const payload = jwt.verify(token, env.JWT_SECRET) as SocketAuthPayload;
+        const userId = typeof payload.sub === "string" ? payload.sub : "";
+        if (!userId) {
+          next(new Error("INVALID_TOKEN"));
+          return;
+        }
+        if (await isAccessTokenDenied(token)) {
+          next(new Error("INVALID_TOKEN"));
+          return;
+        }
+        const decision = await resolveLiveAccount(userId, payload.sessionVersion);
+        if (!decision.ok) {
+          next(new Error(decision.error));
+          return;
+        }
+        socket.data.userId = decision.auth.userId;
+        socket.data.roles = decision.auth.roles;
+        socket.data.accountStatus = decision.auth.accountStatus;
+        socket.data.sessionVersion = decision.auth.sessionVersion;
+        socket.data.tokenSessionVersion = payload.sessionVersion;
+        socket.data.tokenFingerprint = accessTokenFingerprint(token);
+        next();
+      } catch {
+        next(new Error("INVALID_TOKEN"));
+      }
+    })();
   });
+
+  startSocketAuthReconcile(io);
 
   io.on("connection", (socket: Socket) => {
     socket.join(`user:${socket.data.userId}`);
 
     socket.on("worker:available", async (payload: unknown) => {
+      if (!(await assertSocketStillLive(socket)) || !(await socketIsApprovedCourier(socket))) {
+        return;
+      }
       const parsed = workerAvailableSchema.safeParse(payload ?? {});
       if (!parsed.success) {
         return;
@@ -290,6 +574,9 @@ export function configureRealtime(io: Server): void {
     });
 
     socket.on("worker:offline", async () => {
+      if (!(await assertSocketStillLive(socket)) || !(await socketIsApprovedCourier(socket))) {
+        return;
+      }
       await prisma.workerProfile.updateMany({
         where: { userId: socket.data.userId },
         data: { availabilityStatus: "OFFLINE" }
@@ -298,25 +585,37 @@ export function configureRealtime(io: Server): void {
     });
 
     socket.on("gig:join", async (payload: unknown) => {
+      if (!(await assertSocketStillLive(socket))) {
+        return;
+      }
       const parsed = gigJoinSchema.safeParse(payload);
       if (!parsed.success) {
         return;
       }
       const allowed = await assertGigParticipant(socket.data.userId, parsed.data.gigId);
-      if (!allowed) {
+      const courier = await socketIsApprovedCourier(socket);
+      const gig = await prisma.gig.findUnique({
+        where: { id: parsed.data.gigId },
+        select: { clientId: true }
+      });
+      const asClient = gig?.clientId === socket.data.userId;
+      if (!allowed || (!asClient && !courier)) {
         return;
       }
       socket.join(`gig:${parsed.data.gigId}`);
     });
 
     socket.on("location:update", async (payload: unknown) => {
+      if (!(await assertSocketStillLive(socket))) {
+        return;
+      }
       const parsed = locationUpdateSchema.safeParse(payload);
       if (!parsed.success) {
         return;
       }
 
       const allowed = await assertGigParticipant(socket.data.userId, parsed.data.gigId);
-      if (!allowed) {
+      if (!allowed || !(await socketIsApprovedCourier(socket))) {
         return;
       }
 
@@ -329,6 +628,7 @@ export function configureRealtime(io: Server): void {
         }
       });
 
+      // Coordinates only. Street address stays off this event so a stale room cannot receive it.
       io.to(`gig:${parsed.data.gigId}`).emit("location:updated", {
         workerId: socket.data.userId,
         latitude: parsed.data.latitude,
@@ -339,6 +639,10 @@ export function configureRealtime(io: Server): void {
 
     socket.on("chat:message", async (payload: unknown, ack?: (result: unknown) => void) => {
       try {
+        if (!(await assertSocketStillLive(socket))) {
+          ack?.({ ok: false, error: "AUTH_REQUIRED" });
+          return;
+        }
         const parsed = chatMessageSchema.safeParse(payload);
         if (!parsed.success) {
           ack?.({ ok: false, error: "INVALID_PAYLOAD" });
@@ -364,6 +668,31 @@ export function configureRealtime(io: Server): void {
       }
     });
   });
+
+  const pubClient = redis.duplicate();
+  const subClient = redis.duplicate();
+  const revokeClient = redis.duplicate();
+  realtimeAdapterClients.push(pubClient, subClient, revokeClient);
+  try {
+    if (pubClient.status === "wait") await pubClient.connect();
+    if (subClient.status === "wait") await subClient.connect();
+    if (revokeClient.status === "wait") await revokeClient.connect();
+    io.adapter(createAdapter(pubClient, subClient));
+    await revokeClient.subscribe(ACCESS_REVOKE_CHANNEL);
+    console.log("[realtime] access-revoke subscribed");
+    revokeClient.on("message", (channel, payload) => {
+      if (channel === ACCESS_REVOKE_CHANNEL && payload) {
+        console.log("[realtime] access-revoke received");
+        if (payload.startsWith("token:")) {
+          disconnectLocalSocketsForFingerprint(payload.slice("token:".length));
+          return;
+        }
+        disconnectLocalUserSockets(payload);
+      }
+    });
+  } catch {
+    // In-process rooms still work if isolated Redis is not ready.
+  }
 }
 
 export async function broadcastGigOffer(io: Server, payload: GigOfferPayload): Promise<void> {
@@ -383,15 +712,17 @@ export async function broadcastGigOffer(io: Server, payload: GigOfferPayload): P
     where: isDeliveryOffer
       ? {
           availabilityStatus: "AVAILABLE",
+          courierApprovalStatus: "APPROVED",
           deliveryEligible: true,
           transportMode: { in: ["WALKING", "BICYCLE", "PUBLIC_TRANSPORT"] },
-          user: { accountStatus: "APPROVED" }
+          user: { accountStatus: { not: "SUSPENDED" }, roles: { has: "WORKER" } }
         }
       : {
+          courierApprovalStatus: "APPROVED",
           availabilityStatus: "AVAILABLE",
           currentLatitude: { not: null },
           currentLongitude: { not: null },
-          user: { accountStatus: "APPROVED" },
+          user: { accountStatus: { not: "SUSPENDED" }, roles: { has: "WORKER" } },
           serviceCategories: { some: { id: payload.serviceCategoryId } }
         },
     select: {

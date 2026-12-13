@@ -15,6 +15,8 @@ import { TermsOfServiceScreen } from "../screens/support/TermsOfServiceScreen";
 import { ShopSouthAfricaScreen } from "../screens/commerce/ShopSouthAfricaScreen";
 import { CrossBorderPayScreen } from "../screens/commerce/CrossBorderPayScreen";
 import { CrossBorderTrackScreen } from "../screens/commerce/CrossBorderTrackScreen";
+import { BigieChatScreen } from "../screens/bigie/BigieChatScreen";
+import { BigieRequestsScreen } from "../screens/bigie/BigieRequestsScreen";
 import type { GuestStackParamList } from "./types";
 import { DUTS } from "../lib/theme";
 
@@ -50,6 +52,8 @@ export function GuestAppNavigator() {
       <Stack.Screen name="ShopSouthAfrica" component={ShopSouthAfricaScreen} options={{ title: "Shop from South Africa" }} />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
+      <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />
+      <Stack.Screen name="BigieRequests" component={BigieRequestsScreen} options={{ title: "My Requests" }} />
     </Stack.Navigator>
   );
 }

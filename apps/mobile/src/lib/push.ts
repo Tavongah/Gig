@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+import { RELEASE_APP_ENVS, resolveAppEnvForApiGuard } from "./api-host-guard";
 import { api } from "./api";
 import { getNotificationPreferences, setNotificationPreferences } from "./notification-prefs";
 
@@ -23,6 +24,16 @@ function resolveProjectId(): string | undefined {
   return extra?.eas?.projectId;
 }
 
+/** Native Expo/FCM/APNS token fetch is release-lane only. Development and device clients stay local/mock. */
+function nativeRemotePushAuthorized(): boolean {
+  const extra = Constants.expoConfig?.extra as { appEnv?: string } | undefined;
+  const appEnv = resolveAppEnvForApiGuard({
+    extraAppEnv: extra?.appEnv,
+    processAppEnv: process.env.EXPO_PUBLIC_APP_ENV
+  });
+  return RELEASE_APP_ENVS.has(appEnv);
+}
+
 async function rememberToken(token: string | null): Promise<void> {
   if (!token) {
     await AsyncStorage.removeItem(LAST_TOKEN_KEY);
@@ -37,6 +48,7 @@ async function rememberedToken(): Promise<string | null> {
 
 export async function getExpoPushTokenAsync(): Promise<string | null> {
   if (Platform.OS === "web") return null;
+  if (!nativeRemotePushAuthorized()) return null;
 
   const permissions = await Notifications.getPermissionsAsync();
   let status = permissions.status;
@@ -66,6 +78,7 @@ export async function getExpoPushTokenAsync(): Promise<string | null> {
 /** Register this device for remote push. No-op on web / denied permission. */
 export async function registerForPushNotifications(token: string, userId: string): Promise<boolean> {
   if (Platform.OS === "web") return false;
+  if (!nativeRemotePushAuthorized()) return false;
 
   const prefs = await getNotificationPreferences(userId);
   if (!prefs.pushNotifications) return false;

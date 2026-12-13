@@ -1,8 +1,14 @@
 import { useCallback, useState } from "react";
-import { Platform, ScrollView, Switch, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import {
+  NOTIFICATION_MISSED_SOCKET_COPY,
+  NOTIFICATION_NOT_NATIVE_PUSH_WEB_COPY
+} from "@gigflow/shared";
 import { DutsCard } from "../../components/DutsCard";
 import { Screen } from "../../components/Screen";
+import { api } from "../../lib/api";
 import {
   getNotificationPreferences,
   type NotificationPreferences
@@ -10,7 +16,9 @@ import {
 import { setPushEnabled } from "../../lib/push";
 import { showAlert } from "../../lib/confirm";
 import { DUTS } from "../../lib/theme";
+import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
+import { useSocket } from "../../hooks/useSocket";
 
 const ROWS: Array<{ key: keyof NotificationPreferences; label: string; description: string }> = [
   {
@@ -42,15 +50,59 @@ const ROWS: Array<{ key: keyof NotificationPreferences; label: string; descripti
   }
 ];
 
-export function NotificationsScreen() {
+type InboxRow = {
+  id: string;
+  title: string;
+  body: string;
+  type: string;
+  gigId: string | null;
+  taskId: string | null;
+  screen: string | null;
+  createdAt: string;
+  unread: boolean;
+};
+
+type Props = NativeStackScreenProps<RootStackParamList, "Notifications">;
+
+export function NotificationsScreen({ navigation }: Props) {
   const session = useSessionStore((state) => state.session)!;
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [busyKey, setBusyKey] = useState<keyof NotificationPreferences | null>(null);
+  const [inbox, setInbox] = useState<InboxRow[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const socket = useSocket();
+
+  const loadInbox = useCallback(async () => {
+    if (!session.token) return;
+    try {
+      const listed = await api.listNotifications(session.token);
+      setInbox(listed.notifications);
+      setUnreadCount(listed.unreadCount);
+    } catch {
+      // reconnect will retry
+    }
+  }, [session.token]);
 
   useFocusEffect(
     useCallback(() => {
       void getNotificationPreferences(session.user.id).then(setPrefs);
-    }, [session.user.id])
+      void loadInbox();
+    }, [loadInbox, session.user.id])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!socket) return;
+      const onNote = () => {
+        void loadInbox();
+      };
+      socket.on("notification", onNote);
+      socket.on("connect", onNote);
+      return () => {
+        socket.off("notification", onNote);
+        socket.off("connect", onNote);
+      };
+    }, [loadInbox, socket])
   );
 
   async function toggle(key: keyof NotificationPreferences, value: boolean): Promise<void> {
@@ -58,7 +110,7 @@ export function NotificationsScreen() {
 
     if (key === "pushNotifications") {
       if (Platform.OS === "web") {
-        showAlert("Push on mobile", "Install the DUTS iOS or Android app to enable lock-screen notifications.");
+        showAlert("Push on mobile", NOTIFICATION_NOT_NATIVE_PUSH_WEB_COPY);
         return;
       }
       setBusyKey(key);
@@ -83,12 +135,67 @@ export function NotificationsScreen() {
     await setNotificationPreferences(session.user.id, next);
   }
 
+  async function openRow(row: InboxRow): Promise<void> {
+    if (!session.token) {
+      navigation.navigate("MainTabs", { screen: "Home" });
+      return;
+    }
+    try {
+      await api.markNotificationRead(session.token, row.id);
+    } catch {
+      return;
+    }
+    void loadInbox();
+    if (row.screen === "HelperJob" && row.taskId) {
+      navigation.navigate("HelperJob", { taskId: row.taskId });
+      return;
+    }
+    if (row.screen === "HelperAccepted") {
+      navigation.navigate("HelperAccepted");
+      return;
+    }
+    if ((row.screen === "BigieChat" || row.taskId) && row.taskId) {
+      navigation.navigate("BigieChat", { taskId: row.taskId });
+      return;
+    }
+    if (row.gigId) {
+      navigation.navigate("GigDetail", { gigId: row.gigId });
+    }
+  }
+
   return (
     <Screen>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
         <Text className="text-sm text-muted">
-          Choose how you prefer to hear from DUTS. Push alerts work when the app is in the background.
+          Notification Center is inside Account. Home, Search, Orders, Cart, and Account stay as they are.
         </Text>
+        <Text className="text-sm text-muted">{NOTIFICATION_MISSED_SOCKET_COPY}</Text>
+        {Platform.OS === "web" ? (
+          <Text className="text-sm text-muted">{NOTIFICATION_NOT_NATIVE_PUSH_WEB_COPY}</Text>
+        ) : null}
+        <Text className="text-base font-black text-ink">Inbox {unreadCount ? `(${unreadCount})` : ""}</Text>
+        <DutsCard className="overflow-hidden p-2">
+          {inbox.length === 0 ? (
+            <Text className="px-3 py-3 text-sm text-muted">No in-app alerts yet.</Text>
+          ) : (
+            inbox.map((row, index) => (
+              <Pressable
+                key={row.id}
+                onPress={() => void openRow(row)}
+                className={`px-3 py-3 ${index < inbox.length - 1 ? "border-b border-border" : ""}`}
+                accessibilityLabel={row.title}
+              >
+                <Text className="text-base font-semibold text-ink">{row.title}</Text>
+                <Text className="text-sm text-muted">{row.body}</Text>
+                {row.unread ? (
+                  <Text className="text-xs font-bold" style={{ color: DUTS.purple }}>
+                    Unread
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))
+          )}
+        </DutsCard>
         <DutsCard className="overflow-hidden p-2">
           {ROWS.map((row, index) => (
             <View

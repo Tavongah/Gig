@@ -5,6 +5,8 @@
  *
  * Run: npx tsx scripts/test-cross-border-manual-payment.ts
  */
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -16,6 +18,7 @@ if (database.hostname !== "127.0.0.1" || database.port !== "5437" || database.pa
 }
 
 process.env.DATABASE_URL = databaseUrl;
+assertLocalRegressionDatabase();
 process.env.NODE_ENV = "test";
 process.env.APP_ENV = "test";
 process.env.JWT_SECRET = "cb22-local-verification-secret-32";

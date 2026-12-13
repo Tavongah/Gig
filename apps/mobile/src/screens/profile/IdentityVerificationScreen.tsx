@@ -44,15 +44,17 @@ export function IdentityVerificationScreen() {
     },
     {
       label: "Identity & Approval",
-      done: Boolean(user.isVerified || user.accountStatus === "APPROVED"),
+      done: Boolean(user.isVerified || worker?.courierApprovalStatus === "APPROVED"),
       detail:
-        user.accountStatus === "APPROVED" || user.isVerified
+        worker?.courierApprovalStatus === "APPROVED" || user.isVerified
           ? "Approved to work"
-          : user.accountStatus === "PENDING_APPROVAL"
+          : worker?.courierApprovalStatus === "PENDING"
             ? "Pending DUTS review"
-            : user.accountStatus === "REJECTED"
+            : worker?.courierApprovalStatus === "REJECTED"
               ? "Not approved — contact Support"
-              : "Complete worker application for review"
+              : worker?.courierApprovalStatus === "SUSPENDED"
+                ? "Courier access is suspended"
+                : "Courier approval is not active"
     },
     {
       label: "Background Check Consent",

@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { Alert, Image, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
+import { AndroidAppDownload } from "../../components/AndroidAppDownload";
 import { AppButton } from "../../components/AppButton";
 import { TabScreen } from "../../components/TabScreen";
 import { DutsCard } from "../../components/DutsCard";
@@ -17,7 +19,9 @@ import { DUTS } from "../../lib/theme";
 import { needsProfilePhoto } from "../../lib/auth";
 import { showConfirm } from "../../lib/confirm";
 import type { ClientTabParamList, RootStackParamList, WorkerTabParamList } from "../../navigation/types";
+import { useBigieFlag } from "../../lib/bigie-flag";
 import { useSessionStore } from "../../stores/session.store";
+import { CustomerAccountScreen } from "./CustomerAccountScreen";
 
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<ClientTabParamList & WorkerTabParamList>,
@@ -57,6 +61,14 @@ function ProfileRow({
   );
 }
 
+function helperAccountLabel(status: string | null | undefined): string {
+  if (status === "PENDING") return "Helper application pending";
+  if (status === "APPROVED") return "Helper Jobs";
+  if (status === "REJECTED") return "Helper application not approved";
+  if (status === "SUSPENDED") return "Helper application suspended";
+  return "Become a helper";
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <DutsCard className="overflow-hidden p-4">
@@ -67,19 +79,35 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function ProfileScreen() {
+  const activeRole = useSessionStore((state) => state.activeRole);
+  if (activeRole === "WORKER") return <WorkerAccountScreen />;
+  return <CustomerAccountScreen />;
+}
+
+function WorkerAccountScreen() {
   const session = useSessionStore((state) => state.session)!;
   const profile = useSessionStore((state) => state.profile);
   const activeRole = useSessionStore((state) => state.activeRole);
   const setActiveRole = useSessionStore((state) => state.setActiveRole);
   const signOut = useSessionStore((state) => state.signOut);
   const navigation = useNavigation<NavigationProp>();
+  const { enabled: bigieEnabled } = useBigieFlag();
+  const helperQuery = useQuery({
+    queryKey: ["bigie-helper-me", session.user.id],
+    enabled: bigieEnabled && activeRole !== "WORKER",
+    queryFn: () => api.bigieHelperMe(session.token)
+  });
+  const helperStatus = helperQuery.data?.profile?.status ?? null;
 
   const user = profile ?? session.user;
   const roles = user.roles ?? [];
   const isWorkerProfile = Boolean(user.workerProfile) || roles.includes("WORKER");
   const showWorkerSection = isWorkerProfile && activeRole === "WORKER";
   const canSwitch =
-    roles.includes("CLIENT") && roles.includes("WORKER") && user.accountStatus === "APPROVED";
+    roles.includes("CLIENT") &&
+    roles.includes("WORKER") &&
+    user.accountStatus !== "SUSPENDED" &&
+    user.workerProfile?.courierApprovalStatus === "APPROVED";
 
   function handleSignOut(): void {
     showConfirm(
@@ -145,7 +173,7 @@ export function ProfileScreen() {
             <View className="flex-1 gap-1">
               <View className="flex-row flex-wrap items-center gap-2">
                 <Text className="text-xl font-black text-ink">{user.fullName}</Text>
-                {user.isVerified || user.accountStatus === "APPROVED" ? <VerifiedBadge /> : null}
+                {user.isVerified || user.workerProfile?.courierApprovalStatus === "APPROVED" ? <VerifiedBadge /> : null}
               </View>
               <Text className="text-sm text-muted">{user.email}</Text>
               {user.phoneNumber ? <Text className="text-sm text-muted">{user.phoneNumber}</Text> : null}
@@ -207,6 +235,30 @@ export function ProfileScreen() {
         ) : null}
 
         <Section title="Account">
+          {bigieEnabled && activeRole !== "WORKER" ? (
+            <>
+              <ProfileRow icon="chatbubble-ellipses-outline" label="Ask Bigie" onPress={() => navigation.navigate("BigieChat")} />
+              <ProfileRow icon="list-outline" label="My Requests" onPress={() => navigation.navigate("BigieRequests")} />
+              <ProfileRow
+                icon="briefcase-outline"
+                label={helperAccountLabel(helperStatus)}
+                onPress={() => {
+                  if (helperStatus === "APPROVED") navigation.navigate("HelperJobs");
+                  else navigation.navigate("HelperApply");
+                }}
+              />
+              {helperStatus === "APPROVED" ? (
+                <ProfileRow icon="pricetag-outline" label="My Offers" onPress={() => navigation.navigate("HelperOffers")} />
+              ) : null}
+              {helperStatus === "APPROVED" ? (
+                <ProfileRow
+                  icon="checkmark-done-outline"
+                  label="My Accepted Tasks"
+                  onPress={() => navigation.navigate("HelperAccepted")}
+                />
+              ) : null}
+            </>
+          ) : null}
           {Platform.OS === "web" && activeRole !== "WORKER" ? (
             <ProfileRow
               icon="receipt-outline"
@@ -277,6 +329,14 @@ export function ProfileScreen() {
               onPress={() => navigation.navigate("IdentityVerification")}
             />
             <ProfileRow icon="radio-outline" label="Go Online / Offline" onPress={() => navigation.navigate("Home")} />
+          </Section>
+        ) : null}
+
+        {Platform.OS === "web" ? (
+          <Section title="DUTS app">
+            <View className="pt-2">
+              <AndroidAppDownload compact />
+            </View>
           </Section>
         ) : null}
 

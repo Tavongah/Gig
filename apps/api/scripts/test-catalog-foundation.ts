@@ -2,6 +2,7 @@
  * DUTS catalog foundation regressions (DB required).
  * Run from apps/api: npx tsx scripts/test-catalog-foundation.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { prisma } from "../src/config/prisma.js";
 import {

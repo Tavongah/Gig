@@ -60,7 +60,8 @@ services:
     environment:
       NODE_ENV: production
       TRUST_PROXY: "true"
-      MIGRATE_BEFORE_LISTEN: "true"
+      MIGRATE_BEFORE_LISTEN: ${MIGRATE_BEFORE_LISTEN:-false}
+      MIGRATE_ON_BOOT: ${MIGRATE_ON_BOOT:-false}
       CATALOG_MEDIA_DIR: /data/catalog-media
       DATABASE_URL: postgresql://${POSTGRES_USER:-gigflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gigflow}?schema=public
       REDIS_URL: redis://redis:6379
@@ -86,6 +87,28 @@ services:
       options:
         max-size: "50m"
         max-file: "10"
+
+  migrate:
+    profiles: ["migrate"]
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - ${GIGFLOW_ENV_FILE:-/opt/gigflow/.env.production}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-gigflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gigflow}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "npx prisma migrate deploy && node scripts/assert-delivery-estimate-columns.mjs"]
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   nginx:
     build:
@@ -118,6 +141,7 @@ services:
       - ../nginx/snippets:/etc/nginx/snippets:ro
       - certbot_conf:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
+      - ./downloads:/var/www/downloads:ro
     depends_on:
       api:
         condition: service_started

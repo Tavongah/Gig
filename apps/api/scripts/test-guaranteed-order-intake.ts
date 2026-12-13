@@ -3,6 +3,7 @@
  * Unit tests always run. DB tests skip if DATABASE_URL is unreachable.
  * Run: npx tsx scripts/test-guaranteed-order-intake.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

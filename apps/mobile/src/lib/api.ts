@@ -1,4 +1,11 @@
 import Constants from "expo-constants";
+import {
+  isApiHostRejectedError,
+  performGuardedSend,
+  resolveAppEnvForApiGuard,
+  type ApiHostGuardInput
+} from "./api-host-guard";
+import { notifySessionInvalidated } from "./session-invalidation";
 import type {
   CreateGigInput,
   CreateReviewInput,
@@ -8,9 +15,26 @@ import type {
   WorkerPreferencesInput
 } from "@gigflow/shared";
 
-const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
+const extra = Constants.expoConfig?.extra as { apiUrl?: string; appEnv?: string } | undefined;
 export const apiUrl = extra?.apiUrl ?? "http://localhost:4000/v1";
 export const socketUrl = apiUrl.replace("/v1", "");
+
+function currentApiHostInput(): ApiHostGuardInput {
+  const liveExtra = Constants.expoConfig?.extra as { appEnv?: string } | undefined;
+  return {
+    apiUrl,
+    appEnv: resolveAppEnvForApiGuard({
+      extraAppEnv: liveExtra?.appEnv ?? extra?.appEnv,
+      processAppEnv: process.env.EXPO_PUBLIC_APP_ENV
+    }),
+    allowRemoteApi: process.env.EXPO_PUBLIC_ALLOW_REMOTE_API
+  };
+}
+
+/** Host check for the URL `request` and the socket will actually use. */
+export function guardedApiSend<T>(send: () => T): T {
+  return performGuardedSend(currentApiHostInput(), send);
+}
 
 export interface ApiUser {
   id: string;
@@ -42,6 +66,7 @@ export interface ApiUser {
     governmentIdAcknowledged?: boolean;
     deliveryEligible?: boolean;
     transportMode?: string | null;
+    courierApprovalStatus?: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED" | null;
     serviceCategories: Array<{ id: string; name: string; slug?: string }>;
   } | null;
 }
@@ -50,6 +75,33 @@ export interface ApiSession {
   token: string;
   user: ApiUser;
 }
+
+export type AuthenticatedCartItemInput = {
+  catalogProductId: string;
+  productId?: string | null;
+  variantId?: string | null;
+  sellerId?: string | null;
+  merchantId?: string | null;
+  shopId: string;
+  quantity: number;
+  name?: string | null;
+  imageUrl?: string | null;
+  sizeLabel?: string | null;
+  unitPriceCents?: number | null;
+};
+
+export type AuthenticatedCart = {
+  id: string;
+  userId: string;
+  shopId: string | null;
+  revision: number;
+  items: Array<
+    AuthenticatedCartItemInput & {
+      id: string;
+      identityKey: string;
+    }
+  >;
+};
 
 export interface ServiceCategory {
   id: string;
@@ -392,15 +444,18 @@ export class ApiRequestError extends Error {
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers
-      }
-    });
-  } catch {
+    response = await guardedApiSend(() =>
+      fetch(`${apiUrl}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...options.headers
+        }
+      })
+    );
+  } catch (error) {
+    if (isApiHostRejectedError(error)) throw error;
     throw new Error("Unable to reach DUTS right now. Check your internet connection and try again.");
   }
 
@@ -412,6 +467,15 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       errors?: Record<string, string>;
       details?: { fieldErrors?: Record<string, string[]>; formErrors?: string[] };
     } | null;
+
+    const authCode = body?.code ?? body?.error;
+    if (
+      token &&
+      response.status === 401 &&
+      (authCode === "AUTH_REQUIRED" || authCode === "INVALID_TOKEN")
+    ) {
+      notifySessionInvalidated(token);
+    }
 
     if (body?.code && body.code !== "VALIDATION_ERROR") {
       throw new ApiRequestError(body.error || `Request failed with status ${response.status}`, body.code, body.errors);
@@ -476,6 +540,14 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       ROUTE_NOT_ELIGIBLE:
         "This shop is too far from the shops already in your delivery. You can place it as a separate order.",
       EMPTY_BASKET: "Your cart is empty.",
+      AUTHENTICATED_CART_DISABLED: "Your basket is saved on this device.",
+      CART_REVISION_MISMATCH: "Your basket changed. Refresh and try again.",
+      CART_REVISION_REQUIRED: "Your basket changed. Refresh and try again.",
+      CART_REVISION_INVALID: "Your basket changed. Refresh and try again.",
+      CLAIM_PAYLOAD_CONFLICT: "This guest basket was already claimed with different items.",
+      CLAIM_REQUIRES_PAYLOAD: "Update the app to keep this basket after login.",
+      CART_ITEM_NOT_FOUND: "That item is no longer in your basket.",
+      CART_SHOP_CONFLICT: "This item is from another shop. Choose which basket to keep.",
       LOCATION_REQUIRED: "Tell us where to deliver.",
       PRODUCT_UNAVAILABLE: "Some items are no longer available.",
       SHOP_NOT_NEARBY: "We can't deliver this order to this location yet.",
@@ -494,11 +566,37 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
             body?.error ??
             `Request failed with status ${response.status}`);
     const error = new Error(message) as Error & { code?: string };
-    error.code = body?.code;
+    error.code = body?.code ?? (authCode === "AUTH_REQUIRED" || authCode === "INVALID_TOKEN" ? authCode : undefined);
     throw error;
   }
 
   return response.json() as Promise<T>;
+}
+
+export type CapabilityState =
+  | "NOT_APPLIED"
+  | "NEEDS_REVIEW"
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "SUSPENDED"
+  | "UNAVAILABLE";
+
+export interface AccountCapabilities {
+  shopping: { state: CapabilityState };
+  seller: { state: CapabilityState; selfService: false };
+  bigie: {
+    available: boolean;
+    customer: { state: CapabilityState };
+    provider: { state: CapabilityState };
+    transports: Array<{ method: "WALKER" | "MOTORBIKE" | "CAR" | "TRICYCLE" | "BAKKIE"; state: CapabilityState }>;
+  };
+  courier: { state: CapabilityState; deliveryEligible: boolean };
+  affiliate: { state: "UNAVAILABLE"; implemented: false };
+  earnings: { state: "UNAVAILABLE"; implemented: false };
+  accountStatus: string;
+  globallyRestricted: boolean;
+  admin: false;
 }
 
 export const api = {
@@ -542,9 +640,93 @@ export const api = {
       { method: "POST", body: JSON.stringify(pushToken ? { token: pushToken } : {}) },
       token
     ),
+  listNotifications: (token: string) =>
+    request<{
+      notifications: Array<{
+        id: string;
+        title: string;
+        body: string;
+        type: string;
+        gigId: string | null;
+        taskId: string | null;
+        screen: string | null;
+        createdAt: string;
+        readAt: string | null;
+        unread: boolean;
+      }>;
+      unreadCount: number;
+    }>("/notifications", {}, token),
+  markNotificationRead: (token: string, id: string) =>
+    request<{ notification: { id: string; readAt: string | null } }>(
+      `/notifications/${id}/read`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
   createSession: (payload: { email: string; fullName: string; role: "CLIENT" | "WORKER" }) =>
     request<ApiSession>("/auth/session", { method: "POST", body: JSON.stringify(payload) }),
   getMe: (token: string) => request<{ user: ApiUser }>("/auth/me", {}, token),
+  claimGuestCart: (guestCartId: string, token: string) =>
+    request<{ applied: boolean; alreadyClaimed: boolean }>(
+      "/commerce/cart/claim",
+      { method: "POST", body: JSON.stringify({ guestCartId }) },
+      token
+    ),
+  getAuthenticatedCart: (token: string) =>
+    request<{ cart: AuthenticatedCart; revision: number }>("/commerce/cart", {}, token),
+  addAuthenticatedCartItem: (
+    payload: AuthenticatedCartItemInput & { operationId: string },
+    token: string
+  ) =>
+    request<{ cart: AuthenticatedCart; revision: number }>(
+      "/commerce/cart/items",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+  patchAuthenticatedCartItem: (itemId: string, quantity: number, revision: number, token: string) =>
+    request<{ cart: AuthenticatedCart; revision: number }>(
+      `/commerce/cart/items/${itemId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ quantity }),
+        headers: { "If-Match": String(revision) }
+      },
+      token
+    ),
+  removeAuthenticatedCartItem: (itemId: string, revision: number, token: string) =>
+    request<{ cart: AuthenticatedCart; revision: number }>(
+      `/commerce/cart/items/${itemId}`,
+      { method: "DELETE", headers: { "If-Match": String(revision) } },
+      token
+    ),
+  clearAuthenticatedCart: (revision: number, token: string) =>
+    request<{ cart: AuthenticatedCart; revision: number }>(
+      "/commerce/cart",
+      { method: "DELETE", headers: { "If-Match": String(revision) } },
+      token
+    ),
+  claimGuestCartDurable: (
+    payload: {
+      guestCartId: string;
+      payloadHash: string;
+      lines: AuthenticatedCartItemInput[];
+      idempotencyKey?: string;
+    },
+    token: string
+  ) =>
+    request<{ applied: boolean; alreadyClaimed: boolean; cart?: AuthenticatedCart; revision?: number }>(
+      "/commerce/cart/claim",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+  accountCapabilities: (token: string) => request<AccountCapabilities>("/account/capabilities", {}, token),
+  applyCourier: (token: string, payload: Record<string, unknown>) =>
+    request<{
+      outcome: "PENDING" | "NEEDS_REVIEW" | "ALREADY_APPROVED" | "REJECTED" | "SUSPENDED";
+      created: boolean;
+      courierApprovalStatus: string | null;
+      deliveryEligible: boolean;
+      workerRoleAdded: false;
+    }>("/account/courier/apply", { method: "POST", body: JSON.stringify(payload) }, token),
   updateProfile: (
     payload: { fullName?: string; phoneNumber?: string | null; avatarUrl?: string | null },
     token: string
@@ -1020,6 +1202,19 @@ export const api = {
       maxShopsPerCheckout: number;
       unlistedItemRequestEnabled?: boolean;
       unlistedItemCodEnabled?: boolean;
+      bigieEnabled?: boolean;
+      bigieAccess?: "pilot" | "public";
+      bigiePublicCustomers?: boolean;
+      bigieMotorizedEnabled?: boolean;
+      bigieDocumentUploadsEnabled?: boolean;
+      authenticatedCartEnabled?: boolean;
+      androidDownload?: {
+        available: boolean;
+        url: string | null;
+        sha256: string | null;
+        version: string;
+        comingSoon: boolean;
+      };
     }>("/commerce/public-config"),
 
   commerceCartCanJoin: (
@@ -1660,8 +1855,340 @@ export const api = {
       body: JSON.stringify({ accept: true, method: "ECOCASH", payerPhone })
     }),
 
-  crossBorderTracking: (token: string) => request<Record<string, unknown>>(`/cross-border/track/${token}`)
+  crossBorderTracking: (token: string) => request<Record<string, unknown>>(`/cross-border/track/${token}`),
+
+  bigieCreateDraft: (token: string, idempotencyKey: string) =>
+    request<{ task: BigieTaskDto }>("/bigie/drafts", { method: "POST", body: JSON.stringify({ idempotencyKey }) }, token),
+
+  bigiePatchTask: (token: string, taskId: string, patch: Record<string, unknown>) =>
+    request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(patch) }, token),
+
+  bigieConfirmTask: (token: string, taskId: string) =>
+    request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}/confirm`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieListTasks: (token: string) => request<{ tasks: BigieTaskDto[] }>("/bigie/tasks", {}, token),
+
+  bigieGetTask: (token: string, taskId: string) => request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, {}, token),
+
+  bigieApplyHelper: (token: string) =>
+    request<{ profile: HelperProfileDto }>("/bigie/helpers/apply", { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null }>("/bigie/helpers/me", {}, token),
+
+  bigieHelperJobs: (token: string, cursor?: string | null) =>
+    request<{ jobs: BigieJobDto[]; nextCursor: string | null }>(
+      `/bigie/helpers/jobs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+      {},
+      token
+    ),
+
+  bigieHelperJob: (token: string, taskId: string) =>
+    request<{ job: BigieJobDto }>(`/bigie/helpers/jobs/${taskId}`, {}, token),
+
+  bigieSubmitOffer: (
+    token: string,
+    taskId: string,
+    amountCents: number,
+    transportMethod?: string,
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string }
+  ) =>
+    request<{ offer: BigieOfferDto; created: boolean }>(
+      `/bigie/tasks/${taskId}/offers`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          amountCents,
+          currency: "usd",
+          ...(transportMethod ? { transportMethod } : {}),
+          ...(extra?.kind ? { kind: extra.kind } : {}),
+          ...(extra?.expectedRevision != null ? { expectedRevision: extra.expectedRevision } : {}),
+          ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {})
+        })
+      },
+      token
+    ),
+
+  bigieApplyTransport: (token: string, method: string) =>
+    request<{ profile: BigieTransportDto; created: boolean }>(
+      "/bigie/helpers/transport",
+      { method: "POST", body: JSON.stringify({ method }) },
+      token
+    ),
+
+  bigieRegisterVehicle: (token: string, payload: { method: string; plate: string; makeModelNote?: string }) =>
+    request<{ vehicle: BigieVehicleDto; created: boolean }>(
+      "/bigie/helpers/vehicles",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  bigieMyVehicles: (token: string) => request<{ vehicles: BigieVehicleDto[] }>("/bigie/helpers/vehicles", {}, token),
+
+  bigieUploadDocument: (
+    token: string,
+    payload: { method: string; kind: string; vehicleId?: string; file: string; claimedType?: string }
+  ) =>
+    request<{ document: BigieDocumentDto }>(
+      "/bigie/helpers/documents",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  bigieReportCustody: (token: string, taskId: string, kind: string, publicNote?: string) =>
+    request<Record<string, unknown>>(
+      `/bigie/tasks/${taskId}/custody`,
+      { method: "POST", body: JSON.stringify({ kind, publicNote }) },
+      token
+    ),
+
+  bigieConfirmReceipt: (token: string, taskId: string) =>
+    request<Record<string, unknown>>(`/bigie/tasks/${taskId}/confirm-receipt`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieProviderSupport: (token: string, taskId: string, reason: string, note: string) =>
+    request<BigieSupportLifecycleDto>(
+      `/bigie/tasks/${taskId}/provider-support`,
+      { method: "POST", body: JSON.stringify({ reason, note }) },
+      token
+    ),
+
+  bigieMyOffers: (token: string) =>
+    request<{ offers: BigieMyOfferDto[]; nextCursor: string | null }>("/bigie/offers/mine", {}, token),
+
+  bigieAcceptOffer: (
+    token: string,
+    taskId: string,
+    offerId: string,
+    amountCents: number,
+    expectedRevision: number,
+    transportMethod: string
+  ) =>
+    request<{ task: BigieTaskDto }>(
+      `/bigie/tasks/${taskId}/offers/${offerId}/accept`,
+      { method: "POST", body: JSON.stringify({ offerId, amountCents, currency: "usd", expectedRevision, transportMethod }) },
+      token
+    ),
+
+  bigieStartTask: (token: string, taskId: string) =>
+    request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/start`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieFinishTask: (token: string, taskId: string) =>
+    request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/finish`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieConfirmCompletion: (token: string, taskId: string) =>
+    request<{ task: BigieTaskDto }>(
+      `/bigie/tasks/${taskId}/confirm-completion`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
+  bigieDisagreeCompletion: (token: string, taskId: string, note?: string) =>
+    request<BigieSupportLifecycleDto>(
+      `/bigie/tasks/${taskId}/completion-disagreement`,
+      { method: "POST", body: JSON.stringify(note ? { note } : {}) },
+      token
+    ),
+
+  bigieCancelTask: (token: string, taskId: string, reason: string) =>
+    request<BigieSupportLifecycleDto>(
+      `/bigie/tasks/${taskId}/cancel`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+      token
+    ),
+
+  bigieAcceptedTasks: (token: string) => request<{ tasks: BigieJobDto[] }>("/bigie/helpers/accepted", {}, token)
 };
+
+export type HelperStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+
+export interface BigieTransportDto {
+  id: string;
+  method: "WALKER" | "MOTORBIKE" | "CAR" | "TRICYCLE" | "BAKKIE";
+  status: HelperStatus;
+  statusReason: string | null;
+  capacityNote: string | null;
+  licenceStatus: string;
+  registrationStatus: string;
+  insuranceStatus: string;
+  suitabilityStatus: string;
+  createdAt: string;
+  reviewedAt: string | null;
+  vehicles?: BigieVehicleDto[];
+}
+
+export interface BigieVehicleDto {
+  id: string;
+  transportProfileId: string;
+  method: string;
+  plateLast4: string | null;
+  makeModelNote: string | null;
+  status: string;
+  statusReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  expectedUpdatedAt?: string;
+}
+
+export interface BigieDocumentDto {
+  id: string;
+  kind: string;
+  reviewStatus: string;
+  contentType: string;
+  byteSize: number;
+  vehicleId: string | null;
+}
+
+export interface HelperProfileDto {
+  id: string;
+  status: HelperStatus;
+  createdAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+  transports?: BigieTransportDto[];
+}
+
+export interface BigieCustomerOfferDto {
+  id: string;
+  amountCents: number;
+  currency: string;
+  status: "PROPOSED" | "REJECTED" | "CONFIRMED" | "SUPERSEDED" | "WITHDRAWN";
+  transportMethod?: string | null;
+  kind?: "MATCH" | "COUNTER" | null;
+  revision?: number;
+  pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
+  submittedAt: string;
+  helperName: string;
+}
+
+export interface BigieOfferDto {
+  id: string;
+  taskId: string;
+  amountCents: number;
+  currency: string;
+  status: BigieCustomerOfferDto["status"];
+  transportMethod?: string | null;
+  kind?: "MATCH" | "COUNTER" | null;
+  revision?: number;
+  submittedAt: string;
+  updatedAt?: string;
+}
+
+export interface BigieJobDto {
+  id: string;
+  status?: BigieTaskDto["status"];
+  availability: "open" | "accepted" | "cancelled" | "unavailable";
+  disclosure: "redacted" | "fulfillment" | "closed" | "unavailable";
+  category?: string | null;
+  otherKind?: string | null;
+  description?: string | null;
+  publicDescription?: string | null;
+  area?: string | null;
+  city?: string | null;
+  destinationArea?: string | null;
+  destinationCity?: string | null;
+  preferredTime?: string | null;
+  instructions?: string | null;
+  privateInstructions?: string | null;
+  contactNumber?: string | null;
+  ageSeconds?: number;
+  message?: string;
+  confirmedPriceCents?: number | null;
+  currency?: string | null;
+  myOffer?: BigieOfferDto | null;
+  eligibleTransportMethods?: Array<BigieTransportDto["method"]>;
+  preferredMethod?: string | null;
+  recommendTransport?: boolean | null;
+  customerOfferCents?: number | null;
+  parcelSize?: string | null;
+  weightBand?: string | null;
+  itemCategory?: string | null;
+  acceptedTransportMethod?: string | null;
+  location?: BigieTaskDto["location"];
+  destination?: BigieTaskDto["location"];
+  startedAt?: string | null;
+  helperFinishedAt?: string | null;
+  customerConfirmedAt?: string | null;
+  cancelledAt?: string | null;
+  packageCustody?: string;
+  packageCustodyNote?: string;
+  handoverConfirmationMethod?: string;
+  acceptedVehicleNote?: string;
+  supportReviews?: Array<{ id: string; reason: string; status: "OPEN" | "RESOLVED" }>;
+}
+
+export type BigieSupportLifecycleDto = {
+  task: BigieTaskDto;
+  supportReview?: { id: string; reason: string; status: "OPEN" | "RESOLVED" };
+  reviewRecorded?: boolean;
+  message?: string;
+};
+
+export interface BigieMyOfferDto extends BigieOfferDto {
+  task: BigieJobDto;
+}
+
+export interface BigieTaskDto {
+  id: string;
+  status: "DRAFT" | "OPEN_FOR_OFFERS" | "OFFER_ACCEPTED" | "IN_PROGRESS" | "AWAITING_CUSTOMER_CONFIRMATION" | "COMPLETED" | "CANCELLED";
+  listing: "draft" | "open" | "closed";
+  category: string | null;
+  otherKind: string | null;
+  description: string | null;
+  publicDescription?: string | null;
+  instructions: string | null;
+  privateInstructions?: string | null;
+  contactShareConsent?: boolean | null;
+  contactShareConsentAt?: string | null;
+  contactNumber?: string | null;
+  preferredTime: string | null;
+  handoff: boolean | null;
+  itemCategory?: string | null;
+  parcelSize?: string | null;
+  sizeDeclared?: boolean | null;
+  weightBand?: string | null;
+  handlingNotes?: string | null;
+  preferredMethod?: string | null;
+  recommendTransport?: boolean | null;
+  acceptedTransportMethod?: string | null;
+  location: {
+    label: string;
+    area?: string | null;
+    line?: string | null;
+    city?: string | null;
+    region?: string | null;
+    country?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+  } | null;
+  destination: BigieTaskDto["location"];
+  idempotencyKey: string;
+  confirmedPriceCents: number | null;
+  customerOfferCents?: number | null;
+  legacyPricingMessage?: string | null;
+  acceptedOfferId: string | null;
+  offerCount: number;
+  offers?: BigieCustomerOfferDto[];
+  confirmedAt: string | null;
+  startedAt?: string | null;
+  helperFinishedAt?: string | null;
+  customerConfirmedAt?: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  completionDisagreementAt?: string | null;
+  completionDisagreementNote?: string | null;
+  packageCustody?: string;
+  packageCustodyNote?: string;
+  supportReviews?: Array<{ id: string; reason: string; status: "OPEN" | "RESOLVED" }>;
+  createdAt: string;
+  updatedAt: string;
+  transcript?: Array<{
+    id?: string;
+    step: string;
+    speaker: "SCRIPT" | "CUSTOMER";
+    body: string;
+    optionKey: string | null;
+    createdAt?: string;
+  }>;
+}
 
 export type UnlistedItemRequestDto = {
   id: string;

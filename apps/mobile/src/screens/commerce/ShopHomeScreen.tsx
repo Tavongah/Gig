@@ -4,6 +4,7 @@ import { CommonActions, useLinkProps, useNavigation } from "@react-navigation/na
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
+import { AndroidAppDownload } from "../../components/AndroidAppDownload";
 import { ProductGrid, ProductRail } from "../../components/ProductGrid";
 import { SectionReveal } from "../../components/motion/SectionReveal";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
@@ -177,6 +178,11 @@ export function ShopHomeScreen() {
           <Text className="mt-3 text-sm text-muted">Need it? DUTS it. Shop local. Get it delivered.</Text>
           <Text className="mt-1 text-sm text-muted">Delivery in Harare and Gweru from $1.19</Text>
           <CrossBorderHomeLink />
+          {Platform.OS === "web" ? (
+            <View className="mt-4">
+              <AndroidAppDownload />
+            </View>
+          ) : null}
 
           {shopBy.length > 0 ? (
             <SectionReveal className="mt-5">

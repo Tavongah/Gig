@@ -26,8 +26,7 @@ export async function sendTransactionalEmail(input: TransactionalEmailInput): Pr
   const allowConsoleStub = env.NODE_ENV === "development" || env.LOG_VERIFICATION_TO_CONSOLE;
 
   if (allowConsoleStub) {
-    console.info(`[email] to=${to} subject=${input.subject}`);
-    console.info(`[email] text=\n${input.text}`);
+    console.info("[email] stubbed transactional message (recipient and body omitted)");
   }
 
   if (!from || (!resendKey && !sendgridKey)) {

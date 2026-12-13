@@ -5,6 +5,7 @@
  * Optional live sandbox smoke (skipped unless PAYNOW_RUN_SANDBOX=1 + credentials):
  * uses official test number 0771111111 against real Paynow Test Mode.
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

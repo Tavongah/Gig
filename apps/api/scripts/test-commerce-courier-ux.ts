@@ -120,7 +120,8 @@ assert.ok(!checkout.includes("Checkout Shop"), "L no shop-by-shop");
 assert.ok(orderDetail.includes("YOUR DUTS ORDER"), "L one customer order");
 pass("L", "one-shop checkout is one order");
 
-assert.ok(checkout.includes("shopCount"), "M shop count is informational");
+assert.ok(checkout.includes("YOUR DUTS ORDER"), "M one customer order heading remains");
+assert.ok(checkout.includes("PLACE ORDER"), "M one place-order CTA remains");
 assert.ok(!checkout.includes("Payment Shop"), "M no per-shop pay");
 assert.ok(job.includes("pickupCount"), "M/Q multi pickup on courier");
 assert.ok(job.includes("○ Customer") || job.includes("→ Customer"), "S customer is one dropoff");

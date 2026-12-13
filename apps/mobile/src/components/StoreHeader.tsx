@@ -1,13 +1,15 @@
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
+import { useAndroidAppDownload } from "./AndroidAppDownload";
 import { CountBadge } from "./motion/CountBadge";
 import { StoreSearchField } from "./StoreSearchField";
 import { STOREFRONT_GUTTER, categoryIcon, storefrontShellStyle, useStorefrontLayout } from "../lib/storefront-ui";
 import { headerChipCategories, isSmartBasketEnabled } from "../lib/storefront-categories";
+import { useBigieFlag } from "../lib/bigie-flag";
 import { openStorefrontCategory } from "../lib/storefront-nav";
 import { useShopBrowse } from "../lib/shop-browse";
 import { useCommerceCartStore } from "../stores/commerce-cart.store";
@@ -36,6 +38,8 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   const cartCount = merchantCount + (isSmartBasketEnabled() ? listCount : 0);
   const insets = useSafeAreaInsets();
   const { isDesktopNav } = useStorefrontLayout();
+  const { enabled: bigieEnabled } = useBigieFlag();
+  const androidDownload = useAndroidAppDownload();
   const blur = headerSupportsBlur();
 
   function runSearch(value: string) {
@@ -60,6 +64,37 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   function openCart() {
     navigation.navigate("MainTabs", { screen: "Cart" });
   }
+
+  function openBigie() {
+    navigation.navigate("BigieChat");
+  }
+
+  const appDownloadControl =
+    Platform.OS === "web" && isDesktopNav && androidDownload.available && androidDownload.url ? (
+      <Pressable
+        onPress={() => void Linking.openURL(androidDownload.url!)}
+        accessibilityRole="button"
+        accessibilityLabel="Download Android App"
+        className="min-h-[44px] items-center justify-center px-2"
+      >
+        <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+          Get the app
+        </Text>
+      </Pressable>
+    ) : null;
+
+  const bigieControl = bigieEnabled ? (
+    <Pressable
+      onPress={openBigie}
+      accessibilityRole="button"
+      accessibilityLabel="Ask Bigie"
+      className="min-h-[44px] items-center justify-center px-2"
+    >
+      <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+        Ask Bigie
+      </Text>
+    </Pressable>
+  ) : null;
 
   const searchField = <StoreSearchField initialQuery={initialQuery} onSubmit={runSearch} />;
 
@@ -179,6 +214,8 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
                   </Text>
                 </Pressable>
               )}
+              {appDownloadControl}
+              {bigieControl}
               {accountControl}
               {cartControl}
             </View>
@@ -188,7 +225,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           <>
             <View className="flex-row items-center justify-between">
               <Text className="text-xl font-black text-ink">DUTS</Text>
-              {accountControl}
+              <View className="flex-row items-center">{accountControl}</View>
             </View>
             <View className="mt-2">{searchField}</View>
             {compact ? null : categoryRow}

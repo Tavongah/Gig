@@ -21,10 +21,21 @@ import {
   type BrowseGeo
 } from "./customer-commerce.service.js";
 import { createGuestHandoff, publicWhatsAppDigits } from "./guest-handoff.service.js";
+import { claimGuestCartIdentity } from "./cart-claim.service.js";
+import {
+  addAuthenticatedCartItem,
+  claimGuestCartForRequest,
+  clearAuthenticatedCart,
+  getAuthenticatedCart,
+  isAuthenticatedCartEnabled,
+  removeAuthenticatedCartItem,
+  setAuthenticatedCartItemQuantity
+} from "./authenticated-cart.service.js";
 import { listShoppingAreas } from "./shopping-areas.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
+import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
-import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled } from "@gigflow/shared";
+import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, isBigieCustomerAccessAllowed, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
 
 const geoQuery = z
   .object({
@@ -65,9 +76,25 @@ export const customerCommerceRouter = Router();
 
 const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN)];
 
-customerCommerceRouter.get("/public-config", (_req, res) => {
+function publicAndroidDownload() {
+  const url = (process.env.ANDROID_APK_URL ?? "").trim();
+  const sha256 = (process.env.ANDROID_APK_SHA256 ?? "").trim();
+  const version = (process.env.ANDROID_APP_VERSION ?? "1.0.0").trim() || "1.0.0";
+  const available = /^https:\/\//i.test(url);
+  return {
+    available,
+    url: available ? url : null,
+    sha256: available && sha256 ? sha256 : null,
+    version,
+    comingSoon: !available
+  };
+}
+
+customerCommerceRouter.get("/public-config", optionalAuth, (req, res) => {
   const digits = publicWhatsAppDigits();
-  res.json({
+  const bigieEnabled = parseBigieEnabled(process.env.BIGIE_ENABLED);
+  const publicCustomers = isBigiePublicCustomerAccess(process.env);
+  const body: Record<string, unknown> = {
     whatsappE164: digits ? `+${digits}` : null,
     whatsappDigits: digits,
     smartBasketEnabled: parseSmartBasketEnabled(process.env.SMART_BASKET_ENABLED),
@@ -77,8 +104,23 @@ customerCommerceRouter.get("/public-config", (_req, res) => {
     ),
     unlistedItemRequestEnabled: parseUnlistedItemRequestEnabled(process.env.UNLISTED_ITEM_REQUEST_ENABLED),
     productFlavorOptionsEnabled: parseProductFlavorOptionsEnabled(process.env.PRODUCT_FLAVOR_OPTIONS_ENABLED),
-    unlistedItemCodEnabled: parseUnlistedItemCodEnabled(process.env.UNLISTED_ITEM_COD_ENABLED)
-  });
+    unlistedItemCodEnabled: parseUnlistedItemCodEnabled(process.env.UNLISTED_ITEM_COD_ENABLED),
+    bigieEnabled,
+    bigieAccess: publicCustomers ? "public" : "pilot",
+    bigiePublicCustomers: publicCustomers,
+    bigieMotorizedEnabled: bigieMotorizedEnabled(process.env),
+    bigieDocumentUploadsEnabled: bigieDocumentUploadsEnabled(process.env),
+    authenticatedCartEnabled: parseAuthenticatedCartEnabled(process.env.AUTHENTICATED_CART_ENABLED),
+    androidDownload: publicAndroidDownload()
+  };
+  if (req.auth) {
+    body.bigie = {
+      enabled: bigieEnabled,
+      publicCustomers,
+      allowed: bigieEnabled && isBigieCustomerAccessAllowed(req.auth.userId, process.env)
+    };
+  }
+  res.json(body);
 });
 
 customerCommerceRouter.get("/shopping-areas", async (_req, res, next) => {
@@ -179,6 +221,147 @@ const quoteSchema = z
   .refine((value) => value.deferDelivery || (value.lat != null && value.lng != null), {
     message: "lat and lng required unless delivery is deferred"
   });
+
+const claimCartSchema = z.object({
+  guestCartId: z
+    .string()
+    .trim()
+    .min(8)
+    .max(200)
+    .regex(/^[a-zA-Z0-9:_|-]+$/, "guestCartId must be a claim identity"),
+  payloadHash: z.string().trim().min(8).max(128).optional(),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
+  lines: z
+    .array(
+      z.object({
+        catalogProductId: z.string().uuid(),
+        productId: z.string().uuid().nullable().optional(),
+        variantId: z.string().uuid().nullable().optional(),
+        sellerId: z.string().uuid().nullable().optional(),
+        merchantId: z.string().uuid().nullable().optional(),
+        shopId: z.string().min(1).max(80),
+        quantity: z.number().int().min(1).max(99),
+        name: z.string().max(200).nullable().optional(),
+        imageUrl: z.string().max(2000).nullable().optional(),
+        sizeLabel: z.string().max(80).nullable().optional(),
+        unitPriceCents: z.number().int().nonnegative().nullable().optional()
+      })
+    )
+    .max(40)
+    .optional()
+});
+
+const cartItemBody = z.object({
+  catalogProductId: z.string().uuid(),
+  productId: z.string().uuid().nullable().optional(),
+  variantId: z.string().uuid().nullable().optional(),
+  sellerId: z.string().uuid().nullable().optional(),
+  merchantId: z.string().uuid().nullable().optional(),
+  shopId: z.string().min(1).max(80),
+  quantity: z.number().int().min(1).max(99),
+  operationId: z.string().trim().min(8).max(80),
+  name: z.string().max(200).nullable().optional(),
+  imageUrl: z.string().max(2000).nullable().optional(),
+  sizeLabel: z.string().max(80).nullable().optional(),
+  unitPriceCents: z.number().int().nonnegative().nullable().optional()
+});
+
+function parseIfMatchRevision(header: string | undefined): number {
+  if (!header?.trim()) {
+    throw new AppError("Cart revision is required.", 400, "CART_REVISION_REQUIRED");
+  }
+  const n = Number(header.replace(/"/g, "").trim());
+  if (!Number.isInteger(n) || n < 1) {
+    throw new AppError("Cart revision is invalid.", 400, "CART_REVISION_INVALID");
+  }
+  return n;
+}
+
+function routeParam(value: string | string[] | undefined): string {
+  const id = Array.isArray(value) ? value[0] : value;
+  if (!id) throw new AppError("That cart item was not found.", 404, "CART_ITEM_NOT_FOUND");
+  return id;
+}
+
+customerCommerceRouter.get("/cart", ...requireCustomer, async (req, res, next) => {
+  try {
+    const cart = await getAuthenticatedCart(req.auth!.userId);
+    res.json({ cart, revision: cart.revision });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.post("/cart/items", ...requireCustomer, validateBody(cartItemBody), async (req, res, next) => {
+  try {
+    const { operationId, ...line } = req.body;
+    const cart = await addAuthenticatedCartItem(req.auth!.userId, line, operationId);
+    res.status(201).json({ cart, revision: cart.revision });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.patch(
+  "/cart/items/:id",
+  ...requireCustomer,
+  validateBody(z.object({ quantity: z.number().int().min(0).max(99) })),
+  async (req, res, next) => {
+    try {
+      const cart = await setAuthenticatedCartItemQuantity(
+        req.auth!.userId,
+        routeParam(req.params.id),
+        req.body.quantity,
+        parseIfMatchRevision(req.header("if-match"))
+      );
+      res.json({ cart, revision: cart.revision });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+customerCommerceRouter.delete("/cart/items/:id", ...requireCustomer, async (req, res, next) => {
+  try {
+    const cart = await removeAuthenticatedCartItem(
+      req.auth!.userId,
+      routeParam(req.params.id),
+      parseIfMatchRevision(req.header("if-match"))
+    );
+    res.json({ cart, revision: cart.revision });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.delete("/cart", ...requireCustomer, async (req, res, next) => {
+  try {
+    const cart = await clearAuthenticatedCart(req.auth!.userId, parseIfMatchRevision(req.header("if-match")));
+    res.json({ cart, revision: cart.revision });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.post("/cart/claim", ...requireCustomer, validateBody(claimCartSchema), async (req, res, next) => {
+  try {
+    if (!isAuthenticatedCartEnabled()) {
+      const result = await claimGuestCartIdentity(req.auth!.userId, req.body.guestCartId);
+      res.json(result);
+      return;
+    }
+    const result = await claimGuestCartForRequest({
+      userId: req.auth!.userId,
+      guestCartId: req.body.guestCartId,
+      payloadHash: req.body.payloadHash,
+      lines: req.body.lines,
+      idempotencyKey: req.body.idempotencyKey
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
 customerCommerceRouter.post("/cart/quote", optionalAuth, validateBody(quoteSchema), async (req, res, next) => {
   try {

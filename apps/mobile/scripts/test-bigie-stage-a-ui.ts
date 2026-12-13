@@ -1,0 +1,104 @@
+/**
+ * Source checks for Bigie Stage A UI.
+ * Run: npx tsx scripts/test-bigie-stage-a-ui.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const mobile = join(__dirname, "..", "src");
+const shared = join(__dirname, "..", "..", "..", "packages", "shared", "src", "bigie.ts");
+const read = (rel: string) => readFileSync(join(mobile, rel), "utf8");
+
+const script = readFileSync(shared, "utf8");
+const profile = read("screens/shared/ProfileScreen.tsx");
+const header = read("components/StoreHeader.tsx");
+const chat = read("screens/bigie/BigieChatScreen.tsx");
+const requests = read("screens/bigie/BigieRequestsScreen.tsx");
+const flag = read("lib/bigie-flag.ts");
+const clientTabs = read("navigation/ClientTabs.tsx");
+const guestTabs = read("navigation/GuestTabs.tsx");
+const workerTabs = read("navigation/WorkerTabs.tsx");
+const appNav = read("navigation/AppNavigator.tsx");
+const guestNav = read("navigation/GuestAppNavigator.tsx");
+
+assert.ok(script.includes('export const BIGIE_OPENING = "Hey hey! 👋 I\'m Bigie. What can I help you get done today?"'));
+for (const label of ["Run an errand", "Pick something up", "Drop something off", "Help me with a task", "Something else"]) {
+  assert.ok(script.includes(`label: "${label}"`), `missing option ${label}`);
+}
+assert.equal(script.match(/label: "(Run an errand|Pick something up|Drop something off|Help me with a task|Something else)"/g)?.length, 5);
+
+assert.ok(chat.includes("createBigieConversation"), "chat starts from the shared script");
+assert.ok(chat.includes("BigieBubble"), "chat uses Bigie bubbles");
+assert.ok(chat.includes("BigieOptionChips"), "chat uses chips");
+assert.ok(chat.includes("BigieComposer"), "chat uses a composer");
+assert.ok(chat.includes("BigieSummaryCard"), "chat uses a summary card");
+assert.ok(chat.includes("BigieErrorBanner"), "chat uses an error banner");
+assert.ok(chat.includes('label="Confirm Request"') || read("components/bigie/BigieSummaryCard.tsx").includes('label="Confirm Request"'));
+assert.ok(read("components/bigie/BigieSummaryCard.tsx").includes("BIGIE_SUMMARY_INTRO"));
+assert.ok(chat.includes("customerOnly: true"), "guests go to customer sign-in");
+assert.ok(!chat.includes("RegisterSelection"), "Bigie does not offer worker role selection");
+
+const accountBlock = profile.slice(profile.indexOf("bigieEnabled && activeRole"));
+assert.ok(accountBlock.includes('label="Ask Bigie"'), "Account has an Ask Bigie row");
+assert.ok(accountBlock.includes('label="My Requests"'), "Account can open My Requests");
+assert.ok(accountBlock.includes('navigate("BigieChat")'));
+assert.ok(accountBlock.includes('navigate("BigieRequests")'));
+assert.ok(profile.includes("activeRole !== \"WORKER\""), "worker mode does not show Ask Bigie");
+
+const desktopStart = header.indexOf('<View className="flex-row items-center gap-4">');
+const compactStart = header.indexOf('<View className="flex-row items-center justify-between">');
+assert.ok(desktopStart >= 0 && compactStart > desktopStart, "header has desktop and compact rows");
+const desktop = header.slice(desktopStart, compactStart);
+const compact = header.slice(compactStart);
+assert.ok(desktop.includes("{bigieControl}"), "desktop header can show Ask Bigie");
+assert.ok(header.includes('accessibilityLabel="Ask Bigie"'));
+assert.ok(!compact.includes("{bigieControl}"), "Ask Bigie stays off the compact shop header");
+
+assert.ok(flag.includes('if (!enabled) return {}'), "web routes stay unregistered when the flag is off");
+assert.ok(flag.includes('BigieChat: "bigie"'));
+assert.ok(flag.includes('BigieRequests: "requests"'));
+assert.ok(flag.includes("query.data?.bigieEnabled === true"), "a missing flag stays off");
+
+assert.ok(clientTabs.includes('name="Home"') && clientTabs.includes('title: "Home"'));
+assert.ok(clientTabs.includes('name="Search"') && clientTabs.includes('title: "Search"'));
+assert.ok(clientTabs.includes('name="Orders"') && clientTabs.includes('title: "Orders"'));
+assert.ok(clientTabs.includes('name="Cart"') && clientTabs.includes('title: "Cart"'));
+assert.ok(clientTabs.includes('name="Account"') && clientTabs.includes('title: "Account"'));
+assert.ok(clientTabs.includes("CommerceOrdersScreen"), "Orders stays the shop orders screen");
+assert.ok(!clientTabs.includes("Bigie"), "shop tabs do not gain a Bigie tab");
+
+assert.ok(guestTabs.includes('name="Home"'));
+assert.ok(guestTabs.includes('name="Search"'));
+assert.ok(guestTabs.includes('name="Cart"'));
+assert.ok(!guestTabs.includes("Bigie"));
+
+assert.ok(workerTabs.includes('Home: { label: "Home"'));
+assert.ok(workerTabs.includes('NearbyGigs: { label: "Nearby"'));
+assert.ok(workerTabs.includes('Support: { label: "Support"'));
+assert.ok(workerTabs.includes('Earnings: { label: "Earnings"'));
+assert.ok(workerTabs.includes('Profile: { label: "Profile"'));
+assert.ok(!workerTabs.includes("Bigie"));
+assert.ok(!workerTabs.includes("Helper Jobs"));
+assert.ok(appNav.includes('title: "Helper Jobs"'));
+assert.ok(appNav.includes("HelperApplyScreen"));
+assert.ok(!guestNav.includes("Helper Jobs"));
+assert.ok(!guestNav.includes("HelperApply"));
+assert.ok(!clientTabs.includes("Helper Jobs"));
+assert.ok(profile.includes("Become a helper"));
+assert.ok(profile.includes('navigate("HelperJobs")'));
+assert.ok(profile.includes('navigate("HelperApply")'));
+const helperJobs = read("screens/bigie/HelperJobsScreen.tsx");
+const helperApply = read("screens/bigie/HelperApplyScreen.tsx");
+assert.ok(helperJobs.includes("No helper jobs"));
+assert.ok(!helperJobs.includes("BigieOffer"));
+assert.ok(helperApply.includes("bigieApplyHelper"));
+assert.ok(helperApply.includes("You can keep shopping"));
+
+assert.ok(requests.includes("My Requests"));
+assert.ok(requests.includes("bigieListTasks"));
+assert.ok(!requests.includes("CommerceOrder"));
+assert.ok(appNav.includes("BigieChatScreen"));
+assert.ok(appNav.includes('title: "My Requests"'));
+
+console.log(JSON.stringify({ ok: true }));

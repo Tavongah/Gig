@@ -4,7 +4,9 @@
  *
  * Run: npx tsx apps/api/scripts/test-source-cancel.ts
  */
+import "./local-regression-isolate.js";
 import assert from "node:assert/strict";
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
 import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,12 +16,7 @@ import { MockWhatsAppProvider, setWhatsAppProviderForTests } from "../src/module
 const here = fileURLToPath(new URL(".", import.meta.url));
 loadEnv({ path: resolve(here, "../../../.env") });
 loadEnv({ path: resolve(here, "../.env") });
-const configured = new URL(process.env.DATABASE_URL ?? "postgres://localhost");
-if (configured.hostname !== "localhost" && configured.hostname !== "127.0.0.1") {
-  throw new Error("Source cancel regression refuses a non-local database.");
-}
-configured.pathname = "/duts_gig_dev";
-process.env.DATABASE_URL = configured.toString();
+assertLocalRegressionDatabase();
 
 const HARARE = { lat: -17.8292, lng: 31.0522 };
 const fakeIo = { to: () => ({ emit: () => undefined, to: () => ({ emit: () => undefined }) }) } as unknown as Server;

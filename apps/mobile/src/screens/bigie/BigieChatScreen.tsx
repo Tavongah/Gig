@@ -1,0 +1,512 @@
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { GeoPointInput } from "@gigflow/shared";
+import {
+  BIGIE_AWAITING_CONFIRM_COPY,
+  BIGIE_COMPLETED_COPY,
+  BIGIE_PILOT_PAYMENT_DISCLOSURE,
+  BIGIE_CONFIRMED_COPY,
+  BIGIE_HELPER_SELECTED_COPY,
+  BIGIE_IN_PROGRESS_COPY,
+  BIGIE_OFFER_ACCEPTED_COPY,
+  BIGIE_OFFERS_WAITING_COPY,
+  applyBigieInput,
+  bigieConversationFromTask,
+  bigiePrompt,
+  createBigieConversation,
+  formatMoney,
+  type BigieConversation,
+  type BigiePlaceInput
+} from "@gigflow/shared";
+import { AddressAutocomplete } from "../../components/AddressAutocomplete";
+import { AppButton } from "../../components/AppButton";
+import { BigieBubble } from "../../components/bigie/BigieBubble";
+import { BigieComposer } from "../../components/bigie/BigieComposer";
+import { BigieErrorBanner } from "../../components/bigie/BigieErrorBanner";
+import { BigieOfferCard } from "../../components/bigie/BigieOfferCard";
+import { BigieProgressCard } from "../../components/bigie/BigieProgressCard";
+import { BigieOptionChips } from "../../components/bigie/BigieOptionChips";
+import { BigieSummaryCard } from "../../components/bigie/BigieSummaryCard";
+import { DutsCard } from "../../components/DutsCard";
+import { api, type BigieCustomerOfferDto, type BigieTaskDto } from "../../lib/api";
+import { useBigieFlag } from "../../lib/bigie-flag";
+import { DUTS } from "../../lib/theme";
+import type { RootStackParamList } from "../../navigation/types";
+import { useSessionStore } from "../../stores/session.store";
+
+type Props = NativeStackScreenProps<RootStackParamList, "BigieChat">;
+
+function newKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `bigie-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function placeForConversation(place: BigieTaskDto["location"]): BigiePlaceInput | null {
+  if (!place?.label) return null;
+  return {
+    label: place.label,
+    area: place.area ?? null,
+    line: place.line ?? null,
+    city: place.city ?? null,
+    region: place.region ?? null,
+    country: place.country?.length === 2 ? place.country : "ZW",
+    lat: place.lat ?? null,
+    lng: place.lng ?? null
+  };
+}
+
+function sendGuestToCustomerSignIn(navigation: Props["navigation"]) {
+  navigation.navigate("MainTabs", {
+    screen: "SignIn",
+    params: { screen: "Login", params: { customerOnly: true } }
+  });
+}
+
+export function BigieChatScreen({ navigation, route }: Props) {
+  const session = useSessionStore((state) => state.session);
+  const { ready, enabled } = useBigieFlag();
+  const [conversation, setConversation] = useState<BigieConversation>(() => createBigieConversation());
+  const [taskId, setTaskId] = useState<string | null>(route.params?.taskId ?? null);
+  const [idempotencyKey, setIdempotencyKey] = useState(newKey);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [taskView, setTaskView] = useState<BigieTaskDto | null>(null);
+  const [accepting, setAccepting] = useState<BigieCustomerOfferDto | null>(null);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
+  const [placeText, setPlaceText] = useState("");
+  const [placeGeo, setPlaceGeo] = useState<GeoPointInput | null>(null);
+  const taskIdRef = useRef<string | null>(route.params?.taskId ?? null);
+  const pendingRef = useRef<{ optionKey?: string | null; text?: string | null; place?: BigieConversation["fields"]["location"] } | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!enabled) {
+      if (navigation.canGoBack()) navigation.goBack();
+      else navigation.navigate("MainTabs", { screen: "Home" });
+      return;
+    }
+    if (!session) sendGuestToCustomerSignIn(navigation);
+  }, [enabled, navigation, ready, session]);
+
+  useEffect(() => {
+    const id = route.params?.taskId;
+    if (!session || !id || !enabled) return;
+    let cancel = false;
+    setBusy(true);
+    void api
+      .bigieGetTask(session.token, id)
+      .then(({ task }) => {
+        if (cancel) return;
+        hydrate(task);
+      })
+      .catch((err: unknown) => {
+        if (!cancel) setError(err instanceof Error ? err.message : "Couldn't open that request.");
+      })
+      .finally(() => {
+        if (!cancel) setBusy(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [enabled, route.params?.taskId, session]);
+
+  useEffect(() => {
+    setPlaceText("");
+    setPlaceGeo(null);
+  }, [conversation.step]);
+
+  function hydrate(task: BigieTaskDto) {
+    taskIdRef.current = task.id;
+    setTaskId(task.id);
+    setIdempotencyKey(task.idempotencyKey);
+    const next = bigieConversationFromTask({
+      category: task.category,
+      otherKind: task.otherKind,
+      description: task.description,
+      publicDescription: task.publicDescription,
+      instructions: task.instructions,
+      privateInstructions: task.privateInstructions,
+      contactShareConsent: task.contactShareConsent,
+      contactNumber: task.contactNumber,
+      preferredTime: task.preferredTime,
+      handoff: task.handoff,
+      location: placeForConversation(task.location),
+      destination: placeForConversation(task.destination),
+      itemCategory: task.itemCategory,
+      parcelSize: task.parcelSize,
+      sizeDeclared: task.sizeDeclared,
+      weightBand: task.weightBand,
+      handlingNotes: task.handlingNotes,
+      preferredMethod: task.preferredMethod,
+      recommendTransport: task.recommendTransport,
+      customerOfferCents: task.customerOfferCents,
+      transcript: (task.transcript ?? []).map((entry) => ({
+        step: entry.step,
+        speaker: entry.speaker,
+        body: entry.body,
+        optionKey: entry.optionKey
+      }))
+    });
+    const isDraft = task.status === "DRAFT";
+    setConfirmed(!isDraft);
+    setTaskView(task);
+    setAccepting(null);
+    setConversation(isDraft ? next : { ...next, step: "summary" });
+  }
+
+  function startOver() {
+    taskIdRef.current = null;
+    setTaskId(null);
+    setIdempotencyKey(newKey());
+    setConversation(createBigieConversation());
+    setConfirmed(false);
+    setTaskView(null);
+    setAccepting(null);
+    setError(null);
+    pendingRef.current = null;
+  }
+
+  async function commit(input: { optionKey?: string | null; text?: string | null; place?: BigieConversation["fields"]["location"] }) {
+    if (!session || confirmed) return;
+    const result = applyBigieInput(conversation, input);
+    if (!result.accepted || !result.persist) {
+      setConversation(result.conversation);
+      setError(null);
+      return;
+    }
+    pendingRef.current = input;
+    setBusy(true);
+    setError(null);
+    try {
+      let id = taskIdRef.current;
+      if (!id) {
+        const created = await api.bigieCreateDraft(session.token, idempotencyKey);
+        id = created.task.id;
+        taskIdRef.current = id;
+        setTaskId(id);
+      }
+      await api.bigiePatchTask(session.token, id, {
+        ...result.persist,
+        transcript: result.appended
+      });
+      setConversation(result.conversation);
+      pendingRef.current = null;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bigie couldn't save that. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmRequest() {
+    if (!session || confirmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      let id = taskIdRef.current;
+      if (!id) {
+        const created = await api.bigieCreateDraft(session.token, idempotencyKey);
+        id = created.task.id;
+        taskIdRef.current = id;
+        setTaskId(id);
+      }
+      const fields = conversation.fields;
+      await api.bigiePatchTask(session.token, id, {
+        category: fields.category,
+        otherKind: fields.otherKind,
+        description: fields.description,
+        publicDescription: fields.publicDescription,
+        instructions: fields.instructions,
+        privateInstructions: fields.privateInstructions,
+        contactShareConsent: fields.contactShareConsent,
+        contactNumber: fields.contactShareConsent === true ? fields.contactNumber : null,
+        preferredTime: fields.preferredTime,
+        handoff: fields.handoff,
+        location: fields.location,
+        destination: fields.destination,
+        itemCategory: fields.itemCategory,
+        parcelSize: fields.parcelSize,
+        sizeDeclared: fields.sizeDeclared,
+        weightBand: fields.weightBand,
+        handlingNotes: fields.handlingNotes,
+        preferredMethod: fields.preferredMethod,
+        recommendTransport: fields.recommendTransport
+      });
+      const saved = await api.bigieConfirmTask(session.token, id);
+      setConfirmed(saved.task.status !== "DRAFT");
+      setTaskView(saved.task);
+      setConversation((current) => ({
+        ...current,
+        step: "summary",
+        entries: current.entries.some((entry) => entry.body === BIGIE_CONFIRMED_COPY)
+          ? current.entries
+          : [...current.entries, { step: "summary", speaker: "SCRIPT", body: BIGIE_CONFIRMED_COPY, optionKey: "confirm" }]
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't confirm this request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function threadCopy(task: BigieTaskDto | null): string | null {
+    if (!task) return null;
+    if (task.status === "OFFER_ACCEPTED") return BIGIE_HELPER_SELECTED_COPY;
+    if (task.status === "IN_PROGRESS") return BIGIE_IN_PROGRESS_COPY;
+    if (task.status === "AWAITING_CUSTOMER_CONFIRMATION") return BIGIE_AWAITING_CONFIRM_COPY;
+    if (task.status === "COMPLETED") return BIGIE_COMPLETED_COPY;
+    if (task.status === "CANCELLED") return "This request was cancelled.";
+    return null;
+  }
+
+  async function runLifecycle(action: "complete" | "disagree" | "cancel", note?: string) {
+    if (!session || !taskView) return;
+    const execute = async () => {
+      if (!session || !taskView) return;
+      setBusy(true);
+      setLifecycleError(null);
+      try {
+        const saved =
+          action === "complete"
+            ? await api.bigieConfirmCompletion(session.token, taskView.id)
+            : action === "disagree"
+              ? await api.bigieDisagreeCompletion(session.token, taskView.id, note)
+              : await api.bigieCancelTask(session.token, taskView.id, note ?? "");
+        setTaskView(saved.task);
+        setConfirmed(saved.task.status !== "DRAFT");
+      } catch (err) {
+        setLifecycleError(err instanceof Error ? err.message : "Bigie couldn't update this request.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    lifecycleRef.current = () => runLifecycle(action, note);
+    await execute();
+  }
+
+  async function acceptOffer() {
+    if (!session || !taskView || !accepting) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (accepting.revision == null || !accepting.transportMethod) {
+        setError("This offer has changed. Please review the updated price before accepting.");
+        setBusy(false);
+        return;
+      }
+      const saved = await api.bigieAcceptOffer(
+        session.token,
+        taskView.id,
+        accepting.id,
+        accepting.amountCents,
+        accepting.revision,
+        accepting.transportMethod
+      );
+      setTaskView(saved.task);
+      setAccepting(null);
+      setConfirmed(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't accept that offer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!ready || (!session && enabled)) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator color={DUTS.purple} />
+        <Text className="mt-3 text-base text-muted">{session ? "Opening Bigie" : "Taking you to customer sign-in"}</Text>
+      </View>
+    );
+  }
+
+  if (!enabled || !session) return null;
+
+  const prompt = bigiePrompt(conversation);
+  const statusCopy = threadCopy(taskView);
+  const showSummary = prompt.input === "summary" && (taskView == null || taskView.status === "DRAFT" || taskView.status === "OPEN_FOR_OFFERS");
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: DUTS.background }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+      >
+        {conversation.entries.map((entry, index) => (
+          <BigieBubble key={`${entry.speaker}-${index}-${entry.body.slice(0, 12)}`} speaker={entry.speaker} body={entry.body} />
+        ))}
+        {showSummary ? (
+          <BigieSummaryCard
+            fields={conversation.fields}
+            edits={prompt.options}
+            confirming={busy}
+            confirmed={confirmed}
+            onConfirm={() => void confirmRequest()}
+            onEdit={(key) => void commit({ optionKey: key })}
+            onRequests={() => navigation.navigate("BigieRequests")}
+          />
+        ) : null}
+        {taskView && taskView.status === "OPEN_FOR_OFFERS" && (taskView.offers?.length ?? 0) > 0 ? (
+          <BigieBubble speaker="SCRIPT" body={BIGIE_OFFERS_WAITING_COPY} />
+        ) : null}
+        {statusCopy ? <BigieBubble speaker="SCRIPT" body={statusCopy} /> : null}
+        {taskView ? (
+          <BigieProgressCard
+            task={taskView}
+            busy={busy}
+            error={lifecycleError}
+            onConfirmCompletion={() => void runLifecycle("complete")}
+            onConfirmReceipt={() => {
+              if (!session || !taskView) return;
+              void api.bigieConfirmReceipt(session.token, taskView.id).then(async () => {
+                const saved = await api.bigieGetTask(session.token, taskView.id);
+                setTaskView(saved.task);
+              });
+            }}
+            onDisagree={(text) => void runLifecycle("disagree", text)}
+            onCancel={(reason) => void runLifecycle("cancel", reason)}
+            onRetry={() => {
+              const again = lifecycleRef.current;
+              if (again) void again();
+            }}
+          />
+        ) : null}
+        {taskView?.legacyPricingMessage ? <BigieBubble speaker="SCRIPT" body={taskView.legacyPricingMessage} /> : null}
+        {taskView?.offers?.map((offer) => (
+          <View key={offer.id} className="mb-3">
+            <BigieOfferCard
+              helperName={offer.helperName}
+              amountCents={offer.amountCents}
+              status={offer.status}
+              submittedAt={offer.submittedAt}
+              transportMethod={offer.transportMethod}
+              pricePosition={offer.pricePosition}
+              onAccept={offer.status === "PROPOSED" && taskView.status === "OPEN_FOR_OFFERS" ? () => setAccepting(offer) : undefined}
+            />
+          </View>
+        ))}
+        {accepting ? (
+          <DutsCard className="mb-3 gap-3 p-4">
+            <Text className="text-base font-black text-ink">
+              Accept {accepting.helperName} for the agreed amount of {formatMoney(accepting.amountCents)}?
+            </Text>
+            <Text className="text-sm leading-5 text-muted">
+              {BIGIE_PILOT_PAYMENT_DISCLOSURE} {BIGIE_OFFER_ACCEPTED_COPY}
+            </Text>
+            <AppButton label="Accept Offer" onPress={() => void acceptOffer()} loading={busy} disabled={busy} />
+            <AppButton label="Not now" variant="secondary" disabled={busy} onPress={() => setAccepting(null)} />
+          </DutsCard>
+        ) : null}
+      </ScrollView>
+      <View className="gap-3 border-t border-border bg-background px-5 py-4">
+        {error ? (
+          <BigieErrorBanner
+            message={error}
+            onRetry={
+              pendingRef.current
+                ? () => {
+                    const pending = pendingRef.current;
+                    if (pending) void commit(pending);
+                    else void confirmRequest();
+                  }
+                : () => void confirmRequest()
+            }
+          />
+        ) : null}
+        {busy && prompt.input !== "summary" ? <ActivityIndicator color={DUTS.purple} /> : null}
+        {confirmed || prompt.input === "summary" ? null : (
+          <>
+            {prompt.options.length > 0 ? (
+              <BigieOptionChips options={prompt.options} disabled={busy} onSelect={(key) => void commit({ optionKey: key })} />
+            ) : null}
+            {prompt.input === "text" ? (
+              <BigieComposer
+                key={prompt.step}
+                label={
+                  prompt.step === "description"
+                    ? "Public summary"
+                    : prompt.step === "instructions"
+                      ? "Private note"
+                      : prompt.step === "contact_number"
+                        ? "Contact number"
+                        : prompt.step === "price"
+                          ? "Your price"
+                          : "Time"
+                }
+                placeholder={prompt.placeholder}
+                disabled={busy}
+                onSend={(text) => void commit({ text })}
+              />
+            ) : null}
+            {prompt.input === "place" ? (
+              <View className="gap-3">
+                <AddressAutocomplete
+                  token={session.token}
+                  label={prompt.step === "destination" ? "Drop-off place" : "Place"}
+                  value={placeText}
+                  onChangeText={setPlaceText}
+                  selectedLocation={placeGeo}
+                  onLocationResolved={setPlaceGeo}
+                  onLocationCleared={() => setPlaceGeo(null)}
+                />
+                <AppButton
+                  label="Use this place"
+                  disabled={busy || placeText.trim().length < 2}
+                  onPress={() =>
+                    void commit({
+                      text: placeText.trim(),
+                      place: placeGeo
+                        ? {
+                            label: placeGeo.formattedAddress || placeText.trim(),
+                            line: placeGeo.addressLine1,
+                            area: placeGeo.addressLine2 ?? null,
+                            city: placeGeo.city,
+                            region: placeGeo.region,
+                            country: placeGeo.country?.length === 2 ? placeGeo.country : "ZW",
+                            lat: placeGeo.latitude,
+                            lng: placeGeo.longitude
+                          }
+                        : { label: placeText.trim(), country: "ZW" }
+                    })
+                  }
+                />
+              </View>
+            ) : null}
+          </>
+        )}
+        <View className="flex-row gap-3">
+          {prompt.allowBack && !confirmed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              disabled={busy}
+              onPress={() => void commit({ optionKey: "back" })}
+              className="min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-border"
+            >
+              <Text className="text-base font-bold text-ink">Back</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Start over"
+            disabled={busy}
+            onPress={startOver}
+            className="min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-border"
+          >
+            <Text className="text-base font-bold text-ink">Start over</Text>
+          </Pressable>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}

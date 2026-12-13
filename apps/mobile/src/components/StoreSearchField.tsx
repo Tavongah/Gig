@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Dimensions, Image, Keyboard, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -21,6 +21,7 @@ type PanelFrame = {
   left: number;
   width: number;
   maxHeight: number;
+  fieldTop?: number;
 };
 
 type SuggestionProduct = {
@@ -68,10 +69,10 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
   const [recent, setRecent] = useState<string[]>([]);
   const [active, setActive] = useState(-1);
   const [hiddenImages, setHiddenImages] = useState<Record<string, boolean>>({});
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [keyboardScreenY, setKeyboardScreenY] = useState<number | null>(null);
   const [panelFrame, setPanelFrame] = useState<PanelFrame | null>(null);
   const anchorRef = useRef<View>(null);
-  const { height: windowHeight } = useWindowDimensions();
+  const modalInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     setQ(initialQuery);
@@ -119,10 +120,14 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const show = Keyboard.addListener("keyboardDidShow", (event) => setKeyboardHeight(event.endCoordinates.height));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0));
+    const show = Keyboard.addListener("keyboardDidShow", (event) => setKeyboardScreenY(event.endCoordinates.screenY));
+    const change = Keyboard.addListener("keyboardDidChangeFrame", (event) => {
+      if (event.endCoordinates.height > 0) setKeyboardScreenY(event.endCoordinates.screenY);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardScreenY(null));
     return () => {
       show.remove();
+      change.remove();
       hide.remove();
     };
   }, []);
@@ -169,12 +174,18 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
         return;
       }
       node.measureInWindow?.((x, y, width, height) => {
-        const available = Math.max(96, windowHeight - keyboardHeight - (y + height) - PANEL_GAP * 2);
+        const screen = Dimensions.get("window");
+        const top = y + height + PANEL_GAP;
+        const limit = keyboardScreenY ?? screen.height;
+        const widthClamped = Math.max(0, Math.min(width, screen.width));
+        const left = Math.max(0, Math.min(x, Math.max(0, screen.width - widthClamped)));
+        const available = Math.max(120, limit - top - PANEL_GAP);
         setPanelFrame({
-          top: height,
-          left: 0,
-          width,
-          maxHeight: Math.min(PANEL_CAP, available)
+          top,
+          left,
+          width: widthClamped,
+          maxHeight: Math.min(PANEL_CAP, available),
+          fieldTop: y
         });
       });
     };
@@ -195,7 +206,14 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
       viewport?.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);
     };
-  }, [open, keyboardHeight, windowHeight, q, products.length]);
+  }, [open, keyboardScreenY, q, products.length]);
+
+  const nativeModalOpen = Platform.OS !== "web" && open && panelFrame != null;
+  useEffect(() => {
+    if (!nativeModalOpen) return;
+    const handle = setTimeout(() => modalInputRef.current?.focus(), 50);
+    return () => clearTimeout(handle);
+  }, [nativeModalOpen]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || !open || typeof document === "undefined") return;
@@ -366,53 +384,42 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
   );
 
   const suggestionPanel =
-    open && panelFrame ? (
+    Platform.OS === "web" && open && panelFrame ? (
       <View
         nativeID="duts-search-suggestions"
         accessibilityRole="menu"
         className="duts-search-panel rounded-2xl border border-border bg-card"
         style={
-          Platform.OS === "web"
-            ? ({
-                position: "fixed",
-                top: panelFrame.top,
-                left: panelFrame.left,
-                width: panelFrame.width,
-                maxHeight: panelFrame.maxHeight,
-                zIndex: 50,
-                backgroundColor: DUTS.card,
-                borderColor: DUTS.border,
-                overflow: "hidden"
-              } as object)
-            : {
-                position: "absolute" as const,
-                top: "100%" as const,
-                left: 0,
-                right: 0,
-                marginTop: PANEL_GAP,
-                maxHeight: panelFrame.maxHeight,
-                zIndex: 2,
-                backgroundColor: DUTS.card,
-                borderColor: DUTS.border,
-                overflow: "hidden" as const
-              }
+          {
+            position: "fixed",
+            top: panelFrame.top,
+            left: panelFrame.left,
+            width: panelFrame.width,
+            maxHeight: panelFrame.maxHeight,
+            zIndex: 50,
+            backgroundColor: DUTS.card,
+            borderColor: DUTS.border,
+            overflow: "hidden"
+          } as object
         }
       >
         {suggestionList}
       </View>
     ) : null;
 
-  return (
-    <View ref={anchorRef} nativeID="duts-store-search" style={{ position: "relative", zIndex: 2 }}>
+  function renderSearchControl(autoFocus: boolean) {
+    return (
       <View className="duts-search-field flex-row items-center rounded-full border border-border bg-surface px-3.5 py-2">
         <Ionicons name="search" size={18} color={DUTS.muted} />
         <TextInput
+          ref={autoFocus ? modalInputRef : undefined}
           value={q}
           onChangeText={(value) => {
             setQ(value);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          autoFocus={autoFocus}
           placeholder="Search DUTS"
           placeholderTextColor={DUTS.placeholder}
           className="ml-2 min-h-[44px] flex-1 text-base text-ink"
@@ -440,14 +447,78 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
           </Pressable>
         ) : null}
       </View>
-      {open && Platform.OS !== "web" ? (
-        <Pressable
-          accessibilityLabel="Close search suggestions"
-          onPress={() => setOpen(false)}
-          style={{ position: "absolute", top: "100%", left: 0, right: 0, height: panelFrame?.maxHeight ?? PANEL_CAP, zIndex: 1 }}
-        />
-      ) : null}
-      {Platform.OS === "web" ? mountSearchOverlay(suggestionPanel) : suggestionPanel}
+    );
+  }
+
+  const nativeSuggestions =
+    Platform.OS !== "web" && open && panelFrame ? (
+      <Modal
+        visible
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        presentationStyle="overFullScreen"
+        onRequestClose={() => {
+          setOpen(false);
+          setActive(-1);
+        }}
+        onShow={() => modalInputRef.current?.focus()}
+      >
+        <View style={{ flex: 1 }} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close search suggestions"
+            onPress={() => {
+              setOpen(false);
+              setActive(-1);
+            }}
+            style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              top: panelFrame.fieldTop ?? 0,
+              left: panelFrame.left,
+              width: panelFrame.width,
+              zIndex: 1,
+              elevation: 12
+            }}
+          >
+            {renderSearchControl(true)}
+          </View>
+          <View
+            nativeID="duts-search-suggestions"
+            accessibilityRole="menu"
+            className="duts-search-panel rounded-2xl border border-border bg-card"
+            style={{
+              position: "absolute",
+              top: panelFrame.top,
+              left: panelFrame.left,
+              width: panelFrame.width,
+              maxHeight: panelFrame.maxHeight,
+              zIndex: 2,
+              elevation: 24,
+              backgroundColor: DUTS.card,
+              borderColor: DUTS.border,
+              overflow: "hidden"
+            }}
+          >
+            {suggestionList}
+          </View>
+        </View>
+      </Modal>
+    ) : null;
+
+  return (
+    <View ref={anchorRef} collapsable={false} nativeID="duts-store-search" style={{ position: "relative", zIndex: 2 }}>
+      <View
+        accessibilityElementsHidden={Platform.OS !== "web" && open}
+        importantForAccessibility={Platform.OS !== "web" && open ? "no-hide-descendants" : "auto"}
+        pointerEvents={Platform.OS !== "web" && open ? "none" : "auto"}
+      >
+        {renderSearchControl(false)}
+      </View>
+      {Platform.OS === "web" ? mountSearchOverlay(suggestionPanel) : nativeSuggestions}
     </View>
   );
 }

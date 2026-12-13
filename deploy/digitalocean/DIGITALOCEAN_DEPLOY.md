@@ -359,7 +359,43 @@ Rollback: `deploy.sh` resets git to previous commit on failure.
 
 ---
 
-## 8. Backups
+## 8. Backups and controlled migrations
+
+Application containers **must not** migrate on boot. `MIGRATE_BEFORE_LISTEN` and `MIGRATE_ON_BOOT` default to `false`.
+
+**Backup (required before migrate):**
+
+```bash
+/opt/gigflow/deploy/digitalocean/scripts/backup-postgres.sh
+# Confirm /home/deploy/.gigflow/backup.status has result=success
+# Confirm gzip -t on the new gigflow_*.sql.gz
+```
+
+**One-shot migrate (owner-authorized, after backup):**
+
+```bash
+CONFIRM_MIGRATE=YES /opt/gigflow/deploy/digitalocean/scripts/migrate-deploy.sh
+```
+
+Equivalent compose form:
+
+```bash
+cd /opt/gigflow
+docker compose --env-file /opt/gigflow/.env.production \
+  -f deploy/digitalocean/docker-compose.prod.yml \
+  --profile migrate run --rm migrate
+```
+
+**Emergency migrate-on-boot only:** set `MIGRATE_BEFORE_LISTEN=true` in `/opt/gigflow/.env.production` for one restart, then set it back to `false`.
+
+**Restore is disaster-only** (does not un-migrate a healthy deploy):
+
+```bash
+/opt/gigflow/deploy/digitalocean/scripts/restore-postgres.sh \
+  /opt/gigflow/deploy/digitalocean/backups/gigflow_YYYYMMDD_HHMMSS.sql.gz
+```
+
+Application rollback is `deploy.sh` previous git SHA. It does not reverse Prisma migrations and does not decrement `sessionVersion`.
 
 **Automatic:** cron runs `backup-postgres.sh` daily at 03:15 UTC.
 

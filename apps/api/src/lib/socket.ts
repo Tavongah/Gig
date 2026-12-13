@@ -12,3 +12,7 @@ export function getSocketServer(): Server {
   }
   return socketServer;
 }
+
+export function peekSocketServer(): Server | null {
+  return socketServer;
+}

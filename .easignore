@@ -1,5 +1,6 @@
 # Mobile EAS builds only need apps/mobile + packages/*.
 # Excluding API/admin avoids npm ci trying to mkdir apps/api/node_modules (EACCES on EAS).
+# .easignore replaces .gitignore for the upload tarball.
 
 /apps/api
 /apps/admin
@@ -14,3 +15,18 @@
 /apps/*/dist
 /apps/*/build
 /packages/*/build
+/apps/mobile/dist-web
+/apps/mobile/firebase.config.json
+**/.local-private-storage/
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.mobileprovision
+**/*.sql
+**/*.sql.gz
+**/*.dump
+**/*.log
+/backups
+/__pycache__
+**/__pycache__
+/local-private-storage

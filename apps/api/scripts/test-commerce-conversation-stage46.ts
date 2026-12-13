@@ -2,6 +2,8 @@
  * Stage 4.6 conversation simulation suite.
  * Run: npm run test:commerce-conversation --workspace=@gigflow/api
  */
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
+import "./local-regression-guard-autorun.js";
 import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +19,7 @@ if (process.env.GIG_TEST_DATABASE_URL) {
 } else if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes("duts_gig_dev")) {
   process.env.DATABASE_URL = process.env.DATABASE_URL.replace(/\/[^/?]+(\?|$)/, "/duts_gig_dev$1");
 }
+assertLocalRegressionDatabase();
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);

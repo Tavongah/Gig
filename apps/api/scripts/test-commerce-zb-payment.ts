@@ -2,6 +2,7 @@
  * ZB Smile&Pay EcoCash USD launch tests (A–T).
  * Run: npx tsx scripts/test-commerce-zb-payment.ts
  */
+import "./local-regression-isolate.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

@@ -2,6 +2,7 @@
  * DUTS WhatsApp welcome + interactive customer UX.
  * Run: npm run test:whatsapp-interactive-ux --workspace=@gigflow/api
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

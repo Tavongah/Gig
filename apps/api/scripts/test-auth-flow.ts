@@ -1,8 +1,17 @@
 /**
- * Manual auth integration checks against a running API (default http://localhost:4000).
+ * Auth integration checks against a loopback API (default http://127.0.0.1:4000).
  * Run: npx tsx scripts/test-auth-flow.ts
  */
+import "./local-regression-isolate.js";
+import { installLocalTestNetworkGuard } from "./local-regression-guard.js";
+
 const API = process.env.API_URL ?? "http://127.0.0.1:4000/v1";
+const apiUrl = new URL(API);
+if (apiUrl.hostname !== "127.0.0.1" && apiUrl.hostname !== "localhost") {
+  console.error("REFUSED: authentication integration test only calls a loopback API.");
+  process.exit(1);
+}
+installLocalTestNetworkGuard();
 
 type Json = Record<string, unknown>;
 
@@ -22,9 +31,41 @@ function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
 }
 
-async function main() {
+function tokenClaims(token: string): { roles: string[]; accountStatus: string } {
+  const part = token.split(".")[1];
+  assert(Boolean(part), "token was not issued");
+  const claims = JSON.parse(Buffer.from(part!, "base64url").toString("utf8")) as {
+    roles?: string[];
+    accountStatus?: string;
+  };
+  assert(Array.isArray(claims.roles) && claims.roles.length > 0, "token is missing roles");
+  assert(typeof claims.accountStatus === "string" && claims.accountStatus.length > 0, "token is missing accountStatus");
+  return { roles: claims.roles!, accountStatus: claims.accountStatus! };
+}
+
+async function cleanupSyntheticUsers(emails: string[]) {
+  try {
+    const { assertLocalRegressionDatabase } = await import("./local-regression-guard.js");
+    assertLocalRegressionDatabase();
+    const { prisma } = await import("../src/config/prisma.js");
+    await prisma.user.deleteMany({ where: { email: { in: emails } } });
+    await prisma.$disconnect();
+  } catch (error) {
+    console.error("Synthetic auth cleanup failed:", error instanceof Error ? error.message : "unknown");
+  }
+}
+
+let createdEmails: string[] = [];
+
+async function main(): Promise<void> {
   const stamp = Date.now();
-  const customerEmail = `auth-test-${stamp}@example.com`;
+  const emails = [
+    `auth-test-${stamp}@example.com`,
+    `auth-test-other-${stamp}@example.com`,
+    `auth-worker-${stamp}@example.com`
+  ];
+  createdEmails = emails;
+  const customerEmail = emails[0]!;
   const customerPhone = `+1555${String(stamp).slice(-7)}`;
   const password = "TestPass123!";
 
@@ -49,6 +90,12 @@ async function main() {
   const token = register.body.token as string;
   const user = register.body.user as Json;
   assert(user.emailVerified === false, "new customer should require email verification");
+  const customerRoles = user.roles as string[];
+  assert(customerRoles.includes("CLIENT"), "customer registration should grant CLIENT");
+  assert(user.accountStatus === "ACTIVE", "customer registration should be ACTIVE");
+  const customerClaims = tokenClaims(token);
+  assert(customerClaims.roles.includes("CLIENT"), "customer token should include CLIENT");
+  assert(customerClaims.accountStatus === "ACTIVE", "customer token should be ACTIVE");
 
   console.log("2. Duplicate email prevention");
   const dupEmail = await request("/auth/register/customer", {
@@ -70,6 +117,12 @@ async function main() {
     body: JSON.stringify({ email: customerEmail, password })
   });
   assert(login.status === 200, "login should succeed for unverified user");
+  const loginUser = login.body.user as Json;
+  const loginToken = login.body.token as string;
+  assert((loginUser.roles as string[]).includes("CLIENT"), "customer login should keep CLIENT");
+  assert(loginUser.accountStatus === "ACTIVE", "customer login should keep ACTIVE");
+  const loginClaims = tokenClaims(loginToken);
+  assert(loginClaims.roles.includes("CLIENT") && loginClaims.accountStatus === "ACTIVE", "customer login token claims");
 
   console.log("4. Resend verification email");
   const resend = await request("/auth/verify-email/resend", {
@@ -98,7 +151,7 @@ async function main() {
   assert(verifiedUser.phoneVerified === true, "phone should be verified");
 
   console.log("6. Duplicate phone prevention");
-  const otherEmail = `auth-test-other-${stamp}@example.com`;
+  const otherEmail = emails[1]!;
   const otherRegister = await request("/auth/register/customer", {
     method: "POST",
     body: JSON.stringify({
@@ -139,7 +192,7 @@ async function main() {
   assert(createGig.status === 403, `unverified email customer should not post gigs (${createGig.status})`);
 
   console.log("8. Worker blocked from going online before verification + approval");
-  const workerEmail = `auth-worker-${stamp}@example.com`;
+  const workerEmail = emails[2]!;
   const workerPhone = `+1666${String(stamp).slice(-7)}`;
   const tinyJpeg =
     "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGfAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//Z";
@@ -169,6 +222,44 @@ async function main() {
   });
   assert(workerRegister.status === 201, `worker register failed: ${JSON.stringify(workerRegister.body)}`);
   const workerToken = workerRegister.body.token as string;
+  const workerUser = workerRegister.body.user as Json;
+  assert((workerUser.roles as string[]).includes("WORKER"), "worker registration should grant WORKER");
+  assert(workerUser.accountStatus === "PENDING_APPROVAL", "worker registration should stay pending");
+  const workerClaims = tokenClaims(workerToken);
+  assert(
+    workerClaims.roles.includes("WORKER") && workerClaims.accountStatus === "PENDING_APPROVAL",
+    "worker token claims"
+  );
+
+  console.log("9. Worker login");
+  const workerLogin = await request("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: workerEmail, password })
+  });
+  assert(workerLogin.status === 200, `worker login failed: ${workerLogin.status}`);
+  const workerLoginUser = workerLogin.body.user as Json;
+  const workerLoginClaims = tokenClaims(workerLogin.body.token as string);
+  assert((workerLoginUser.roles as string[]).includes("WORKER"), "worker login should keep WORKER");
+  assert(workerLoginUser.accountStatus === "PENDING_APPROVAL", "worker login should stay pending");
+  assert(workerLoginClaims.accountStatus === "PENDING_APPROVAL", "worker login token stays pending");
+
+  console.log("10. Suspended account cannot log in");
+  const { assertLocalRegressionDatabase } = await import("./local-regression-guard.js");
+  assertLocalRegressionDatabase();
+  const { prisma } = await import("../src/config/prisma.js");
+  const suspended = await prisma.user.update({
+    where: { email: customerEmail },
+    data: { accountStatus: "SUSPENDED" }
+  });
+  assert(suspended.email === customerEmail, "suspended only the synthetic customer");
+  const suspendedLogin = await request("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: customerEmail, password })
+  });
+  assert(suspendedLogin.status === 403, `suspended login should be refused (${suspendedLogin.status})`);
+  assert(suspendedLogin.body.code === "ACCOUNT_SUSPENDED", "suspended login code");
+  assert(suspendedLogin.body.token == null, "suspended login must not issue a token");
+  await prisma.$disconnect();
 
   const goOnline = await request("/workers/availability", {
     method: "PATCH",
@@ -187,7 +278,11 @@ async function main() {
   console.log("\nAll auth flow checks passed.");
 }
 
-main().catch((error) => {
-  console.error("\nAuth flow test failed:", error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error("\nAuth flow test failed:", error instanceof Error ? error.message : "unknown");
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await cleanupSyntheticUsers(createdEmails);
+  });

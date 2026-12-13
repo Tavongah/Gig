@@ -9,7 +9,13 @@
  * Run:
  *   DATABASE_URL=postgresql://postgres:...@localhost:5433/duts_gig_dev npm run test:delivery
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
+import {
+  assertLocalRegressionDatabase,
+  blankOutboundCredentials,
+  installLocalTestNetworkGuard
+} from "./local-regression-guard.js";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -36,6 +42,9 @@ if (process.env.GIG_TEST_DATABASE_URL) {
   console.log(`Rewriting DATABASE_URL to disposable DB: .../duts_gig_dev`);
   process.env.DATABASE_URL = rewritten;
 }
+assertLocalRegressionDatabase();
+blankOutboundCredentials();
+installLocalTestNetworkGuard();
 
 function assert(condition: unknown, message: string): void {
   if (!condition) throw new Error(message);
@@ -194,6 +203,7 @@ async function main() {
       workerProfile: {
         create: {
           bio: "Courier",
+          courierApprovalStatus: "APPROVED",
           availabilityStatus: "AVAILABLE",
           travelDistanceMiles: 25,
           currentLatitude: hararePickup.latitude,
@@ -217,6 +227,7 @@ async function main() {
       workerProfile: {
         create: {
           bio: "Offline",
+          courierApprovalStatus: "APPROVED",
           availabilityStatus: "OFFLINE",
           travelDistanceMiles: 25,
           currentLatitude: hararePickup.latitude,

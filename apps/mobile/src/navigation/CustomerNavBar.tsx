@@ -119,6 +119,9 @@ function customerItems(signedIn: boolean, cartCount: number): NavItem[] {
   return [
     { key: "Home", label: "Home", icon: "home-outline", iconFocused: "home" },
     { key: "Search", label: "Search", icon: "search-outline", iconFocused: "search" },
+    ...(signedIn
+      ? [{ key: "Orders", label: "Orders", icon: "receipt-outline" as const, iconFocused: "receipt" as const }]
+      : []),
     { key: "Cart", label: "Cart", icon: "cart-outline", iconFocused: "cart", badge: cartCount },
     signedIn
       ? { key: "Account", label: "Account", icon: "person-outline", iconFocused: "person" }
@@ -134,7 +137,7 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
 
   const current = state.routes[state.index]?.name ?? "";
   const signedIn = state.routeNames.includes("Account");
-  const activeKey = current === "Orders" ? "Account" : current;
+  const activeKey = current;
 
   return (
     <CustomerNavBar

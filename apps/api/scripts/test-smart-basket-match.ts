@@ -2,6 +2,8 @@
  * Smart Basket V1 ranking, coverage, security, and optional DB checks.
  * Run: npx tsx scripts/test-smart-basket-match.ts
  */
+import "./local-regression-guard-autorun.js";
+import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -218,6 +220,7 @@ async function dbSuite() {
     skipped.push("smart-basket DB (no DATABASE_URL)");
     return;
   }
+  assertLocalRegressionDatabase();
 
   try {
     const { prisma } = await import("../src/config/prisma.js");

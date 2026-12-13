@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Pressable, Text, View, type DimensionValue } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
 import { productCardMeta } from "../lib/storefront-ui";
@@ -130,24 +130,26 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
   }
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${product.name}, ${price}`}
+    <View
       className="duts-product-card overflow-hidden rounded-xl border border-border bg-card"
-      style={({ pressed }) => [
-        {
-          width: cardWidth,
-          shadowColor: "#111827",
-          shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.05,
-          shadowRadius: 6,
-          elevation: 1,
-          transform: [{ scale: !reduce && pressed ? 0.98 : 1 }]
-        }
-      ]}
+      style={{
+        width: cardWidth,
+        shadowColor: "#111827",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 6,
+        elevation: 1
+      }}
     >
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${product.name}, ${price}`}
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="box-none">
       <View
+        pointerEvents="none"
         className="duts-product-image-frame w-full items-center justify-center"
         style={{
           aspectRatio: 1,
@@ -190,7 +192,8 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
           </View>
         )}
       </View>
-      <View className="px-3 pb-3 pt-2.5">
+      <View className="px-3 pb-3 pt-2.5" pointerEvents="box-none">
+        <View pointerEvents="none">
         <Text className="text-[13px] font-bold leading-[18px] text-ink" numberOfLines={2} style={{ minHeight: 36 }}>
           {product.name}
         </Text>
@@ -201,8 +204,10 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         ) : (
           <View style={{ height: 16, marginTop: 4 }} />
         )}
-        <View className="mt-2 min-h-[32px] flex-row items-center justify-between gap-2">
+        </View>
+        <View className="mt-2 min-h-[32px] flex-row items-center justify-between gap-2" pointerEvents="box-none">
           <Text
+            pointerEvents="none"
             className={`min-w-0 flex-1 text-[13px] leading-4 ${purchasable ? "font-extrabold text-ink" : "font-medium text-muted"}`}
             numberOfLines={2}
           >
@@ -210,7 +215,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
           </Text>
           {showAdd ? (
             quantity > 0 ? (
-              <View className="shrink-0 flex-row items-center">
+              <View className="shrink-0 flex-row items-center" pointerEvents="auto">
                 <CardQtyButton
                   label={`Decrease ${product.name} quantity`}
                   icon="remove"
@@ -233,6 +238,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
                 />
               </View>
             ) : (
+              <View pointerEvents="auto">
               <CardQtyButton
                 label={`Add ${product.name}`}
                 icon="add"
@@ -241,11 +247,13 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
                   if (onAdd) onAdd();
                 }}
               />
+              </View>
             )
           ) : null}
         </View>
       </View>
-    </Pressable>
+      </View>
+    </View>
   );
 }
 

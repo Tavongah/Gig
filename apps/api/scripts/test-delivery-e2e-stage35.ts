@@ -10,7 +10,13 @@
  *   DATABASE_URL=.../duts_gig_dev ADMIN_SEED_PASSWORD=... npm run prisma:seed
  *   npm run test:delivery-e2e
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
+import {
+  assertLocalRegressionDatabase,
+  blankOutboundCredentials,
+  installLocalTestNetworkGuard
+} from "./local-regression-guard.js";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,6 +36,9 @@ if (process.env.GIG_TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.DATABASE_URL.replace(/\/[^/?]+(\?|$)/, "/duts_gig_dev$1");
   console.log("Rewriting DATABASE_URL → duts_gig_dev (never duts_whitelabel)");
 }
+assertLocalRegressionDatabase();
+blankOutboundCredentials();
+installLocalTestNetworkGuard();
 
 function assert(condition: unknown, message: string): void {
   if (!condition) throw new Error(message);
@@ -120,6 +129,7 @@ async function main() {
       workerProfile: {
         create: {
           bio: "Harare courier",
+          courierApprovalStatus: "APPROVED",
           availabilityStatus: "AVAILABLE",
           travelDistanceMiles: 15,
           hourlyRateCents: 2000,
@@ -149,6 +159,7 @@ async function main() {
       workerProfile: {
         create: {
           bio: "offline",
+          courierApprovalStatus: "APPROVED",
           availabilityStatus: "OFFLINE",
           travelDistanceMiles: 15,
           hourlyRateCents: 2000,

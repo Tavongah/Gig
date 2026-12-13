@@ -5,6 +5,7 @@
  * Asserts representative customer + merchant copy paths.
  * Not brittle on punctuation unless required.
  */
+import "./local-regression-isolate.js";
 import { config as loadEnv } from "dotenv";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

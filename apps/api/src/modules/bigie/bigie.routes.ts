@@ -1,0 +1,318 @@
+import { Router } from "express";
+import { UserRole } from "@prisma/client";
+import {
+  BIGIE_TRANSPORT_METHODS,
+  bigieCancelSchema,
+  bigieCompletionDisagreementSchema,
+  bigieCreateDraftSchema,
+  bigieCustodyReportSchema,
+  bigieDocumentUploadSchema,
+  bigieOfferAcceptSchema,
+  bigieOfferCreateSchema,
+  bigiePatchSchema,
+  bigieProviderSupportSchema,
+  bigieVehicleRegisterSchema,
+  parseBigieEnabled
+} from "@gigflow/shared";
+import { z } from "zod";
+import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { validateBody } from "../../middleware/validate.js";
+import { requireActiveBigieAccount, requireBigiePilot, requireBigieRateLimit } from "./bigie-guard.js";
+import { confirmBigieTask, createBigieDraft, getOwnBigieTask, listOwnBigieTasks, updateBigieDraft } from "./bigie.service.js";
+import { applyForHelper, getMyHelperProfile } from "./helper.service.js";
+import { applyForTransport } from "./transport.service.js";
+import { acceptBigieOffer, getHelperJob, listAcceptedHelperTasks, listHelperJobs, listMyOffers, submitBigieOffer } from "./offer.service.js";
+import { cancelBigieTask, confirmBigieCompletion, disagreeBigieCompletion, finishBigieTask, startBigieTask } from "./task-lifecycle.service.js";
+import { listMyVehicles, registerVehicle } from "./vehicle.service.js";
+import { listMyDocuments, streamDocument, uploadTransportDocument } from "./document.service.js";
+import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js";
+import { openProviderSupportReview } from "./support-review.service.js";
+
+export const bigieRouter = Router();
+
+const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT)];
+
+bigieRouter.use((_req, res, next) => {
+  if (!parseBigieEnabled(process.env.BIGIE_ENABLED)) {
+    res.status(404).json({ error: "Not found", code: "FEATURE_DISABLED" });
+    return;
+  }
+  next();
+});
+
+bigieRouter.use(requireAuth, requireRole(UserRole.CLIENT), requireBigiePilot, requireActiveBigieAccount);
+
+bigieRouter.post("/drafts", ...requireCustomer, validateBody(bigieCreateDraftSchema), async (req, res, next) => {
+  try {
+    const task = await createBigieDraft(req.auth!.userId, req.body.idempotencyKey);
+    res.status(201).json({ task });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.patch("/tasks/:id", ...requireCustomer, validateBody(bigiePatchSchema), async (req, res, next) => {
+  try {
+    const task = await updateBigieDraft(req.auth!.userId, String(req.params.id), req.body);
+    res.json({ task });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/confirm", ...requireCustomer, requireBigieRateLimit("task_confirm"), async (req, res, next) => {
+  try {
+    const task = await confirmBigieTask(req.auth!.userId, String(req.params.id));
+    res.json({ task });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/tasks", ...requireCustomer, async (req, res, next) => {
+  try {
+    const tasks = await listOwnBigieTasks(req.auth!.userId);
+    res.json({ tasks });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/tasks/:id", ...requireCustomer, async (req, res, next) => {
+  try {
+    const task = await getOwnBigieTask(req.auth!.userId, String(req.params.id));
+    res.json({ task });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/helpers/apply", ...requireCustomer, requireBigieRateLimit("helper_apply"), async (req, res, next) => {
+  try {
+    const profile = await applyForHelper(req.auth!.userId);
+    res.status(201).json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const transportApplySchema = z.object({ method: z.enum(BIGIE_TRANSPORT_METHODS) }).strict();
+
+bigieRouter.post("/helpers/transport", ...requireCustomer, requireBigieRateLimit("transport_apply"), validateBody(transportApplySchema), async (req, res, next) => {
+  try {
+    const result = await applyForTransport(req.auth!.userId, req.body.method);
+    res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/me", ...requireCustomer, async (req, res, next) => {
+  try {
+    const profile = await getMyHelperProfile(req.auth!.userId);
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/accepted", ...requireCustomer, async (req, res, next) => {
+  try {
+    const tasks = await listAcceptedHelperTasks(req.auth!.userId);
+    res.json(tasks);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/jobs", ...requireCustomer, async (req, res, next) => {
+  try {
+    const jobs = await listHelperJobs(req.auth!.userId, { limit: req.query.limit, cursor: req.query.cursor });
+    res.json(jobs);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/jobs/:taskId", ...requireCustomer, async (req, res, next) => {
+  try {
+    const job = await getHelperJob(req.auth!.userId, String(req.params.taskId));
+    res.json(job);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/offers", ...requireCustomer, requireBigieRateLimit("offer_submit"), validateBody(bigieOfferCreateSchema), async (req, res, next) => {
+  try {
+    const result = await submitBigieOffer(req.auth!.userId, String(req.params.id), req.body);
+    res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/offers/:offerId/accept", ...requireCustomer, validateBody(bigieOfferAcceptSchema), async (req, res, next) => {
+  try {
+    const task = await acceptBigieOffer(req.auth!.userId, String(req.params.id), String(req.params.offerId), req.body);
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/start", ...requireCustomer, async (req, res, next) => {
+  try {
+    const task = await startBigieTask(req.auth!.userId, String(req.params.id));
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/finish", ...requireCustomer, async (req, res, next) => {
+  try {
+    const task = await finishBigieTask(req.auth!.userId, String(req.params.id));
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/confirm-completion", ...requireCustomer, async (req, res, next) => {
+  try {
+    const task = await confirmBigieCompletion(req.auth!.userId, String(req.params.id));
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post(
+  "/tasks/:id/completion-disagreement",
+  ...requireCustomer,
+  validateBody(bigieCompletionDisagreementSchema),
+  async (req, res, next) => {
+    try {
+      const task = await disagreeBigieCompletion(req.auth!.userId, String(req.params.id), req.body.note);
+      res.json(task);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bigieRouter.post("/tasks/:id/cancel", ...requireCustomer, validateBody(bigieCancelSchema), async (req, res, next) => {
+  try {
+    const task = await cancelBigieTask(req.auth!.userId, String(req.params.id), req.body.reason);
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post(
+  "/helpers/vehicles",
+  ...requireCustomer,
+  requireBigieRateLimit("vehicle_register"),
+  validateBody(bigieVehicleRegisterSchema),
+  async (req, res, next) => {
+    try {
+      const result = await registerVehicle(req.auth!.userId, req.body);
+      res.status(result.created ? 201 : 200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bigieRouter.get("/helpers/vehicles", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await listMyVehicles(req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post(
+  "/helpers/documents",
+  ...requireCustomer,
+  requireBigieRateLimit("document_upload"),
+  validateBody(bigieDocumentUploadSchema),
+  async (req, res, next) => {
+    try {
+      res.status(201).json(await uploadTransportDocument(req.auth!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bigieRouter.get("/helpers/documents", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await listMyDocuments(req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/documents/:documentId/content", ...requireCustomer, async (req, res, next) => {
+  try {
+    const file = await streamDocument({
+      documentId: String(req.params.documentId),
+      actorId: req.auth!.userId,
+      admin: false
+    });
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", "attachment");
+    res.send(file.buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post(
+  "/tasks/:id/custody",
+  ...requireCustomer,
+  requireBigieRateLimit("custody_report"),
+  validateBody(bigieCustodyReportSchema),
+  async (req, res, next) => {
+    try {
+      res.status(201).json(await reportCustodyEvent(req.auth!.userId, String(req.params.id), req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bigieRouter.post("/tasks/:id/confirm-receipt", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await confirmCustomerReceipt(req.auth!.userId, String(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post(
+  "/tasks/:id/provider-support",
+  ...requireCustomer,
+  requireBigieRateLimit("provider_support"),
+  validateBody(bigieProviderSupportSchema),
+  async (req, res, next) => {
+    try {
+      res.json(await openProviderSupportReview(req.auth!.userId, String(req.params.id), req.body.reason, req.body.note));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bigieRouter.get("/offers/mine", ...requireCustomer, async (req, res, next) => {
+  try {
+    const offers = await listMyOffers(req.auth!.userId, { limit: req.query.limit, cursor: req.query.cursor });
+    res.json(offers);
+  } catch (error) {
+    next(error);
+  }
+});

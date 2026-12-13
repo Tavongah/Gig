@@ -23,6 +23,7 @@ import {
   releaseAuthorizedPayment
 } from "../payments/payment.service.js";
 import { creditWorkerForCompletedGig } from "../payments/worker-earnings.service.js";
+import { assertCourierApproval, recheckCourierAuthority } from "./courier-authority.js";
 
 const OPEN_FOR_INTEREST: GigStatus[] = [GigStatus.POSTED, GigStatus.SEARCHING_FOR_WORKER];
 const GPS_ARRIVAL_RADIUS_MILES = 0.3;
@@ -83,11 +84,19 @@ export async function expressWorkerInterest(
     include: { workerProfile: { include: { serviceCategories: true } } }
   });
 
-  if (!worker?.roles.includes(UserRole.WORKER) || worker.accountStatus !== AccountStatus.APPROVED) {
+  if (
+    !worker?.roles.includes(UserRole.WORKER) ||
+    worker.accountStatus === AccountStatus.SUSPENDED ||
+    !worker.workerProfile
+  ) {
     throw new AppError("FORBIDDEN", 403, "WORKER_NOT_APPROVED", { worker: "Worker account is not approved" });
   }
+  assertCourierApproval(worker.workerProfile.courierApprovalStatus);
 
-  await assertWorkerCanAcceptGigs(worker);
+  await assertWorkerCanAcceptGigs({
+    ...worker,
+    courierApprovalStatus: worker.workerProfile?.courierApprovalStatus ?? null
+  });
 
   const gig = await prisma.gig.findUnique({ where: { id: gigId }, include: { serviceCategory: true, client: true } });
   if (!gig || !OPEN_FOR_INTEREST.includes(gig.status)) {
@@ -144,7 +153,9 @@ export async function expressWorkerInterest(
     : 0;
   const estimatedArrivalMinutes = estimateResponseMinutes(distanceMiles);
 
-  const interest = await prisma.gigInterest.upsert({
+  const interest = await prisma.$transaction(async (tx) => {
+    await recheckCourierAuthority(tx, workerId, { delivery: isDelivery, gigId });
+    return tx.gigInterest.upsert({
     where: { gigId_workerId: { gigId, workerId } },
     create: {
       gigId,
@@ -185,6 +196,7 @@ export async function expressWorkerInterest(
         }
       }
     }
+    });
   });
 
   if (io) {
@@ -220,13 +232,16 @@ export async function expressWorkerInterest(
           })
         : null;
     if (commerce || sourceCheckout) {
-      const claimed = await prisma.gig.updateMany({
-        where: {
-          id: gigId,
-          assignedWorkerId: null,
-          status: { in: [GigStatus.POSTED, GigStatus.SEARCHING_FOR_WORKER] }
-        },
-        data: { assignedWorkerId: workerId }
+      const claimed = await prisma.$transaction(async (tx) => {
+        await recheckCourierAuthority(tx, workerId, { delivery: true, gigId });
+        return tx.gig.updateMany({
+          where: {
+            id: gigId,
+            assignedWorkerId: null,
+            status: { in: [GigStatus.POSTED, GigStatus.SEARCHING_FOR_WORKER] }
+          },
+          data: { assignedWorkerId: workerId }
+        });
       });
       if (claimed.count !== 1) {
         await prisma.gigInterest.updateMany({
@@ -450,24 +465,25 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
     select: { workerId: true }
   });
 
-  await prisma.$transaction([
-    prisma.gigInterest.updateMany({
+  await prisma.$transaction(async (tx) => {
+    await recheckCourierAuthority(tx, workerId, { delivery: gig.fulfillmentType === "DELIVERY", gigId });
+    await tx.gigInterest.updateMany({
       where: { gigId, workerId: { not: workerId }, status: GigInterestStatus.INTERESTED },
       data: { status: GigInterestStatus.REJECTED }
-    }),
-    prisma.gigInterest.update({
+    });
+    await tx.gigInterest.update({
       where: { id: interest.id },
       data: { status: GigInterestStatus.SELECTED }
-    }),
-    prisma.gig.update({
+    });
+    await tx.gig.update({
       where: { id: gigId },
       data: {
         status: GigStatus.WORKER_SELECTED,
         assignedWorkerId: workerId,
         workerPayoutCents: interest.offeredWorkerPayoutCents ?? gig.workerPayoutCents
       }
-    })
-  ]);
+    });
+  });
 
   if (io) {
     const isDelivery = gig.fulfillmentType === "DELIVERY";

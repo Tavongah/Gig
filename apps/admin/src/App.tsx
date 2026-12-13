@@ -3,6 +3,15 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CommercePilotPanel } from "./CommercePilotPanel";
 import { DutsCatalogPanel } from "./DutsCatalogPanel";
 import { CrossBorderPanel } from "./CrossBorderPanel";
+import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
+import {
+  BigieHelperApplicationsPanel,
+  BigieSupportPanel,
+  BigieTaskMonitorPanel,
+  BigieTransportReviewsPanel,
+  OperationalAlertsPanel,
+  NotificationHealthPanel
+} from "./BigieOperationsPanels";
 
 const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:4000/v1";
 const TOKEN_KEY = "gigflow_admin_token";
@@ -65,8 +74,19 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "cross-border";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "cross-border" | "operations";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
+type OperationsModule =
+  | "delivery-recovery"
+  | "bigie-support"
+  | "helper-reviews"
+  | "transport-reviews"
+  | "task-monitor"
+  | "ops-alerts"
+  | "notification-health"
+  | "disputes"
+  | "notifications"
+  | "audit";
 
 function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -284,6 +304,7 @@ export function App() {
   const [cancelGraceInput, setCancelGraceInput] = useState("5");
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [commerceSubTab, setCommerceSubTab] = useState<CommerceSubTab>("merchants");
+  const [operationsModule, setOperationsModule] = useState<OperationsModule>("delivery-recovery");
 
   useEffect(() => {
     async function validateSession(): Promise<void> {
@@ -345,6 +366,15 @@ export function App() {
     queryKey: ["admin-gigs"],
     queryFn: () => apiRequest<{ gigs: AdminGig[] }>("/admin/gigs"),
     enabled: authenticated && activeTab === "gigs"
+  });
+
+  const operationsQuery = useQuery({
+    queryKey: ["admin-operations"],
+    queryFn: () =>
+      apiRequest<{
+        modules: Array<{ id: OperationsModule; label: string; available: boolean; openCount?: number }>;
+      }>("/admin/operations"),
+    enabled: authenticated
   });
 
   const commerceOrdersQuery = useQuery({
@@ -519,12 +549,18 @@ export function App() {
               ["Users", "users"],
               ["Commerce", "commerce"],
               ["Cross-Border Orders", "cross-border"],
+              ["Operations", "operations"],
               ["Local Help", "gigs"]
             ] as const
           ).map(([label, tab]) => (
             <button key={tab} type="button" className={activeTab === tab ? "nav-active" : ""} onClick={() => setActiveTab(tab)}>
               {label}
               {tab === "pending" && pendingCount > 0 ? <span className="nav-badge">{pendingCount}</span> : null}
+              {tab === "operations" && (operationsQuery.data?.modules.find((m) => m.id === "delivery-recovery")?.openCount ?? 0) > 0 ? (
+                <span className="nav-badge">
+                  {operationsQuery.data?.modules.find((m) => m.id === "delivery-recovery")?.openCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
@@ -715,6 +751,69 @@ export function App() {
         ) : null}
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
+
+        {activeTab === "operations" ? (
+          <>
+            <div className="commerce-home-grid" data-testid="operations-modules">
+              {(operationsQuery.data?.modules ?? [
+                { id: "delivery-recovery" as const, label: "Delivery recovery", available: true },
+                { id: "bigie-support" as const, label: "Bigie support", available: true },
+                { id: "helper-reviews" as const, label: "Bigie helper applications", available: true },
+                { id: "transport-reviews" as const, label: "Bigie transport reviews", available: true },
+                { id: "task-monitor" as const, label: "Bigie task monitor", available: true },
+                { id: "ops-alerts" as const, label: "Operational alerts", available: true },
+                { id: "notification-health" as const, label: "Notification delivery", available: true },
+                { id: "disputes" as const, label: "Disputes", available: false },
+                { id: "notifications" as const, label: "Notifications", available: false },
+                { id: "audit" as const, label: "Audit", available: false }
+              ]).map((module) => (
+                <button
+                  key={module.id}
+                  type="button"
+                  data-testid={`ops-mod-${module.id}`}
+                  className={operationsModule === module.id ? "commerce-home-card active" : "commerce-home-card"}
+                  onClick={() => setOperationsModule(module.id)}
+                >
+                  <strong>{module.label}</strong>
+                  <span>
+                    {module.available
+                      ? `${module.openCount ?? 0} open`
+                      : "Unavailable in this stage"}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {operationsModule === "delivery-recovery" ? <DeliveryRecoveryPanel apiRequest={apiRequest} /> : null}
+            {operationsModule === "bigie-support" &&
+            operationsQuery.data?.modules.find((row) => row.id === "bigie-support")?.available !== false ? (
+              <BigieSupportPanel apiRequest={apiRequest} />
+            ) : null}
+            {operationsModule === "helper-reviews" &&
+            operationsQuery.data?.modules.find((row) => row.id === "helper-reviews")?.available !== false ? (
+              <BigieHelperApplicationsPanel apiRequest={apiRequest} />
+            ) : null}
+            {operationsModule === "transport-reviews" &&
+            operationsQuery.data?.modules.find((row) => row.id === "transport-reviews")?.available !== false ? (
+              <BigieTransportReviewsPanel apiRequest={apiRequest} />
+            ) : null}
+            {operationsModule === "task-monitor" &&
+            operationsQuery.data?.modules.find((row) => row.id === "task-monitor")?.available !== false ? (
+              <BigieTaskMonitorPanel apiRequest={apiRequest} />
+            ) : null}
+            {operationsModule === "ops-alerts" ? <OperationalAlertsPanel apiRequest={apiRequest} /> : null}
+            {operationsModule === "notification-health" ? <NotificationHealthPanel apiRequest={apiRequest} /> : null}
+            {operationsModule === "disputes" ||
+            operationsModule === "notifications" ||
+            operationsModule === "audit" ||
+            (operationsQuery.data?.modules.find((row) => row.id === operationsModule)?.available === false &&
+              operationsModule !== "delivery-recovery") ? (
+              <section className="panel">
+                <h2>Not available yet</h2>
+                <p className="muted">This operations module is reserved. Counts are not shown until the module is implemented.</p>
+              </section>
+            ) : null}
+          </>
+        ) : null}
 
         {activeTab === "commerce" ? (
           <>

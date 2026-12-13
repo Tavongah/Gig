@@ -1,7 +1,7 @@
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
 import type { Server } from "socket.io";
 import { env, resolveCorsOrigin } from "./config/env.js";
@@ -17,6 +17,7 @@ import { reviewRouter } from "./modules/reviews/review.routes.js";
 import { paymentRouter } from "./modules/payments/payment.routes.js";
 import { locationRouter } from "./modules/location/location.routes.js";
 import { pushRouter } from "./modules/notifications/push.routes.js";
+import { inboxRouter } from "./modules/notifications/inbox.routes.js";
 import { createWhatsAppRouter, commerceAdminRouter } from "./modules/whatsapp/whatsapp.routes.js";
 import { catalogAdminRouter } from "./modules/commerce/catalog.routes.js";
 import { sellerAdminRouter } from "./modules/commerce/seller.routes.js";
@@ -25,6 +26,9 @@ import { catalogMediaRouter } from "./modules/commerce/catalog-media.routes.js";
 import { customerCommerceRouter } from "./modules/commerce/customer-commerce.routes.js";
 import { createCommercePaymentsRouter } from "./modules/commerce/payments/payments.routes.js";
 import { createCrossBorderRouter, crossBorderAdminRouter } from "./modules/cross-border/routes.js";
+import { bigieRouter } from "./modules/bigie/bigie.routes.js";
+import { bigieAdminRouter } from "./modules/bigie/bigie-admin.routes.js";
+import { accountRouter } from "./modules/account/account.routes.js";
 import { raw } from "express";
 
 export function createApp(io: Server) {
@@ -34,7 +38,16 @@ export function createApp(io: Server) {
     app.set("trust proxy", 1);
   }
 
-  app.use(helmet());
+  // Helmet's default CORP same-origin blocks Expo web (another loopback origin)
+  // from reading API JSON. Production keeps same-origin; local/test allow
+  // cross-origin reads so the isolated Expo web client can talk to loopback API.
+  app.use(
+    helmet(
+      env.NODE_ENV === "production"
+        ? undefined
+        : { crossOriginResourcePolicy: { policy: "cross-origin" } }
+    )
+  );
 
   const corsOrigin = resolveCorsOrigin();
   app.use(
@@ -80,13 +93,28 @@ export function createApp(io: Server) {
 
   app.use("/v1/media", catalogMediaRouter);
 
+  const rateLimitMax =
+    env.NODE_ENV === "production"
+      ? 120
+      : Number.parseInt(process.env.RATE_LIMIT_MAX || "300", 10) || 300;
+  const rateLimitPrefix =
+    env.NODE_ENV === "production" ? "rl:" : process.env.RATE_LIMIT_KEY_PREFIX || "rl:";
+
   app.use(
     rateLimit({
       windowMs: 60_000,
-      limit: env.NODE_ENV === "production" ? 120 : 300,
+      limit: rateLimitMax,
       standardHeaders: true,
       legacyHeaders: false,
+      keyGenerator: (req) => {
+        if (env.NODE_ENV !== "production") {
+          const ns = req.header("x-duts-test-ns") ?? "";
+          if (/^[a-zA-Z0-9:_-]{1,80}$/.test(ns)) return `testns:${ns}`;
+        }
+        return ipKeyGenerator(req.ip ?? "127.0.0.1");
+      },
       store: new RedisStore({
+        prefix: rateLimitPrefix,
         sendCommand: (command: string, ...args: string[]) => redis.call(command, ...args) as Promise<number>
       })
     })
@@ -97,9 +125,11 @@ export function createApp(io: Server) {
   app.use("/v1/payments", paymentRouter);
   app.use("/v1/location", locationRouter);
   app.use("/v1/push", pushRouter);
+  app.use("/v1/notifications", inboxRouter);
   app.use("/v1/gigs", createGigRouter(io));
   app.use("/v1/workers", workerRouter);
   app.use("/v1", reviewRouter);
+  app.use("/v1/admin/bigie", bigieAdminRouter);
   app.use("/v1/admin", adminRouter);
   app.use("/v1/admin/cross-border", crossBorderAdminRouter);
   app.use("/v1/cross-border", createCrossBorderRouter());
@@ -110,6 +140,8 @@ export function createApp(io: Server) {
   app.use("/v1/commerce", sellerCustomerRouter);
   app.use("/v1/commerce/payments", createCommercePaymentsRouter());
   app.use("/v1/whatsapp", createWhatsAppRouter(io));
+  app.use("/v1/bigie", bigieRouter);
+  app.use("/v1/account", accountRouter);
 
   const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     const { status, body } = mapErrorToResponse(error);

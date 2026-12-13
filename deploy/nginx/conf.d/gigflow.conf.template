@@ -128,6 +128,19 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
+    # Public Android APK host. The website button stays "coming soon" until
+    # ANDROID_APK_URL points at a real HTTPS file here (or Spaces CDN).
+    location ^~ /downloads/ {
+        alias /var/www/downloads/;
+        autoindex off;
+        add_header X-Content-Type-Options nosniff;
+        types {
+            application/vnd.android.package-archive apk;
+            text/plain sha256;
+        }
+        default_type application/octet-stream;
+    }
+
     location /health {
         access_log off;
         return 200 "ok\n";

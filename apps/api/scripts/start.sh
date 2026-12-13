@@ -32,17 +32,26 @@ apply_migrations() {
   fi
 }
 
+# Default: never migrate on API boot. Owner runs a one-shot migrate job after backup.
+# Emergency opt-in: MIGRATE_BEFORE_LISTEN=true migrates, then starts.
+# Render-style opt-in: MIGRATE_ON_BOOT=true starts, then migrates.
 if [ "${MIGRATE_BEFORE_LISTEN:-false}" = "true" ]; then
-  echo "Applying migrations before the API accepts traffic..."
+  echo "Applying migrations before the API accepts traffic (MIGRATE_BEFORE_LISTEN=true)..."
   apply_migrations
   node scripts/assert-delivery-estimate-columns.mjs
   echo "Migrations complete. Starting API server on port ${PORT:-4000}..."
   exec node dist/server.js
 fi
 
-echo "Starting API server on port ${PORT:-4000} (before migrations for Render health checks)..."
-node dist/server.js &
-SERVER_PID=$!
-apply_migrations
-echo "Migrations complete. API running (pid ${SERVER_PID})."
-wait "$SERVER_PID"
+if [ "${MIGRATE_ON_BOOT:-false}" = "true" ]; then
+  echo "Starting API server on port ${PORT:-4000} (MIGRATE_ON_BOOT=true, then migrate)..."
+  node dist/server.js &
+  SERVER_PID=$!
+  apply_migrations
+  echo "Migrations complete. API running (pid ${SERVER_PID})."
+  wait "$SERVER_PID"
+  exit $?
+fi
+
+echo "Starting API server on port ${PORT:-4000} without boot migrations."
+exec node dist/server.js

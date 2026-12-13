@@ -52,6 +52,14 @@ import { CommerceOrderDetailScreen } from "../screens/commerce/CommerceOrderDeta
 import { ShopSouthAfricaScreen } from "../screens/commerce/ShopSouthAfricaScreen";
 import { CrossBorderPayScreen } from "../screens/commerce/CrossBorderPayScreen";
 import { CrossBorderTrackScreen } from "../screens/commerce/CrossBorderTrackScreen";
+import { BigieChatScreen } from "../screens/bigie/BigieChatScreen";
+import { BigieRequestsScreen } from "../screens/bigie/BigieRequestsScreen";
+import { HelperApplyScreen } from "../screens/bigie/HelperApplyScreen";
+import { CourierApplyScreen } from "../screens/shared/CourierApplyScreen";
+import { HelperJobScreen } from "../screens/bigie/HelperJobScreen";
+import { HelperJobsScreen } from "../screens/bigie/HelperJobsScreen";
+import { HelperOffersScreen } from "../screens/bigie/HelperOffersScreen";
+import { HelperAcceptedScreen } from "../screens/bigie/HelperAcceptedScreen";
 import type { RootStackParamList } from "./types";
 import { useSessionStore } from "../stores/session.store";
 import { APP_NAME } from "../lib/brand";
@@ -61,6 +69,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function RoleTabs() {
   const activeRole = useSessionStore((state) => state.activeRole);
+  // WorkerTabs stays for worker-only accounts. Dual-role customers keep ClientTabs
+  // mounted; Courier Center is nested under Account so the cart is not unmounted.
   return activeRole === "WORKER" ? <WorkerTabs key="worker" /> : <ClientTabs key="client" />;
 }
 
@@ -138,6 +148,14 @@ export function AppNavigator() {
       <Stack.Screen name="ShopSouthAfrica" component={ShopSouthAfricaScreen} options={{ title: "Shop from South Africa" }} />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
+      <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />
+      <Stack.Screen name="BigieRequests" component={BigieRequestsScreen} options={{ title: "My Requests" }} />
+      <Stack.Screen name="HelperApply" component={HelperApplyScreen} options={{ title: "Helper application" }} />
+      <Stack.Screen name="CourierApply" component={CourierApplyScreen} options={{ title: "Courier application" }} />
+      <Stack.Screen name="HelperJobs" component={HelperJobsScreen} options={{ title: "Helper Jobs" }} />
+      <Stack.Screen name="HelperJob" component={HelperJobScreen} options={{ title: "Helper job" }} />
+      <Stack.Screen name="HelperOffers" component={HelperOffersScreen} options={{ title: "My Offers" }} />
+      <Stack.Screen name="HelperAccepted" component={HelperAcceptedScreen} options={{ title: "My Accepted Tasks" }} />
     </Stack.Navigator>
   );
 }

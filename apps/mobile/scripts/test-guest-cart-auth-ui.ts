@@ -6,7 +6,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cartShopKey, cartsConflict, mergeSameShopCart, planCartClaim } from "../src/lib/cart-claim";
+import {
+  cartAlreadyClaimed,
+  cartShopKey,
+  cartsConflict,
+  guestCartClaimIdentity,
+  mergeSameShopCart,
+  planCartClaim,
+  rememberClaimedIdentity
+} from "../src/lib/cart-claim";
 
 const src = join(__dirname, "..", "src");
 const read = (rel: string) => readFileSync(join(src, rel), "utf8");
@@ -151,6 +159,59 @@ assert.equal(merged.lines[0]?.quantity, 3);
 assert.equal(merged.lines[0]?.unitPriceCents, 120);
 assert.equal(merged.merchantId, "shop-a");
 assert.equal(cartShopKey(merged), "shop:shop-a");
+
+const sourdough = {
+  lines: [
+    {
+      productId: "sourdough",
+      flavorOptionId: null,
+      quantity: 2,
+      unitPriceCents: 350,
+      merchantId: "shop-a",
+      merchantName: "Bakery",
+      name: "Artisan Sourdough",
+      imageUrl: null,
+      sizeLabel: null
+    }
+  ],
+  merchantId: "shop-a",
+  merchantName: "Bakery"
+};
+const guestId = guestCartClaimIdentity(sourdough);
+assert.equal(guestCartClaimIdentity(sourdough), guestId);
+assert.equal(cartAlreadyClaimed([], guestId), false);
+assert.equal(cartAlreadyClaimed(rememberClaimedIdentity([], guestId), guestId), true);
+const secondClaimOfSameGuest = cartAlreadyClaimed(rememberClaimedIdentity([], guestId), guestId)
+  ? sourdough
+  : mergeSameShopCart(sourdough, sourdough);
+assert.equal(secondClaimOfSameGuest.lines[0]?.quantity, 2);
+const independentAccount = mergeSameShopCart(
+  {
+    lines: [
+      {
+        productId: "milk",
+        flavorOptionId: null,
+        quantity: 1,
+        unitPriceCents: 200,
+        merchantId: "shop-a",
+        merchantName: "Bakery",
+        name: "Milk",
+        imageUrl: null,
+        sizeLabel: null
+      }
+    ],
+    merchantId: "shop-a",
+    merchantName: "Bakery"
+  },
+  sourdough
+);
+assert.equal(independentAccount.lines.length, 2);
+assert.equal(independentAccount.lines.find((line) => line.productId === "sourdough")?.quantity, 2);
+assert.ok(store.includes("claimGuestCart"), "login claim consults the server ledger");
+assert.ok(store.includes("claimGuestCartDurable"), "flag-on login claims a durable guest UUID");
+assert.ok(store.includes("newDurableGuestCartId"), "guest baskets persist a random UUID");
+assert.ok(store.includes("alreadyClaimed"), "second claim of the same guest identity is a no-op");
+assert.ok(store.includes("claimedGuestIds"), "account cart remembers claimed guest identities");
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
 assert.ok(home.includes("pendingCheckout"), "existing checkout return flag remains");

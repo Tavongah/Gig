@@ -13,17 +13,24 @@ export function isCustomerUser(user: ApiUser): boolean {
 }
 
 export function isApprovedWorker(user: ApiUser): boolean {
-  return isWorkerUser(user) && user.accountStatus === "APPROVED";
+  return (
+    isWorkerUser(user) &&
+    user.accountStatus !== "SUSPENDED" &&
+    user.workerProfile?.courierApprovalStatus === "APPROVED"
+  );
 }
 
 export function workerGateStatus(user: ApiUser): "approved" | "pending" | "rejected" | "suspended" | null {
   if (!isWorkerUser(user)) {
     return null;
   }
-  switch (user.accountStatus) {
+  if (user.accountStatus === "SUSPENDED") {
+    return "suspended";
+  }
+  switch (user.workerProfile?.courierApprovalStatus) {
     case "APPROVED":
       return "approved";
-    case "PENDING_APPROVAL":
+    case "PENDING":
       return "pending";
     case "REJECTED":
       return "rejected";
@@ -34,7 +41,16 @@ export function workerGateStatus(user: ApiUser): "approved" | "pending" | "rejec
   }
 }
 
+/**
+ * Shell choice only. Does not write User.defaultRole.
+ * A user who can shop stays in the shopping shell, including an approved
+ * dual-role courier whose stored defaultRole is still WORKER.
+ * Worker-only accounts (no CLIENT) keep WorkerTabs.
+ */
 export function defaultActiveRole(user: ApiUser): "CLIENT" | "WORKER" {
+  if (isCustomerUser(user)) {
+    return "CLIENT";
+  }
   if (user.defaultRole === "WORKER" && isWorkerUser(user)) {
     return "WORKER";
   }
@@ -69,7 +85,12 @@ export function canCustomerPostGigs(user: ApiUser): boolean {
 }
 
 export function canWorkerGoOnline(user: ApiUser): boolean {
-  return Boolean(user.emailVerified && user.profileCompleted && user.accountStatus === "APPROVED");
+  return Boolean(
+    user.emailVerified &&
+      user.profileCompleted &&
+      user.accountStatus !== "SUSPENDED" &&
+      user.workerProfile?.courierApprovalStatus === "APPROVED"
+  );
 }
 
 /** True when the user has no avatar — informational only; not a courier eligibility gate. */

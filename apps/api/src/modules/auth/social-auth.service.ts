@@ -32,22 +32,33 @@ export async function loginWithSocialProvider(input: SocialLoginInput) {
     intendedRole === UserRole.WORKER ? AccountStatus.PENDING_APPROVAL : AccountStatus.ACTIVE;
 
   let user = await prisma.user.findFirst({
-    where: {
-      OR: [{ firebaseUid: decoded.uid }, { email }]
-    },
+    where: { firebaseUid: decoded.uid },
     include: userInclude
   });
 
-  if (user && user.firebaseUid && user.firebaseUid !== decoded.uid && user.authProvider !== AuthProvider.EMAIL) {
-    throw new AppError("ACCOUNT_EXISTS", 409, "ACCOUNT_EXISTS", {
-      email: "An account already exists with this email."
+  if (!user && hasProviderEmail) {
+    const byEmail = await prisma.user.findUnique({
+      where: { email },
+      include: userInclude
     });
-  }
-
-  if (user && user.authProvider === AuthProvider.EMAIL && !user.firebaseUid) {
-    throw new AppError("EMAIL_IN_USE", 409, "EMAIL_IN_USE", {
-      email: "This email is registered with a password. Sign in with email instead."
-    });
+    if (byEmail) {
+      if (byEmail.authProvider === AuthProvider.EMAIL && !byEmail.firebaseUid) {
+        throw new AppError("EMAIL_IN_USE", 409, "EMAIL_IN_USE", {
+          email: "This email is registered with a password. Sign in with email instead."
+        });
+      }
+      if (!decoded.email_verified || !byEmail.emailVerified) {
+        throw new AppError("ACCOUNT_EXISTS", 409, "ACCOUNT_EXISTS", {
+          email: "An account already exists with this email."
+        });
+      }
+      if (byEmail.firebaseUid && byEmail.firebaseUid !== decoded.uid) {
+        throw new AppError("ACCOUNT_EXISTS", 409, "ACCOUNT_EXISTS", {
+          email: "An account already exists with this email."
+        });
+      }
+      user = byEmail;
+    }
   }
 
   if (!user) {
@@ -76,7 +87,8 @@ export async function loginWithSocialProvider(input: SocialLoginInput) {
                   platformRulesAgreed: true,
                   backgroundCheckConsent: true,
                   governmentIdAcknowledged: true,
-                  proofOfAddressAcknowledged: true
+                  proofOfAddressAcknowledged: true,
+                  courierApprovalStatus: "PENDING"
                 }
               }
             }

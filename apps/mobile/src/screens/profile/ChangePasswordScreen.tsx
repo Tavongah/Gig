@@ -1,26 +1,22 @@
 import { useState } from "react";
 import { Alert, ScrollView, Text } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { changePasswordSchema } from "@gigflow/shared";
 import { DutsCard } from "../../components/DutsCard";
 import { FormInput } from "../../components/FormInput";
 import { LoadingButton } from "../../components/LoadingButton";
 import { Screen } from "../../components/Screen";
 import { api, ApiValidationError } from "../../lib/api";
-import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
 
-type Nav = NativeStackNavigationProp<RootStackParamList, "ChangePassword">;
-
 export function ChangePasswordScreen() {
-  const navigation = useNavigation<Nav>();
-  const session = useSessionStore((state) => state.session)!;
+  const session = useSessionStore((state) => state.session);
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  if (!session) return null;
+  const token = session.token;
 
   async function handleSave(): Promise<void> {
     const parsed = changePasswordSchema.safeParse({ currentPassword, password, confirmPassword });
@@ -37,10 +33,9 @@ export function ChangePasswordScreen() {
     setSaving(true);
     setFieldErrors({});
     try {
-      await api.changePassword(parsed.data, session.token);
-      Alert.alert("Password updated", "Your password was changed.", [
-        { text: "OK", onPress: () => navigation.goBack() }
-      ]);
+      await api.changePassword(parsed.data, token);
+      await useSessionStore.getState().clearSessionAfterCredentialChange();
+      Alert.alert("Password updated", "Sign in again on this and any other device.");
     } catch (error) {
       if (error instanceof ApiValidationError) {
         setFieldErrors(error.fieldErrors);

@@ -1,6 +1,6 @@
 import "./global.css";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NavigationContainer } from "@react-navigation/native";
 import {
@@ -29,6 +29,8 @@ import { isWorkerUser, workerGateStatus, needsEmailVerification, needsProfileCom
 import { EmailVerificationScreen } from "./src/screens/auth/EmailVerificationScreen";
 import { CompleteProfileScreen } from "./src/screens/auth/CompleteProfileScreen";
 import { appLinkingPrefixes } from "./src/lib/linking";
+import { bigieLinkScreens, useBigieFlag } from "./src/lib/bigie-flag";
+import { disconnectSocket } from "./src/hooks/useSocket";
 import { claimCartAfterLogin, hydrateCommerceCart } from "./src/stores/commerce-cart.store";
 import { hydrateDesiredBasket } from "./src/stores/desired-basket.store";
 import { WebCartConfirm } from "./src/components/WebCartConfirm";
@@ -92,7 +94,15 @@ const appLinking = {
           Search: "search",
           Orders: "orders",
           Cart: "cart",
-          Account: "account"
+          Account: {
+            path: "account",
+            screens: {
+              AccountHome: "",
+              CourierCenter: "courier",
+              CourierNearby: "courier/nearby",
+              CourierEarnings: "courier/earnings"
+            }
+          }
         }
       },
       ProductSearch: "products",
@@ -108,6 +118,12 @@ const appLinking = {
       BasketMatch: "select-shop",
       ForgotPassword: "forgot-password",
       ResetPassword: resetPasswordLink,
+      DeliveryJob: {
+        path: "delivery/:gigId",
+        parse: {
+          gigId: (value: string) => value
+        }
+      },
       PaymentSuccess: {
         path: "payment-success",
         parse: {
@@ -149,9 +165,25 @@ function LoadingShell() {
 function Shell() {
   const session = useSessionStore((state) => state.session);
   const hydrated = useSessionStore((state) => state.hydrated);
+  const { enabled: bigieEnabled } = useBigieFlag();
+  const guestLinkingConfig = useMemo(
+    () => ({
+      ...guestLinking,
+      config: { screens: { ...guestLinking.config.screens, ...bigieLinkScreens(bigieEnabled) } }
+    }),
+    [bigieEnabled]
+  );
+  const appLinkingConfig = useMemo(
+    () => ({
+      ...appLinking,
+      config: { screens: { ...appLinking.config.screens, ...bigieLinkScreens(bigieEnabled) } }
+    }),
+    [bigieEnabled]
+  );
   const activeRole = useSessionStore((state) => state.activeRole);
   const bootstrap = useSessionStore((state) => state.bootstrap);
   const hadSession = useRef<boolean | null>(null);
+  const hadUserId = useRef<string | null>(null);
   usePushRegistration();
 
   useEffect(() => {
@@ -165,16 +197,19 @@ function Shell() {
   useEffect(() => {
     if (!hydrated) return;
     const now = Boolean(session);
+    const userId = session?.user.id ?? null;
+    if (hadUserId.current && userId && hadUserId.current !== userId) {
+      queryClient.clear();
+    }
     if (hadSession.current === true && !now) {
-      queryClient.removeQueries({ queryKey: ["worker-earnings"] });
-      queryClient.removeQueries({ queryKey: ["nearby-gigs"] });
-      queryClient.removeQueries({ queryKey: ["my-gigs"] });
-      queryClient.removeQueries({ queryKey: ["worker-matching-list"] });
+      queryClient.clear();
+      disconnectSocket();
     }
     if (hadSession.current === false && now && session?.user.id) {
-      void claimCartAfterLogin(session.user.id);
+      void claimCartAfterLogin(session.user.id, session.token);
     }
     hadSession.current = now;
+    hadUserId.current = userId;
   }, [hydrated, session, session?.user.id]);
 
   useEffect(() => {
@@ -195,7 +230,7 @@ function Shell() {
 
   if (!session) {
     return (
-      <NavigationContainer linking={guestLinking}>
+      <NavigationContainer linking={guestLinkingConfig}>
         <GuestAppNavigator />
       </NavigationContainer>
     );
@@ -223,13 +258,10 @@ function Shell() {
     if (gate === "rejected") {
       return <RejectedScreen />;
     }
-    if (gate === "suspended") {
-      return <SuspendedScreen />;
-    }
   }
 
   return (
-    <NavigationContainer linking={appLinking}>
+    <NavigationContainer linking={appLinkingConfig}>
       <AppNavigator />
     </NavigationContainer>
   );

@@ -3,6 +3,7 @@
  * Creates only stamped test rows and deletes them. Does not enable customer fulfillment.
  * Run from apps/api: npx tsx scripts/test-seller-marketplace.ts
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

@@ -2,6 +2,7 @@ import { NotificationChannel, NotificationStatus, Prisma } from "@prisma/client"
 import { brandSanitizeText } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import type { NotificationPayload } from "../realtime/realtime.service.js";
+import { notificationTransportMode, recordMockDelivery, refusePaidSmsFallback } from "./mock-transport.js";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_TOKEN_PREFIX = "ExponentPushToken[";
@@ -27,12 +28,14 @@ export async function registerDevicePushToken(userId: string, input: RegisterPus
       userId,
       token,
       platform: input.platform,
-      enabled: true
+      enabled: true,
+      disabledAt: null
     },
     update: {
       userId,
       platform: input.platform,
       enabled: true,
+      disabledAt: null,
       updatedAt: new Date()
     }
   });
@@ -45,7 +48,7 @@ export async function unregisterDevicePushToken(userId: string, token: string) {
   }
   await prisma.devicePushToken.update({
     where: { token: token.trim() },
-    data: { enabled: false }
+    data: { enabled: false, disabledAt: new Date() }
   });
   return { ok: true as const };
 }
@@ -53,7 +56,7 @@ export async function unregisterDevicePushToken(userId: string, token: string) {
 export async function disableAllPushTokensForUser(userId: string): Promise<void> {
   await prisma.devicePushToken.updateMany({
     where: { userId, enabled: true },
-    data: { enabled: false }
+    data: { enabled: false, disabledAt: new Date() }
   });
 }
 
@@ -61,25 +64,71 @@ async function markInvalidTokens(tokens: string[]): Promise<void> {
   if (tokens.length === 0) return;
   await prisma.devicePushToken.updateMany({
     where: { token: { in: tokens } },
-    data: { enabled: false }
+    data: { enabled: false, disabledAt: new Date() }
   });
 }
 
-/**
- * Send Expo push notifications to all enabled devices for a user.
- * Never throws — push failures must not break socket delivery.
- */
-export async function sendPushToUser(userId: string, payload: NotificationPayload): Promise<void> {
-  try {
-    const title = brandSanitizeText(payload.title);
-    const body = brandSanitizeText(payload.body);
-    const devices = await prisma.devicePushToken.findMany({
-      where: { userId, enabled: true },
-      select: { token: true }
-    });
-    if (devices.length === 0) return;
+function lockScreenCopy(payload: NotificationPayload): { title: string; body: string } {
+  return {
+    title: brandSanitizeText(payload.title).slice(0, 80),
+    body: brandSanitizeText(payload.body).slice(0, 120)
+  };
+}
 
-    const messages = devices.map((device) => ({
+/**
+ * Mock by default. Live Expo is never used during local J5.
+ * Failed mock push does not send SMS.
+ */
+export async function sendPushToUser(
+  userId: string,
+  payload: NotificationPayload,
+  options?: { persistPushRow?: boolean; recheckOwnership?: boolean }
+): Promise<void> {
+  try {
+    const { title, body } = lockScreenCopy(payload);
+    const devices = await prisma.devicePushToken.findMany({
+      where: {
+        userId,
+        enabled: true,
+        disabledAt: null
+      },
+      select: { token: true, userId: true }
+    });
+    const owned = options?.recheckOwnership === false
+      ? devices
+      : devices.filter((device) => device.userId === userId);
+
+    if (notificationTransportMode() !== "live" || owned.length === 0) {
+      recordMockDelivery({
+        kind: "push",
+        userId,
+        title,
+        body,
+        type: payload.type,
+        status: "mocked",
+        reason: owned.length === 0 ? "no-enabled-device" : "mock-transport"
+      });
+      if (options?.persistPushRow !== false) {
+        await prisma.notification.create({
+          data: {
+            userId,
+            gigId: payload.gigId,
+            channel: NotificationChannel.PUSH,
+            status: NotificationStatus.SENT,
+            title,
+            body,
+            payload: {
+              type: payload.type,
+              gigId: payload.gigId ?? null,
+              transport: "mock"
+            } as Prisma.InputJsonValue
+          }
+        });
+      }
+      return;
+    }
+
+    const messages = owned.map((device) => ({
       to: device.token,
       sound: "default" as const,
       title,
@@ -111,27 +160,31 @@ export async function sendPushToUser(userId: string, payload: NotificationPayloa
       if (ticket?.status === "error") {
         const err = ticket.details?.error ?? ticket.message ?? "";
         if (err === "DeviceNotRegistered" || err.includes("not a registered")) {
-          invalid.push(devices[i]!.token);
+          invalid.push(owned[i]!.token);
         }
       }
     }
     await markInvalidTokens(invalid);
+    if (!response.ok) refusePaidSmsFallback();
 
-    await prisma.notification.create({
-      data: {
-        userId,
-        gigId: payload.gigId,
-        channel: NotificationChannel.PUSH,
-        status: response.ok ? NotificationStatus.SENT : NotificationStatus.FAILED,
-        title,
-        body,
-        payload: {
-          type: payload.type,
-          gigId: payload.gigId ?? null
-        } as Prisma.InputJsonValue
-      }
-    });
+    if (options?.persistPushRow !== false) {
+      await prisma.notification.create({
+        data: {
+          userId,
+          gigId: payload.gigId,
+          channel: NotificationChannel.PUSH,
+          status: response.ok ? NotificationStatus.SENT : NotificationStatus.FAILED,
+          title,
+          body,
+          payload: {
+            type: payload.type,
+            gigId: payload.gigId ?? null
+          } as Prisma.InputJsonValue
+        }
+      });
+    }
   } catch (error) {
+    refusePaidSmsFallback();
     console.warn("[push] sendPushToUser failed", userId, error);
   }
 }

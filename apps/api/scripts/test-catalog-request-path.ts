@@ -1,6 +1,7 @@
 /**
  * Phase C1 — a customer can request the DUTS catalog before any merchant is nearby.
  */
+import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

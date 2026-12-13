@@ -166,6 +166,41 @@ export const changePasswordSchema = z
     path: ["password"]
   });
 
+/**
+ * Same-account courier application for an existing customer.
+ * Does not collect a password, email, or role. Phase-1 transport only.
+ */
+export const courierApplySchema = z
+  .object({
+    bio: z.string().trim().min(20, "Bio must be at least 20 characters").max(500),
+    serviceCategoryIds: z.array(z.string().uuid()).min(1, "Select at least one service"),
+    city: z.string().trim().min(2, "City is required").max(80),
+    serviceArea: z.string().trim().min(2, "Service area is required").max(120),
+    travelDistanceMiles: z.number().min(1).max(MAX_WORKER_TRAVEL_MILES),
+    workExperience: z.string().trim().min(10, "Work experience is required").max(500),
+    hourlyRateCents: z.number().int().min(1000).max(50000).optional(),
+    minJobAmountCents: z.number().int().min(1000).max(100000).default(5000),
+    hasVehicle: z.boolean().default(false),
+    governmentIdAcknowledged: z.literal(true, {
+      error: "Government ID acknowledgment is required"
+    }),
+    proofOfAddressAcknowledged: z.literal(true, {
+      error: "Proof of address acknowledgment is required"
+    }),
+    platformRulesAgreed: z.literal(true, {
+      error: "You must agree to platform rules"
+    }),
+    backgroundCheckConsent: z.literal(true, {
+      error: "Background check consent is required"
+    }),
+    transportMode: z.enum(["WALKING", "BICYCLE", "PUBLIC_TRANSPORT"], {
+      error: "Choose Walking, Bicycle, or Public Transport."
+    })
+  })
+  .strict();
+
+export type CourierApplyInput = z.infer<typeof courierApplySchema>;
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CustomerRegisterInput = z.infer<typeof customerRegisterSchema>;
 export type WorkerRegisterInput = z.infer<typeof workerRegisterSchema>;

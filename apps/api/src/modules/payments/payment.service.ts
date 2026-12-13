@@ -1302,9 +1302,12 @@ export async function releaseWorkerPayment(gigId: string): Promise<{
 }
 
 export async function assertWorkerCanAcceptGigs(workerId: string): Promise<void> {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: workerId } });
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: workerId },
+    include: { workerProfile: { select: { courierApprovalStatus: true } } }
+  });
   const { assertWorkerCanAcceptGigs: assertAccess } = await import("../auth/access.service.js");
-  assertAccess(user);
+  assertAccess({ ...user, courierApprovalStatus: user.workerProfile?.courierApprovalStatus ?? null });
 }
 
 export async function assertGigIsPaid(gigId: string): Promise<void> {

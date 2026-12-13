@@ -1,15 +1,22 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { z } from "zod";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { RedisStore } from "rate-limit-redis";
 import { env } from "../../config/env.js";
+import { redis } from "../../config/redis.js";
 import { isFirebaseConfigured } from "../../lib/firebase-admin.js";
-import { requireAuth } from "../../middleware/auth.js";
+import jwt from "jsonwebtoken";
+import { requireAuth, requireLogoutAuth } from "../../middleware/auth.js";
+import { denyAccessToken } from "./token-denylist.js";
+import { disconnectSocketsForAccessToken } from "../realtime/realtime.service.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   createDevSession,
   changePassword,
   getAuthenticatedUser,
   login,
+  logoutAllSessions,
   registerCustomer,
   registerWorker,
   requestPasswordReset,
@@ -45,6 +52,26 @@ import {
 
 export const authRouter = Router();
 
+function authSensitiveKey(req: { ip?: string; header: (name: string) => string | undefined }): string {
+  if (env.NODE_ENV !== "production") {
+    const ns = req.header("x-duts-test-ns") ?? "";
+    if (/^[a-zA-Z0-9:_-]{1,80}$/.test(ns)) return `authns:${ns}`;
+  }
+  return `authip:${ipKeyGenerator(req.ip ?? "127.0.0.1")}`;
+}
+
+const authSensitiveLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.NODE_ENV === "production" ? 20 : 80,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: authSensitiveKey,
+  store: new RedisStore({
+    prefix: env.NODE_ENV === "production" ? "rl:auth:" : process.env.RATE_LIMIT_KEY_PREFIX || "rl:auth:",
+    sendCommand: (command: string, ...args: string[]) => redis.call(command, ...args) as Promise<number>
+  })
+});
+
 authRouter.get("/config", (_req, res) => {
   res.json({
     firebaseConfigured: isFirebaseConfigured(),
@@ -66,7 +93,7 @@ authRouter.get("/verify-email", async (req, res, next) => {
   }
 });
 
-authRouter.post("/verify-email/request", validateBody(forgotPasswordSchema), async (req, res, next) => {
+authRouter.post("/verify-email/request", authSensitiveLimiter, validateBody(forgotPasswordSchema), async (req, res, next) => {
   try {
     const result = await requestEmailVerificationByEmail(req.body.email);
     res.json({
@@ -96,7 +123,7 @@ authRouter.post("/register/worker", validateBody(workerRegisterSchema), async (r
   }
 });
 
-authRouter.post("/login", validateBody(loginSchema), async (req, res, next) => {
+authRouter.post("/login", authSensitiveLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const session = await login(req.body);
     res.json(session);
@@ -114,7 +141,7 @@ authRouter.post("/social", validateBody(socialLoginSchema), async (req, res, nex
   }
 });
 
-authRouter.post("/forgot-password", validateBody(forgotPasswordSchema), async (req, res, next) => {
+authRouter.post("/forgot-password", authSensitiveLimiter, validateBody(forgotPasswordSchema), async (req, res, next) => {
   try {
     const result = await requestPasswordReset(req.body.email);
     res.json(result);
@@ -123,7 +150,7 @@ authRouter.post("/forgot-password", validateBody(forgotPasswordSchema), async (r
   }
 });
 
-authRouter.post("/reset-password", validateBody(resetPasswordSchema), async (req, res, next) => {
+authRouter.post("/reset-password", authSensitiveLimiter, validateBody(resetPasswordSchema), async (req, res, next) => {
   try {
     const session = await resetPassword(req.body.token, req.body.password, req.body.confirmPassword);
     res.json(session);
@@ -142,6 +169,29 @@ authRouter.post("/session", validateBody(devSessionSchema), async (req, res, nex
   try {
     const session = await createDevSession(req.body);
     res.status(201).json(session);
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.post("/logout", requireLogoutAuth, async (req, res, next) => {
+  try {
+    const header = req.header("authorization");
+    const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+    if (token) {
+      const decoded = jwt.decode(token) as { exp?: number; sub?: string } | null;
+      const expiresAtMs = decoded?.exp ? decoded.exp * 1000 : Date.now() + 7 * 24 * 60 * 60 * 1000;
+      await denyAccessToken(token, expiresAtMs);
+      await disconnectSocketsForAccessToken(token);
+      if (decoded?.sub) {
+        const pushToken = typeof req.body?.pushToken === "string" ? req.body.pushToken : "";
+        if (pushToken) {
+          const { unregisterDevicePushToken } = await import("../notifications/push.service.js");
+          await unregisterDevicePushToken(decoded.sub, pushToken);
+        }
+      }
+    }
+    res.json({ ok: true });
   } catch (error) {
     next(error);
   }
@@ -239,6 +289,15 @@ authRouter.post("/change-password", validateBody(changePasswordSchema), async (r
   }
 });
 
+authRouter.post("/logout-all", async (req, res, next) => {
+  try {
+    const result = await logoutAllSessions(req.auth!.userId);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.delete("/me", async (req, res, next) => {
   try {
     const result = await deleteAuthenticatedAccount(req.auth!.userId);
@@ -248,7 +307,7 @@ authRouter.delete("/me", async (req, res, next) => {
   }
 });
 
-authRouter.post("/verify-email/resend", async (req, res, next) => {
+authRouter.post("/verify-email/resend", authSensitiveLimiter, async (req, res, next) => {
   try {
     const result = await resendEmailVerification(req.auth!.userId);
     res.json(result);
@@ -295,6 +354,3 @@ authRouter.post("/complete-profile", validateBody(completeProfileSchema), async 
   }
 });
 
-authRouter.post("/logout", (_req, res) => {
-  res.json({ ok: true });
-});

@@ -7,6 +7,9 @@ declare global {
       roles: UserRole[];
       accountStatus: AccountStatus;
       defaultRole: UserRole;
+      sessionVersion: number;
+      /** Set when this request loaded roles and accountStatus from the user row. */
+      fromDatabase?: boolean;
     }
 
     interface Request {
