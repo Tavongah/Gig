@@ -102,6 +102,54 @@ type BulkPreview = {
   duplicates: string[];
 };
 
+function isGroceryCategory(category: string | null | undefined) {
+  return /grocer|tuck/i.test((category ?? "").trim());
+}
+
+function groceryEstimateReady(min: string, max: string, unit: string) {
+  const low = Number(min);
+  const high = Number(max);
+  return (unit === "MINUTES" || unit === "HOURS") && Number.isInteger(low) && Number.isInteger(high) && low >= 1 && high >= low;
+}
+
+function GroceryEstimateFields({
+  min,
+  max,
+  unit,
+  onMin,
+  onMax,
+  onUnit
+}: {
+  min: string;
+  max: string;
+  unit: string;
+  onMin: (value: string) => void;
+  onMax: (value: string) => void;
+  onUnit: (value: string) => void;
+}) {
+  return (
+    <>
+      <p className="muted">New grocery listings need a minimum and maximum in minutes or hours.</p>
+      <label>
+        Minimum
+        <input value={min} inputMode="numeric" placeholder="Minimum" onChange={(e) => onMin(e.target.value)} />
+      </label>
+      <label>
+        Maximum
+        <input value={max} inputMode="numeric" placeholder="Maximum" onChange={(e) => onMax(e.target.value)} />
+      </label>
+      <label>
+        Unit
+        <select value={unit} onChange={(e) => onUnit(e.target.value)}>
+          <option value="">Unit</option>
+          <option value="MINUTES">Minutes</option>
+          <option value="HOURS">Hours</option>
+        </select>
+      </label>
+    </>
+  );
+}
+
 const emptyForm = {
   name: "",
   contactName: "",
@@ -126,6 +174,9 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const [selectedCatalog, setSelectedCatalog] = useState<CatalogHit | null>(null);
   const [offerPrice, setOfferPrice] = useState("");
   const [offerAvailable, setOfferAvailable] = useState(true);
+  const [offerDeliveryMin, setOfferDeliveryMin] = useState("");
+  const [offerDeliveryMax, setOfferDeliveryMax] = useState("");
+  const [offerDeliveryUnit, setOfferDeliveryUnit] = useState("");
   const [showNewCatalog, setShowNewCatalog] = useState(false);
   const [newCatalogForm, setNewCatalogForm] = useState({
     name: "",
@@ -136,7 +187,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
     barcode: "",
     primaryImageUrl: "",
     price: "",
-    forceCreate: false
+    forceCreate: false,
+    deliveryMin: "",
+    deliveryMax: "",
+    deliveryUnit: ""
   });
   const [similarMatches, setSimilarMatches] = useState<CatalogHit[]>([]);
   const [bulkText, setBulkText] = useState(
@@ -202,13 +256,24 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       if (!selectedId || !selectedCatalog) throw new Error("Select a catalog product");
       const priceCents = Math.round(Number(offerPrice) * 100);
       if (!Number.isFinite(priceCents) || priceCents < 1) throw new Error("Enter a valid selling price");
+      const grocery = isGroceryCategory(selectedCatalog.category);
+      if (grocery && !groceryEstimateReady(offerDeliveryMin, offerDeliveryMax, offerDeliveryUnit)) {
+        throw new Error("New grocery listings need a delivery estimate in minutes or hours.");
+      }
       return apiRequest(`/admin/commerce/merchants/${selectedId}/catalog/link`, {
         method: "POST",
         body: JSON.stringify({
           catalogProductId: selectedCatalog.id,
           priceCents,
           currency: "usd",
-          available: offerAvailable
+          available: offerAvailable,
+          ...(grocery
+            ? {
+                deliveryEstimateMin: Number(offerDeliveryMin),
+                deliveryEstimateMax: Number(offerDeliveryMax),
+                deliveryEstimateUnit: offerDeliveryUnit
+              }
+            : {})
         })
       });
     },
@@ -228,6 +293,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
     mutationFn: (opts?: { forceCreate?: boolean }) => {
       if (!selectedId) throw new Error("Select a merchant first");
       const priceCents = Math.round(Number(newCatalogForm.price) * 100);
+      const grocery = isGroceryCategory(newCatalogForm.category);
+      if (grocery && !groceryEstimateReady(newCatalogForm.deliveryMin, newCatalogForm.deliveryMax, newCatalogForm.deliveryUnit)) {
+        throw new Error("New grocery listings need a delivery estimate in minutes or hours.");
+      }
       return apiRequest<{
         requiresConfirmation: boolean;
         matches?: CatalogHit[];
@@ -246,7 +315,14 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
           priceCents,
           currency: "usd",
           available: true,
-          forceCreate: Boolean(opts?.forceCreate || newCatalogForm.forceCreate)
+          forceCreate: Boolean(opts?.forceCreate || newCatalogForm.forceCreate),
+          ...(grocery
+            ? {
+                deliveryEstimateMin: Number(newCatalogForm.deliveryMin),
+                deliveryEstimateMax: Number(newCatalogForm.deliveryMax),
+                deliveryEstimateUnit: newCatalogForm.deliveryUnit
+              }
+            : {})
         })
       });
     },
@@ -290,7 +366,10 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
         barcode: "",
         primaryImageUrl: "",
         price: "",
-        forceCreate: false
+        forceCreate: false,
+        deliveryMin: "",
+        deliveryMax: "",
+        deliveryUnit: ""
       });
       setShopView("success");
       void queryClient.invalidateQueries({ queryKey: ["admin-commerce-products", selectedId] });
@@ -1100,12 +1179,26 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                           onChange={(e) => setOfferAvailable(e.target.checked)}
                         />
                       </label>
+                      {isGroceryCategory(selectedCatalog.category) ? (
+                        <GroceryEstimateFields
+                          min={offerDeliveryMin}
+                          max={offerDeliveryMax}
+                          unit={offerDeliveryUnit}
+                          onMin={setOfferDeliveryMin}
+                          onMax={setOfferDeliveryMax}
+                          onUnit={setOfferDeliveryUnit}
+                        />
+                      ) : null}
                     </div>
                     <button
                       type="button"
                       className="btn-primary btn-block"
                       onClick={() => linkCatalogMut.mutate()}
-                      disabled={linkCatalogMut.isPending}
+                      disabled={
+                        linkCatalogMut.isPending ||
+                        (isGroceryCategory(selectedCatalog.category) &&
+                          !groceryEstimateReady(offerDeliveryMin, offerDeliveryMax, offerDeliveryUnit))
+                      }
                     >
                       {linkCatalogMut.isPending ? "Saving…" : "Add to shop"}
                     </button>
@@ -1299,6 +1392,16 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                               inputMode="decimal"
                             />
                           </label>
+                          {isGroceryCategory(newCatalogForm.category) ? (
+                            <GroceryEstimateFields
+                              min={newCatalogForm.deliveryMin}
+                              max={newCatalogForm.deliveryMax}
+                              unit={newCatalogForm.deliveryUnit}
+                              onMin={(deliveryMin) => setNewCatalogForm({ ...newCatalogForm, deliveryMin })}
+                              onMax={(deliveryMax) => setNewCatalogForm({ ...newCatalogForm, deliveryMax })}
+                              onUnit={(deliveryUnit) => setNewCatalogForm({ ...newCatalogForm, deliveryUnit })}
+                            />
+                          ) : null}
                         </div>
                         <button
                           type="button"
@@ -1310,7 +1413,13 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                             !newCatalogForm.name.trim() ||
                             !newCatalogForm.category.trim() ||
                             !newCatalogForm.primaryImageUrl.trim() ||
-                            !newCatalogForm.price.trim()
+                            !newCatalogForm.price.trim() ||
+                            (isGroceryCategory(newCatalogForm.category) &&
+                              !groceryEstimateReady(
+                                newCatalogForm.deliveryMin,
+                                newCatalogForm.deliveryMax,
+                                newCatalogForm.deliveryUnit
+                              ))
                           }
                         >
                           {submitNewCatalogMut.isPending ? "Saving…" : "Add product"}

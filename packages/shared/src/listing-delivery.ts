@@ -67,6 +67,32 @@ export function formatListingDeliveryEstimate(input: ListingDeliveryFields): str
   return kind ? `${kind} · ${window}` : window;
 }
 
+export function isGroceryListingCategory(category: string | null | undefined): boolean {
+  return /grocer|tuck/.test((category ?? "").trim().toLowerCase());
+}
+
+/**
+ * New grocery listings must state minutes or hours.
+ * Imported listings may use days instead. Existing products are not passed here.
+ */
+export function newGroceryListingEstimateError(input: {
+  category?: string | null;
+  fulfillmentType?: string | null;
+  min?: number | null;
+  max?: number | null;
+  unit?: string | null;
+}): string | null {
+  if (!isGroceryListingCategory(input.category)) return null;
+  if (input.fulfillmentType === "IMPORTED") return null;
+  const min = input.min ?? null;
+  const max = input.max ?? null;
+  const unit = input.unit ?? null;
+  if ((unit === "MINUTES" || unit === "HOURS") && min != null && max != null && min >= 1 && max >= min) {
+    return null;
+  }
+  return "New grocery listings need a delivery estimate in minutes or hours.";
+}
+
 /** Seller-form suggestion. Never write this onto a product the merchant has not saved. */
 export function suggestListingDelivery(category: string | null | undefined): ListingDeliveryFields | null {
   const text = (category ?? "").trim().toLowerCase();

@@ -7,7 +7,19 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prisma } from "../src/config/prisma.js";
-import { createCatalogProduct, linkCatalogProductToMerchant } from "../src/modules/commerce/catalog.service.js";
+import { createCatalogProduct, linkCatalogProductToMerchant as linkOffer } from "../src/modules/commerce/catalog.service.js";
+
+function linkCatalogProductToMerchant(
+  merchantId: string,
+  input: { catalogProductId: string; priceCents: number; currency: string; available: boolean }
+) {
+  return linkOffer(merchantId, {
+    ...input,
+    deliveryEstimateMin: 1,
+    deliveryEstimateMax: 3,
+    deliveryEstimateUnit: "HOURS"
+  });
+}
 import { proposeMerchantPriceForCheckout } from "../src/modules/commerce/quote-proposal.service.js";
 import { handleCustomerWhatsAppMessage } from "../src/modules/whatsapp/customer-handler.js";
 import { MockWhatsAppProvider, setWhatsAppProviderForTests } from "../src/modules/whatsapp/provider.js";

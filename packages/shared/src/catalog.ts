@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeProductSearchName } from "./commerce.js";
+import { deliveryEstimateUnits, listingFulfillmentTypes } from "./listing-delivery.js";
 
 export const catalogProductStatuses = ["PENDING", "APPROVED", "REJECTED", "ARCHIVED"] as const;
 export type CatalogProductStatus = (typeof catalogProductStatuses)[number];
@@ -117,11 +118,19 @@ export const searchCatalogProductsSchema = z
     }
   });
 
+const optionalListingEstimate = {
+  deliveryEstimateMin: z.number().int().min(1).max(3650).optional().nullable(),
+  deliveryEstimateMax: z.number().int().min(1).max(3650).optional().nullable(),
+  deliveryEstimateUnit: z.enum(deliveryEstimateUnits).optional().nullable(),
+  fulfillmentType: z.enum(listingFulfillmentTypes).optional().nullable()
+};
+
 export const linkMerchantOfferSchema = z.object({
   catalogProductId: z.string().uuid(),
   priceCents: z.number().int().min(1).max(10_000_000),
   currency: z.string().length(3).default("usd"),
-  available: z.boolean().default(true)
+  available: z.boolean().default(true),
+  ...optionalListingEstimate
 });
 
 export const submitMerchantCatalogProductSchema = z.object({
@@ -136,7 +145,8 @@ export const submitMerchantCatalogProductSchema = z.object({
   priceCents: z.number().int().min(1).max(10_000_000),
   currency: z.string().length(3).default("usd"),
   available: z.boolean().default(true),
-  forceCreate: z.boolean().optional().default(false)
+  forceCreate: z.boolean().optional().default(false),
+  ...optionalListingEstimate
 });
 
 export function catalogSearchHaystack(input: {

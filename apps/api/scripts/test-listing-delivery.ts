@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { CommercePaymentMethod } from "@prisma/client";
 import {
   formatListingDeliveryEstimate,
+  newGroceryListingEstimateError,
   suggestListingDelivery,
   upsertProductSchema
 } from "@gigflow/shared";
@@ -37,6 +38,14 @@ assert.equal(groceries?.max, 3);
 assert.equal(groceries?.unit, "HOURS");
 assert.equal(suggestListingDelivery("Imported fashion")?.fulfillmentType, "IMPORTED");
 assert.equal(suggestListingDelivery("Imported fashion")?.min, null);
+assert.equal(newGroceryListingEstimateError({ category: "Household" }), null);
+assert.ok(newGroceryListingEstimateError({ category: "Groceries" }));
+assert.equal(newGroceryListingEstimateError({ category: "Groceries", fulfillmentType: "IMPORTED" }), null);
+assert.equal(
+  newGroceryListingEstimateError({ category: "Groceries", min: 20, max: 40, unit: "MINUTES" }),
+  null
+);
+assert.ok(newGroceryListingEstimateError({ category: "Groceries", min: 3, max: 7, unit: "DAYS" }));
 
 const { prisma } = await import("../src/config/prisma.js");
 const { getProductDetailNear, quoteCart } = await import("../src/modules/commerce/customer-commerce.service.js");
@@ -156,6 +165,43 @@ try {
   });
   assert.equal(unknownOrder.items[0]?.deliveryEstimateMinSnapshot, null);
   assert.equal(unknownOrder.items[0]?.fulfillmentTypeSnapshot, null);
+
+  const { upsertProductForMerchant } = await import("../src/modules/commerce/merchant.service.js");
+  const { AppError } = await import("../src/lib/errors.js");
+  await assert.rejects(
+    () =>
+      upsertProductForMerchant(merchant.id, {
+        name: `Gate ${token}`,
+        priceCents: 100,
+        category: "Groceries"
+      }),
+    (error: unknown) => error instanceof AppError && error.code === "GROCERY_ESTIMATE_REQUIRED"
+  );
+  await upsertProductForMerchant(merchant.id, {
+    name: `Gate ${token}`,
+    priceCents: 100,
+    category: "Groceries",
+    deliveryEstimateMin: 20,
+    deliveryEstimateMax: 40,
+    deliveryEstimateUnit: "MINUTES"
+  });
+  await upsertProductForMerchant(merchant.id, {
+    name: `Import ${token}`,
+    priceCents: 3200,
+    category: "Groceries",
+    fulfillmentType: "IMPORTED",
+    deliveryEstimateMin: 3,
+    deliveryEstimateMax: 7,
+    deliveryEstimateUnit: "DAYS"
+  });
+  await upsertProductForMerchant(
+    merchant.id,
+    { name: unknown.name, priceCents: unknown.priceCents, category: "Groceries" },
+    unknown.id
+  );
+  const stillBlank = await prisma.product.findUniqueOrThrow({ where: { id: unknown.id } });
+  assert.equal(stillBlank.deliveryEstimateMin, null);
+  assert.equal(stillBlank.deliveryEstimateUnit, null);
 } finally {
   await prisma.commerceOrder.deleteMany({ where: { merchantId: merchant.id } });
   await prisma.product.deleteMany({ where: { merchantId: merchant.id } });

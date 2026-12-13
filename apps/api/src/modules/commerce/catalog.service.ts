@@ -14,6 +14,7 @@ import {
   isPublicStorefrontCatalogProduct,
   isUnresolvedLegacyCatalogProduct,
   linkMerchantOfferSchema,
+  newGroceryListingEstimateError,
   parseAlcoholCommerceEnabled,
   normalizeBarcode,
   normalizeProductSearchName,
@@ -498,6 +499,16 @@ export async function linkCatalogProductToMerchant(merchantId: string, input: un
   const existing = await prisma.product.findFirst({
     where: { merchantId, catalogProductId: catalog.id, archived: false }
   });
+  if (!existing) {
+    const groceryEstimate = newGroceryListingEstimateError({
+      category: catalog.category,
+      fulfillmentType: parsed.fulfillmentType,
+      min: parsed.deliveryEstimateMin,
+      max: parsed.deliveryEstimateMax,
+      unit: parsed.deliveryEstimateUnit
+    });
+    if (groceryEstimate) throw new AppError(groceryEstimate, 400, "GROCERY_ESTIMATE_REQUIRED");
+  }
   if (existing) {
     return prisma.product.update({
       where: { id: existing.id },
@@ -529,7 +540,11 @@ export async function linkCatalogProductToMerchant(merchantId: string, input: un
       available: parsed.available,
       unit: catalog.unit ?? catalog.sizeLabel,
       imageUrl: browserAccessibleMediaUrl(catalog.primaryImageUrl),
-      searchAliases: aliases
+      searchAliases: aliases,
+      deliveryEstimateMin: parsed.deliveryEstimateMin ?? null,
+      deliveryEstimateMax: parsed.deliveryEstimateMax ?? null,
+      deliveryEstimateUnit: parsed.deliveryEstimateUnit ?? null,
+      fulfillmentType: parsed.fulfillmentType ?? null
     }
   });
 }
@@ -566,6 +581,14 @@ export async function submitMerchantNewCatalogProduct(merchantId: string, input:
       unit: parsed.unit ?? parsed.sizeLabel
     })
   };
+  const groceryEstimate = newGroceryListingEstimateError({
+    category: resolved.category,
+    fulfillmentType: parsed.fulfillmentType,
+    min: parsed.deliveryEstimateMin,
+    max: parsed.deliveryEstimateMax,
+    unit: parsed.deliveryEstimateUnit
+  });
+  if (groceryEstimate) throw new AppError(groceryEstimate, 400, "GROCERY_ESTIMATE_REQUIRED");
 
   return prisma.$transaction(async (tx) => {
     const barcode = normalizeBarcode(parsed.barcode);
@@ -617,7 +640,11 @@ export async function submitMerchantNewCatalogProduct(merchantId: string, input:
         available: parsed.available,
         unit: catalog.unit ?? catalog.sizeLabel,
         imageUrl: browserAccessibleMediaUrl(catalog.primaryImageUrl),
-        searchAliases: aliases
+        searchAliases: aliases,
+        deliveryEstimateMin: parsed.deliveryEstimateMin ?? null,
+        deliveryEstimateMax: parsed.deliveryEstimateMax ?? null,
+        deliveryEstimateUnit: parsed.deliveryEstimateUnit ?? null,
+        fulfillmentType: parsed.fulfillmentType ?? null
       }
     });
 

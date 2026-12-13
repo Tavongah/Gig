@@ -10,7 +10,19 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError } from "../src/lib/errors.js";
 import { prisma } from "../src/config/prisma.js";
-import { createCatalogProduct, linkCatalogProductToMerchant } from "../src/modules/commerce/catalog.service.js";
+import { createCatalogProduct, linkCatalogProductToMerchant as linkOffer } from "../src/modules/commerce/catalog.service.js";
+
+function linkCatalogProductToMerchant(
+  merchantId: string,
+  input: { catalogProductId: string; priceCents: number; currency: string; available: boolean }
+) {
+  return linkOffer(merchantId, {
+    ...input,
+    deliveryEstimateMin: 1,
+    deliveryEstimateMax: 3,
+    deliveryEstimateUnit: "HOURS"
+  });
+}
 import {
   browseNearbyProducts,
   checkoutCatalogDemand,

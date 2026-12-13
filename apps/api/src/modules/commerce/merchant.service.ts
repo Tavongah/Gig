@@ -5,6 +5,7 @@ import {
   expandSearchTerms,
   normalizeProductSearchName,
   parseAlcoholCommerceEnabled,
+  newGroceryListingEstimateError,
   upsertProductSchema,
   type RequestedShoppingItem
 } from "@gigflow/shared";
@@ -209,6 +210,16 @@ export async function upsertProductForMerchant(
   productId?: string
 ) {
   const parsed = upsertProductSchema.parse(input);
+  if (!productId) {
+    const groceryEstimate = newGroceryListingEstimateError({
+      category: parsed.category,
+      fulfillmentType: parsed.fulfillmentType,
+      min: parsed.deliveryEstimateMin,
+      max: parsed.deliveryEstimateMax,
+      unit: parsed.deliveryEstimateUnit
+    });
+    if (groceryEstimate) throw new AppError(groceryEstimate, 400, "GROCERY_ESTIMATE_REQUIRED");
+  }
   const normalizedName = normalizeProductSearchName(parsed.name);
   const aliases = [
     ...new Set([

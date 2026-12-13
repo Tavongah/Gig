@@ -421,7 +421,15 @@ async function main() {
 
     const unclaimed = await request([{ id: j4.id, quantity: 2 }]);
     const unclaimedGig = (await prisma.commerceCheckout.findUniqueOrThrow({ where: { id: unclaimed.checkoutId } })).linkedDeliveryGigId!;
-    await linkCatalogProductToMerchant(shop.id, { catalogProductId: j4.id, priceCents: 500, currency: "usd", available: true });
+    await linkCatalogProductToMerchant(shop.id, {
+      catalogProductId: j4.id,
+      priceCents: 500,
+      currency: "usd",
+      available: true,
+      deliveryEstimateMin: 1,
+      deliveryEstimateMax: 3,
+      deliveryEstimateUnit: "HOURS"
+    });
     const shopWon = await proposeMerchantPriceForCheckout(unclaimed.checkoutId);
     assert.equal(shopWon.outcome, "PROPOSED");
     const shopRow = await prisma.commerceCheckout.findUniqueOrThrow({ where: { id: unclaimed.checkoutId } });
