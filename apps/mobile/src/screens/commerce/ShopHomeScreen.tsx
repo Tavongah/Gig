@@ -193,6 +193,9 @@ export function ShopHomeScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <StorePage>
           <ServiceShortcuts />
+          <Text className="mt-4 text-base font-semibold leading-6 text-ink">
+            Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
+          </Text>
           <SouthAfricaPromo />
 
           <SectionReveal className="mt-5">

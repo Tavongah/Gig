@@ -14,6 +14,8 @@ A person cannot accept their own delivery or their own Bigie task (`OWN_JOB`, `S
 
 Service is nationwide in Zimbabwe: cities, towns, suburbs, villages, rural communities, and growth points. Harare and Gweru are not an allowlist. Adding a town does not need a deploy.
 
+The public shop line is: Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
+
 Fraud checks, a suspension, and a closed shop still apply.
 
 ## Discovery and delivery

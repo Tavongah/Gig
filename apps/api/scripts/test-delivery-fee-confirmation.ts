@@ -500,7 +500,7 @@ assert.match(ecoPay, /presented: presentedQuote\(ctx\)/);
 assert.ok(ecoPay.indexOf("createConfirmedCommerceOrder") < ecoPay.indexOf("initiateMobileMoneyPaymentForOrder"));
 
 const home = src("../../mobile/src/screens/commerce/ShopHomeScreen.tsx");
-assert.match(home, /Delivery in Harare and Gweru from \$1\.19/);
+assert.match(home, /Shop anywhere in Zimbabwe\. Get it delivered by a Bigie near you\./);
 assert.doesNotMatch(home, /Delivery from \$1\.19/);
 assert.doesNotMatch(home, /minimum everywhere/i);
 assert.doesNotMatch(home, /calculatePilotDeliveryPrice/);

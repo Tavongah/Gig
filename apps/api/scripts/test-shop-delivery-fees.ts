@@ -194,7 +194,7 @@ assert.match(delivery, /const workerPayoutCents = commerceFulfillment \? 0 : bre
 
 const home = src("../../mobile/src/screens/commerce/ShopHomeScreen.tsx");
 const checkoutScreen = src("../../mobile/src/screens/commerce/CommerceCheckoutScreen.tsx");
-assert.match(home, /Delivery in Harare and Gweru from \$1\.19/);
+assert.match(home, /Shop anywhere in Zimbabwe\. Get it delivered by a Bigie near you\./);
 assert.doesNotMatch(home, /Delivery from \$1\.19/);
 assert.doesNotMatch(home, /Delivery from \$0\.50/);
 assert.doesNotMatch(home, /calculatePilotDeliveryPrice/);

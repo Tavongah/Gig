@@ -168,7 +168,7 @@ expectFee(3.0, "LARGE", 200, "O");
   const home = src("../../mobile/src/screens/commerce/ShopHomeScreen.tsx");
   const checkout = src("../../mobile/src/screens/commerce/CommerceCheckoutScreen.tsx");
   const copy = src("../src/modules/whatsapp/copy.ts");
-  assert.ok(home.includes("Delivery in Harare and Gweru from $1.19"), "AD public copy");
+  assert.ok(home.includes("Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you."), "AD public copy");
   assert.ok(!home.includes("Delivery from $1.19"), "AD not a global minimum");
   assert.ok(!home.includes("calculatePilotDeliveryPrice"), "AD no homepage fee calc");
   assert.ok(cart.includes("Calculated at checkout"), "AE deferred copy");
