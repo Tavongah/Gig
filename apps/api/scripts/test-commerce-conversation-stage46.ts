@@ -482,7 +482,8 @@ async function main() {
       currentLongitude: lng,
       deliveryEligible: true,
       transportMode: "BICYCLE",
-      availabilityStatus: "AVAILABLE"
+      availabilityStatus: "AVAILABLE",
+      courierApprovalStatus: "APPROVED"
     }
   });
   await setDeliveryCourierEligibility(worker.id, { transportMode: "BICYCLE", enabled: true });
