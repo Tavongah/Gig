@@ -1,9 +1,8 @@
 import { createCustomerSellerPurchaseSchema } from "@gigflow/shared";
 import { Router } from "express";
-import { UserRole } from "@prisma/client";
 import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
-import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { requireAuth, requireCustomerAccess } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   cancelCustomerSellerPurchase,
@@ -14,7 +13,7 @@ import {
 
 export const sellerCustomerRouter = Router();
 
-const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN)];
+const requireCustomer = [requireAuth, requireCustomerAccess];
 
 function routeId(value: string | string[] | undefined, code: string) {
   const id = Array.isArray(value) ? value[0] : value;

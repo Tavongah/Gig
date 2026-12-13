@@ -9,7 +9,7 @@ import {
   verifyDeliveryPinSchema
 } from "@gigflow/shared";
 import { UserRole } from "@prisma/client";
-import { requireApprovedWorker, requireAuth, requireRole } from "../../middleware/auth.js";
+import { requireApprovedWorker, requireAuth, requireCustomerAccess, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { assertDevOnlyPaymentBypass } from "../../lib/production-guards.js";
 import { z } from "zod";
@@ -148,7 +148,7 @@ export function createGigRouter(io: Server): Router {
 
 
 
-  router.post("/", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), validateBody(createGigSchema), async (req, res, next) => {
+  router.post("/", requireAuth, requireCustomerAccess, validateBody(createGigSchema), async (req, res, next) => {
 
     try {
       const headerKey = req.get("Idempotency-Key") ?? req.get("idempotency-key");
@@ -181,7 +181,7 @@ export function createGigRouter(io: Server): Router {
   router.post(
     "/deliveries/quote",
     requireAuth,
-    requireRole(UserRole.CLIENT, UserRole.ADMIN),
+    requireCustomerAccess,
     async (req, res, next) => {
       try {
         const quote = await quoteDelivery(req.body);
@@ -195,7 +195,7 @@ export function createGigRouter(io: Server): Router {
   router.post(
     "/deliveries",
     requireAuth,
-    requireRole(UserRole.CLIENT, UserRole.ADMIN),
+    requireCustomerAccess,
     validateBody(createDeliverySchema),
     async (req, res, next) => {
       try {
@@ -226,7 +226,7 @@ export function createGigRouter(io: Server): Router {
   router.post(
     "/:gigId/delivery/regenerate-pins",
     requireAuth,
-    requireRole(UserRole.CLIENT, UserRole.ADMIN),
+    requireCustomerAccess,
     async (req, res, next) => {
       try {
         const result = await regenerateDeliveryPins(String(req.params.gigId), req.auth!.userId);
@@ -523,7 +523,7 @@ export function createGigRouter(io: Server): Router {
     }
   );
 
-  router.post("/:gigId/publish", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+  router.post("/:gigId/publish", requireAuth, requireCustomerAccess, async (req, res, next) => {
 
     try {
 
@@ -817,7 +817,7 @@ export function createGigRouter(io: Server): Router {
 
 
 
-  router.get("/:gigId/interests", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+  router.get("/:gigId/interests", requireAuth, requireCustomerAccess, async (req, res, next) => {
     try {
       const gigId = String(req.params.gigId);
       const interests = await listGigInterests(gigId, req.auth!.userId);
@@ -827,7 +827,7 @@ export function createGigRouter(io: Server): Router {
     }
   });
 
-  router.get("/:gigId/selection/:workerId", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+  router.get("/:gigId/selection/:workerId", requireAuth, requireCustomerAccess, async (req, res, next) => {
     try {
       const summary = await getWorkerSelectionSummary(String(req.params.gigId), req.auth!.userId, String(req.params.workerId));
       res.json(summary);
@@ -836,7 +836,7 @@ export function createGigRouter(io: Server): Router {
     }
   });
 
-  router.post("/:gigId/select-worker", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), validateBody(selectWorkerSchema), async (req, res, next) => {
+  router.post("/:gigId/select-worker", requireAuth, requireCustomerAccess, validateBody(selectWorkerSchema), async (req, res, next) => {
     try {
       const summary = await selectWorkerForGig(String(req.params.gigId), req.auth!.userId, req.body.workerId, io);
       res.json(summary);
@@ -845,7 +845,7 @@ export function createGigRouter(io: Server): Router {
     }
   });
 
-  router.post("/:gigId/authorize-without-stripe", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+  router.post("/:gigId/authorize-without-stripe", requireAuth, requireCustomerAccess, async (req, res, next) => {
     try {
       assertDevOnlyPaymentBypass("Authorize without Stripe");
       const summary = await authorizeWorkerSelectionWithoutStripe(String(req.params.gigId), req.auth!.userId, io);
@@ -855,7 +855,7 @@ export function createGigRouter(io: Server): Router {
     }
   });
 
-  router.post("/:gigId/approve-completion", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+  router.post("/:gigId/approve-completion", requireAuth, requireCustomerAccess, async (req, res, next) => {
     try {
       const result = await approveGigCompletion(String(req.params.gigId), req.auth!.userId, io);
       res.json(result);
@@ -874,7 +874,7 @@ export function createGigRouter(io: Server): Router {
     }
   });
 
-  router.post("/:gigId/approve-extra-time", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), validateBody(approveExtraTimeSchema), async (req, res, next) => {
+  router.post("/:gigId/approve-extra-time", requireAuth, requireCustomerAccess, validateBody(approveExtraTimeSchema), async (req, res, next) => {
     try {
       const result = await approveExtraTime(String(req.params.gigId), req.auth!.userId, req.body.extraMinutes, io);
       res.json(result);

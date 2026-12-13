@@ -326,10 +326,11 @@ async function main() {
     const notListed = await call("/v1/account/capabilities", { headers: authHeader(offlist.id, ["CLIENT"]) });
     assert.equal(notListed.status, 200);
     const notListedBigie = notListed.body?.bigie as Json;
-    assert.equal(notListedBigie.available, false);
-    assert.equal((notListedBigie.provider as Json).state, "UNAVAILABLE");
+    assert.equal(notListedBigie.available, true);
+    assert.equal((notListedBigie.customer as Json).state, "APPROVED");
+    assert.equal((notListedBigie.provider as Json).state, "NOT_APPLIED");
     assert.notEqual((notListedBigie.provider as Json).state, "APPROVED");
-    check("allowlist miss does not report an approved helper");
+    check("allowlist miss still shops as a customer and does not report an approved helper");
 
     process.env.BIGIE_PILOT_USER_IDS = [
       customer.id,
@@ -426,6 +427,7 @@ async function main() {
     assert.equal((approvedCourierBody.courier as Json).state, "APPROVED");
     assert.equal((approvedCourierBody.shopping as Json).state, "APPROVED");
     assert.equal((approvedCourierBody.courier as Json).deliveryEligible, true);
+    assert.equal(((approvedCourierBody.bigie as Json).customer as Json).state, "APPROVED");
     assert.equal(((approvedCourierBody.bigie as Json).provider as Json).state, "NOT_APPLIED");
     assert.equal(Object.prototype.hasOwnProperty.call(approvedCourierBody.courier, "transportMode"), false);
     check("pending and approved couriers keep their courier state without a Bigie approval");

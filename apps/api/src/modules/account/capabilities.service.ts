@@ -1,10 +1,9 @@
 import {
   BIGIE_TRANSPORT_METHODS,
-  isBigieCustomerAccessAllowed,
   parseBigieEnabled,
   type BigieTransportMethod
 } from "@gigflow/shared";
-import type { AccountStatus, BigieTransportStatus, CourierApprovalStatus, HelperStatus, SellerStatus, UserRole } from "@prisma/client";
+import type { AccountStatus, BigieTransportStatus, CourierApprovalStatus, HelperStatus, SellerStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 
@@ -100,7 +99,6 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      roles: true,
       accountStatus: true,
       workerProfile: { select: { deliveryEligible: true, courierApprovalStatus: true } },
       helperProfile: {
@@ -114,13 +112,11 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
   });
   if (!user) throw new AppError("Not authenticated.", 401, "UNAUTHENTICATED");
 
-  const roles: UserRole[] = user.roles;
   const globallyRestricted = user.accountStatus === "SUSPENDED";
-  const shoppingRole = roles.includes("CLIENT") || roles.includes("WORKER") || roles.includes("ADMIN");
-  const shopping: CapabilityState = !shoppingRole ? "UNAVAILABLE" : globallyRestricted ? "SUSPENDED" : "APPROVED";
+  const shopping: CapabilityState = globallyRestricted ? "SUSPENDED" : "APPROVED";
 
-  const available = parseBigieEnabled(process.env.BIGIE_ENABLED) && isBigieCustomerAccessAllowed(userId, process.env);
-  const bigieCustomer: CapabilityState = !available || !roles.includes("CLIENT")
+  const available = parseBigieEnabled(process.env.BIGIE_ENABLED);
+  const bigieCustomer: CapabilityState = !available
     ? "UNAVAILABLE"
     : globallyRestricted
       ? "SUSPENDED"

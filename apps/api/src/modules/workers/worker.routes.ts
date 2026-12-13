@@ -2,7 +2,7 @@ import { Router } from "express";
 import { workerAvailabilitySchema, workerPreferencesSchema, MAX_WORKER_TRAVEL_MILES } from "@gigflow/shared";
 import { UserRole } from "@prisma/client";
 import { z } from "zod";
-import { requireApprovedWorker, requireAuth, requireRole } from "../../middleware/auth.js";
+import { requireApprovedWorker, requireAuth, requireCustomerAccess, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   getWorkerWithdrawalOnboardingLink,
@@ -39,7 +39,7 @@ const workerLocationBodySchema = z.object({
 
 export const workerRouter = Router();
 
-workerRouter.get("/available-nearby", requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN), async (req, res, next) => {
+workerRouter.get("/available-nearby", requireAuth, requireCustomerAccess, async (req, res, next) => {
   try {
     const query = nearbyQuerySchema.parse(req.query);
     const workers = await findAvailableWorkersNearby(query.latitude, query.longitude, query.radiusMiles);

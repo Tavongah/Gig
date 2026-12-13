@@ -247,10 +247,10 @@ async function main() {
     assert.equal(emptyAdmin.status, 200);
     const emptyConfig = await call("/v1/commerce/public-config", { headers: listedHeader });
     assert.equal(emptyConfig.status, 200);
-    assert.deepEqual(emptyConfig.body?.bigie, { enabled: true, allowed: false });
+    assert.deepEqual(emptyConfig.body?.bigie, { enabled: true, allowed: true });
     assert.equal(JSON.stringify(emptyConfig.body).includes(listed.id), false);
     assert.equal(JSON.stringify(emptyConfig.body).includes(outsider.id), false);
-    check("flag on with an empty allowlist blocks customers and still allows admin review");
+    check("flag on with an empty allowlist still lets customers in and allows admin review");
 
     const pilotIds = [
       listed.id,
@@ -285,7 +285,7 @@ async function main() {
     const listedConfig = await call("/v1/commerce/public-config", { headers: listedHeader });
     const outsiderConfig = await call("/v1/commerce/public-config", { headers: outsiderHeader });
     assert.deepEqual(listedConfig.body?.bigie, { enabled: true, allowed: true });
-    assert.deepEqual(outsiderConfig.body?.bigie, { enabled: true, allowed: false });
+    assert.deepEqual(outsiderConfig.body?.bigie, { enabled: true, allowed: true });
     for (const body of [anonymousConfig.body, listedConfig.body, outsiderConfig.body]) {
       const encoded = JSON.stringify(body);
       for (const id of [listed.id, outsider.id, adminA.id, ...pilotIds]) {

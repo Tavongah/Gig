@@ -489,7 +489,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       ? Object.values(body.details.fieldErrors).flat().filter(Boolean)
       : [];
     const apiErrorMessages: Record<string, string> = {
-      FORBIDDEN: "Your account cannot post gigs. Log in as a customer or switch to client mode in Profile.",
+      FORBIDDEN: "You don't have permission to do that.",
       AUTH_REQUIRED: "Your session expired. Please log in again.",
       INVALID_TOKEN: "Your session expired. Please log in again.",
       STRIPE_CONNECT_REQUIRED: "Connect Stripe in Earnings before withdrawing.",

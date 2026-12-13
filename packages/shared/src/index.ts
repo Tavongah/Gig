@@ -733,6 +733,7 @@ export {
   type CartPayloadLine
 } from "./authenticated-cart.js";
 
+export * from "./nationwide-access.js";
 export * from "./delivery.js";
 export * from "./pilot-delivery-pricing.js";
 export * from "./courier-arrival.js";

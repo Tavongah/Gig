@@ -102,6 +102,9 @@ export async function expressWorkerInterest(
   if (!gig || !OPEN_FOR_INTEREST.includes(gig.status)) {
     throw new AppError("GIG_NOT_AVAILABLE", 409, "GIG_NOT_AVAILABLE", { gig: "This gig is no longer available." });
   }
+  if (gig.clientId === workerId) {
+    throw new AppError("You can't accept your own job.", 403, "OWN_JOB");
+  }
 
   const isDelivery = gig.fulfillmentType === "DELIVERY";
   if (gig.deliveryJobKind === "SOURCE_AND_DELIVER") {
@@ -450,6 +453,9 @@ export async function selectWorkerForGig(gigId: string, clientId: string, worker
   const gig = await prisma.gig.findFirst({ where: { id: gigId, clientId } });
   if (!gig || !OPEN_FOR_INTEREST.includes(gig.status)) {
     throw new AppError("INVALID_STATE", 409, "INVALID_GIG_STATE", { gig: "This gig is not open for worker selection." });
+  }
+  if (workerId === clientId) {
+    throw new AppError("You can't accept your own job.", 403, "OWN_JOB");
   }
 
   const interest = await prisma.gigInterest.findFirst({

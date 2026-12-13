@@ -202,6 +202,19 @@ export function optionalAuth(req: Request, res: Response, next: NextFunction): v
   void authenticate(req, res, next, "optional");
 }
 
+/**
+ * Shop, orders, delivery requests, customer tasks, and Bigie customer calls.
+ * Any live account may do these. This does not grant worker, merchant, or admin.
+ * Suspended and deleted accounts never reach here: requireAuth already stopped them.
+ */
+export function requireCustomerAccess(req: Request, res: Response, next: NextFunction): void {
+  if (!req.auth?.fromDatabase) {
+    deny(res, 401, "AUTH_REQUIRED");
+    return;
+  }
+  next();
+}
+
 export function requireRole(...roles: UserRole[]) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

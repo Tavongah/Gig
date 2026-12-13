@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { UserRole } from "@prisma/client";
 import {
   BIGIE_TRANSPORT_METHODS,
   bigieCancelSchema,
@@ -15,7 +14,7 @@ import {
   parseBigieEnabled
 } from "@gigflow/shared";
 import { z } from "zod";
-import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { requireAuth, requireCustomerAccess } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { requireActiveBigieAccount, requireBigiePilot, requireBigieRateLimit } from "./bigie-guard.js";
 import { confirmBigieTask, createBigieDraft, getOwnBigieTask, listOwnBigieTasks, updateBigieDraft } from "./bigie.service.js";
@@ -30,7 +29,10 @@ import { openProviderSupportReview } from "./support-review.service.js";
 
 export const bigieRouter = Router();
 
-const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT)];
+/** Customer Bigie calls. Any live account. The pilot allowlist does not apply. */
+const requireCustomer = [requireAuth, requireCustomerAccess, requireActiveBigieAccount];
+/** Helper work stays approval-gated in the services, and still uses the pilot allowlist. */
+const requireProvider = [requireAuth, requireCustomerAccess, requireBigiePilot, requireActiveBigieAccount];
 
 bigieRouter.use((_req, res, next) => {
   if (!parseBigieEnabled(process.env.BIGIE_ENABLED)) {
@@ -40,7 +42,6 @@ bigieRouter.use((_req, res, next) => {
   next();
 });
 
-bigieRouter.use(requireAuth, requireRole(UserRole.CLIENT), requireBigiePilot, requireActiveBigieAccount);
 
 bigieRouter.post("/drafts", ...requireCustomer, validateBody(bigieCreateDraftSchema), async (req, res, next) => {
   try {
@@ -87,7 +88,7 @@ bigieRouter.get("/tasks/:id", ...requireCustomer, async (req, res, next) => {
   }
 });
 
-bigieRouter.post("/helpers/apply", ...requireCustomer, requireBigieRateLimit("helper_apply"), async (req, res, next) => {
+bigieRouter.post("/helpers/apply", ...requireProvider, requireBigieRateLimit("helper_apply"), async (req, res, next) => {
   try {
     const profile = await applyForHelper(req.auth!.userId);
     res.status(201).json({ profile });
@@ -98,7 +99,7 @@ bigieRouter.post("/helpers/apply", ...requireCustomer, requireBigieRateLimit("he
 
 const transportApplySchema = z.object({ method: z.enum(BIGIE_TRANSPORT_METHODS) }).strict();
 
-bigieRouter.post("/helpers/transport", ...requireCustomer, requireBigieRateLimit("transport_apply"), validateBody(transportApplySchema), async (req, res, next) => {
+bigieRouter.post("/helpers/transport", ...requireProvider, requireBigieRateLimit("transport_apply"), validateBody(transportApplySchema), async (req, res, next) => {
   try {
     const result = await applyForTransport(req.auth!.userId, req.body.method);
     res.status(result.created ? 201 : 200).json(result);
@@ -107,7 +108,7 @@ bigieRouter.post("/helpers/transport", ...requireCustomer, requireBigieRateLimit
   }
 });
 
-bigieRouter.get("/helpers/me", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/me", ...requireProvider, async (req, res, next) => {
   try {
     const profile = await getMyHelperProfile(req.auth!.userId);
     res.json({ profile });
@@ -116,7 +117,7 @@ bigieRouter.get("/helpers/me", ...requireCustomer, async (req, res, next) => {
   }
 });
 
-bigieRouter.get("/helpers/accepted", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/accepted", ...requireProvider, async (req, res, next) => {
   try {
     const tasks = await listAcceptedHelperTasks(req.auth!.userId);
     res.json(tasks);
@@ -125,7 +126,7 @@ bigieRouter.get("/helpers/accepted", ...requireCustomer, async (req, res, next) 
   }
 });
 
-bigieRouter.get("/helpers/jobs", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/jobs", ...requireProvider, async (req, res, next) => {
   try {
     const jobs = await listHelperJobs(req.auth!.userId, { limit: req.query.limit, cursor: req.query.cursor });
     res.json(jobs);
@@ -134,7 +135,7 @@ bigieRouter.get("/helpers/jobs", ...requireCustomer, async (req, res, next) => {
   }
 });
 
-bigieRouter.get("/helpers/jobs/:taskId", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/jobs/:taskId", ...requireProvider, async (req, res, next) => {
   try {
     const job = await getHelperJob(req.auth!.userId, String(req.params.taskId));
     res.json(job);
@@ -143,7 +144,7 @@ bigieRouter.get("/helpers/jobs/:taskId", ...requireCustomer, async (req, res, ne
   }
 });
 
-bigieRouter.post("/tasks/:id/offers", ...requireCustomer, requireBigieRateLimit("offer_submit"), validateBody(bigieOfferCreateSchema), async (req, res, next) => {
+bigieRouter.post("/tasks/:id/offers", ...requireProvider, requireBigieRateLimit("offer_submit"), validateBody(bigieOfferCreateSchema), async (req, res, next) => {
   try {
     const result = await submitBigieOffer(req.auth!.userId, String(req.params.id), req.body);
     res.status(result.created ? 201 : 200).json(result);
@@ -161,7 +162,7 @@ bigieRouter.post("/tasks/:id/offers/:offerId/accept", ...requireCustomer, valida
   }
 });
 
-bigieRouter.post("/tasks/:id/start", ...requireCustomer, async (req, res, next) => {
+bigieRouter.post("/tasks/:id/start", ...requireProvider, async (req, res, next) => {
   try {
     const task = await startBigieTask(req.auth!.userId, String(req.params.id));
     res.json(task);
@@ -170,7 +171,7 @@ bigieRouter.post("/tasks/:id/start", ...requireCustomer, async (req, res, next) 
   }
 });
 
-bigieRouter.post("/tasks/:id/finish", ...requireCustomer, async (req, res, next) => {
+bigieRouter.post("/tasks/:id/finish", ...requireProvider, async (req, res, next) => {
   try {
     const task = await finishBigieTask(req.auth!.userId, String(req.params.id));
     res.json(task);
@@ -213,7 +214,7 @@ bigieRouter.post("/tasks/:id/cancel", ...requireCustomer, validateBody(bigieCanc
 
 bigieRouter.post(
   "/helpers/vehicles",
-  ...requireCustomer,
+  ...requireProvider,
   requireBigieRateLimit("vehicle_register"),
   validateBody(bigieVehicleRegisterSchema),
   async (req, res, next) => {
@@ -226,7 +227,7 @@ bigieRouter.post(
   }
 );
 
-bigieRouter.get("/helpers/vehicles", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/vehicles", ...requireProvider, async (req, res, next) => {
   try {
     res.json(await listMyVehicles(req.auth!.userId));
   } catch (error) {
@@ -236,7 +237,7 @@ bigieRouter.get("/helpers/vehicles", ...requireCustomer, async (req, res, next) 
 
 bigieRouter.post(
   "/helpers/documents",
-  ...requireCustomer,
+  ...requireProvider,
   requireBigieRateLimit("document_upload"),
   validateBody(bigieDocumentUploadSchema),
   async (req, res, next) => {
@@ -248,7 +249,7 @@ bigieRouter.post(
   }
 );
 
-bigieRouter.get("/helpers/documents", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/documents", ...requireProvider, async (req, res, next) => {
   try {
     res.json(await listMyDocuments(req.auth!.userId));
   } catch (error) {
@@ -256,7 +257,7 @@ bigieRouter.get("/helpers/documents", ...requireCustomer, async (req, res, next)
   }
 });
 
-bigieRouter.get("/helpers/documents/:documentId/content", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/helpers/documents/:documentId/content", ...requireProvider, async (req, res, next) => {
   try {
     const file = await streamDocument({
       documentId: String(req.params.documentId),
@@ -296,7 +297,7 @@ bigieRouter.post("/tasks/:id/confirm-receipt", ...requireCustomer, async (req, r
 
 bigieRouter.post(
   "/tasks/:id/provider-support",
-  ...requireCustomer,
+  ...requireProvider,
   requireBigieRateLimit("provider_support"),
   validateBody(bigieProviderSupportSchema),
   async (req, res, next) => {
@@ -308,7 +309,7 @@ bigieRouter.post(
   }
 );
 
-bigieRouter.get("/offers/mine", ...requireCustomer, async (req, res, next) => {
+bigieRouter.get("/offers/mine", ...requireProvider, async (req, res, next) => {
   try {
     const offers = await listMyOffers(req.auth!.userId, { limit: req.query.limit, cursor: req.query.cursor });
     res.json(offers);
