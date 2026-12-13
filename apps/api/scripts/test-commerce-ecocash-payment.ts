@@ -87,17 +87,19 @@ async function main() {
     longitude: lng,
     category: "TUCK_SHOP"
   });
+  const breadQuery = `Ecobread${suffix}`;
+  const eggQuery = `Ecoeggs${suffix}`;
   await upsertProductForMerchant(merchant.id, {
-    name: "Lobels Bread White",
+    name: breadQuery,
     priceCents: 100,
     available: true,
-    searchAliases: ["bread"]
+    searchAliases: [breadQuery]
   });
   await upsertProductForMerchant(merchant.id, {
-    name: "Eggs 6 Pack",
+    name: eggQuery,
     priceCents: 250,
     available: true,
-    searchAliases: ["eggs"]
+    searchAliases: [eggQuery]
   });
   await prisma.merchant.updateMany({
     where: { id: { not: merchant.id } },
@@ -119,7 +121,7 @@ async function main() {
       {
         providerMessageId: `eco-shop-${Date.now()}-${Math.random()}`,
         from: customerPhone,
-        text: "1 bread and eggs"
+        text: `1 ${breadQuery} and ${eggQuery}`
       },
       io
     );
@@ -138,7 +140,10 @@ async function main() {
   assert(classifyShoppingIntent("EcoCash").kind === "SELECT_ECOCASH", "EcoCash intent");
   await shopToPaymentChoice();
   const choiceMsg = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body).join("\n");
-  assert(/Choose payment method|EcoCash|Cash on delivery/i.test(choiceMsg), "payment choice shown");
+  assert(
+    /Choose payment method|EcoCash|Cash on delivery/i.test(choiceMsg),
+    `payment choice shown: ${choiceMsg.slice(0, 800)}`
+  );
   await handleCustomerWhatsAppMessage(
     {
       providerMessageId: `eco-sel-${Date.now()}`,
@@ -449,6 +454,118 @@ async function main() {
       `initiate guard ${direct.code}`
     );
   }
+
+  console.log("16) Two consecutive mock EcoCash purchases, same customer…");
+  const repeatPhone = `+26379${suffix}`;
+  async function payOneEcoCash(payerLocal: string) {
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-loc-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        location: { latitude: lat + 0.001, longitude: lng + 0.001, name: "Home" },
+        profileName: "Repeat Customer"
+      },
+      io
+    );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-shop-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        text: `1 ${breadQuery} and ${eggQuery}`
+      },
+      io
+    );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-confirm-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        buttonId: "confirm_order"
+      },
+      io
+    );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-sel-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        text: "1"
+      },
+      io
+    );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-ph-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        text: payerLocal
+      },
+      io
+    );
+    const pending = await prisma.commerceOrder.findFirst({
+      where: { customerWhatsAppPhone: repeatPhone, paymentStatus: "PAYMENT_PENDING" },
+      orderBy: { createdAt: "desc" },
+      include: { paymentAttempts: { orderBy: { createdAt: "desc" } } }
+    });
+    assert(pending?.paymentAttempts[0]?.providerPaymentId, "repeat purchase opened a payment attempt");
+    const paid = await applyProviderPaymentResult({
+      providerPaymentId: pending!.paymentAttempts[0]!.providerPaymentId!,
+      commerceOrderId: pending!.id,
+      amountCents: pending!.totalCents,
+      status: "PAID"
+    });
+    assert(paid.applied && !paid.duplicate, "repeat purchase paid");
+    return pending!;
+  }
+
+  const firstPaid = await payOneEcoCash("0772123401");
+  const firstBefore = await prisma.commerceOrder.findUniqueOrThrow({
+    where: { id: firstPaid.id },
+    include: { paymentAttempts: true }
+  });
+  const attemptsBeforeSecond = firstBefore.paymentAttempts.length;
+  await handleCustomerWhatsAppMessage(
+    {
+      providerMessageId: `eco-r-so-${Date.now()}`,
+      from: repeatPhone,
+      text: "start over"
+    },
+    io
+  );
+  assert(
+    mock.sent.some((m) => m.to === repeatPhone && /Fresh start/i.test(m.body)),
+    "start over after paid EcoCash opens a new purchase"
+  );
+  const secondPaid = await payOneEcoCash("0772123402");
+  assert(secondPaid.id !== firstPaid.id, "second purchase is a different order");
+  const firstAfter = await prisma.commerceOrder.findUniqueOrThrow({
+    where: { id: firstPaid.id },
+    include: { paymentAttempts: true }
+  });
+  assert(firstAfter.paymentStatus === "PAID", "first order stays paid");
+  assert(firstAfter.status === firstBefore.status, "first order status unchanged");
+  assert(firstAfter.totalCents === firstBefore.totalCents, "first order total unchanged");
+  assert(firstAfter.paymentAttempts.length === attemptsBeforeSecond, "first order gains no new charge");
+  const secondRow = await prisma.commerceOrder.findUniqueOrThrow({ where: { id: secondPaid.id } });
+  assert(secondRow.paymentStatus === "PAID", "second order paid");
+  assert(
+    (await prisma.commerceOrder.count({ where: { customerWhatsAppPhone: repeatPhone } })) === 2,
+    "exactly two orders for the repeat customer"
+  );
+
+  const dupRepeat = await applyProviderPaymentResult({
+    providerPaymentId: firstPaid.paymentAttempts[0]!.providerPaymentId!,
+    commerceOrderId: firstPaid.id,
+    amountCents: firstPaid.totalCents,
+    status: "PAID"
+  });
+  assert(dupRepeat.duplicate === true && !dupRepeat.applied, "duplicate callback does not charge again");
+  assert(
+    (await prisma.commerceOrder.count({ where: { customerWhatsAppPhone: repeatPhone } })) === 2,
+    "duplicate callback creates no order"
+  );
+  assert(
+    (await prisma.commercePaymentAttempt.count({ where: { commerceOrderId: firstPaid.id } })) ===
+      attemptsBeforeSecond,
+    "duplicate callback creates no attempt"
+  );
 
   console.log("EcoCash commerce payment tests passed.");
   await prisma.$disconnect();

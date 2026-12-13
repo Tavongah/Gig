@@ -328,6 +328,30 @@ export function completeCheckoutSession(ctx: ConversationContext): ConversationC
   };
 }
 
+/**
+ * A provider has already marked this checkout's order paid, but the conversation
+ * is still sitting in the payment prompt. Drop the payment pointers so the next
+ * purchase creates a new order. The paid order row is not changed.
+ */
+export function releaseSettledPaymentCheckout(ctx: ConversationContext): ConversationContext {
+  const settledId = ctx.pendingPaymentOrderId;
+  const parked = (ctx.parkedPayments ?? []).filter((p) => p.pendingPaymentOrderId !== settledId);
+  return {
+    activeOrderId: ctx.activeOrderId ?? settledId,
+    parkedPayments: parked.length ? parked : undefined,
+    lastDeliveryLat: ctx.deliveryLat ?? ctx.lastDeliveryLat,
+    lastDeliveryLng: ctx.deliveryLng ?? ctx.lastDeliveryLng,
+    lastDeliveryLabel: ctx.deliveryLabel ?? ctx.lastDeliveryLabel,
+    deliveryLat: ctx.deliveryLat ?? ctx.lastDeliveryLat,
+    deliveryLng: ctx.deliveryLng ?? ctx.lastDeliveryLng,
+    deliveryLabel: ctx.deliveryLabel ?? ctx.lastDeliveryLabel,
+    checkoutStatus: "COMPLETED",
+    expectedInput: "NONE",
+    choiceType: "NONE",
+    checkoutSource: ctx.checkoutSource
+  };
+}
+
 export function cancelCheckoutDraft(ctx: ConversationContext): ConversationContext {
   return {
     activeOrderId: ctx.activeOrderId,

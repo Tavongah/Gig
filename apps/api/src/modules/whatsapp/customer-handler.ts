@@ -1,4 +1,9 @@
-import { WhatsAppConversationState, WhatsAppParty } from "@prisma/client";
+import {
+  CommercePaymentMethod,
+  CommercePaymentStatus,
+  WhatsAppConversationState,
+  WhatsAppParty
+} from "@prisma/client";
 import type { Server } from "socket.io";
 import { normalizeProductSearchName, resolveSupportedPackagePricingCity } from "@gigflow/shared";
 import { matchPublicCatalogDemand } from "../commerce/catalog.service.js";
@@ -148,6 +153,7 @@ import {
   clearPendingClarification,
   completeCheckoutSession,
   composeDeliveryLabel,
+  releaseSettledPaymentCheckout,
   conversationStateForExpected,
   customerFacingDeliveryLabel,
   humanDeliveryLabel,
@@ -183,8 +189,36 @@ import {
   switchOrderToCashOnDelivery,
   validateZimbabweMobileForEcoCash
 } from "../commerce/payments/payment.service.js";
-import { CommercePaymentMethod } from "@prisma/client";
+import { prisma } from "../../config/prisma.js";
 import { resolveCommercePaymentProviderName } from "../commerce/payments/provider.js";
+
+/**
+ * After a successful payment the conversation can still be waiting on that attempt.
+ * Release it so "start over" opens a new checkout. A still-pending payment stays put,
+ * and the paid order is not cancelled, edited, or charged again.
+ */
+async function releaseConversationAfterPaidOrder(
+  ctx: ConversationContext
+): Promise<ConversationContext | null> {
+  const waiting =
+    ctx.paymentPhase === "PENDING_PROVIDER" ||
+    ctx.expectedInput === "PAYMENT_PENDING" ||
+    ctx.expectedInput === "ECOCASH_NUMBER" ||
+    ctx.expectedInput === "PAYMENT_METHOD" ||
+    ctx.expectedInput === "PAYMENT_RETRY" ||
+    ctx.expectedInput === "PENDING_PAYMENT_HANDOFF";
+  if (!waiting) return null;
+  const orderId =
+    ctx.pendingPaymentOrderId ??
+    (ctx.paymentPhase === "PENDING_PROVIDER" ? ctx.activeOrderId : undefined);
+  if (!orderId) return null;
+  const order = await prisma.commerceOrder.findUnique({
+    where: { id: orderId },
+    select: { paymentStatus: true }
+  });
+  if (order?.paymentStatus !== CommercePaymentStatus.PAID) return null;
+  return releaseSettledPaymentCheckout(ctx);
+}
 
 export type InboundWhatsAppMessage = {
   providerMessageId: string;
@@ -225,6 +259,13 @@ export async function handleCustomerWhatsAppMessage(
   conv = { ...conv, state: sanitized.state };
   if (sanitized.expired) {
     await updateConversation(conv.id, { state: sanitized.state, context: ctx });
+  }
+
+  const released = await releaseConversationAfterPaidOrder(ctx);
+  if (released) {
+    ctx = released;
+    conv = { ...conv, state: WhatsAppConversationState.IDLE };
+    await updateConversation(conv.id, { state: WhatsAppConversationState.IDLE, context: ctx });
   }
 
   const guestRef = extractGuestBasketRef(text);
@@ -2301,6 +2342,17 @@ async function startMobileMoneyWithPayerPhone(
 
   try {
     let orderId = ctx.pendingPaymentOrderId;
+    if (orderId) {
+      const bound = await prisma.commerceOrder.findUnique({
+        where: { id: orderId },
+        select: { paymentStatus: true }
+      });
+      if (bound?.paymentStatus === CommercePaymentStatus.PAID) {
+        orderId = undefined;
+        ctx.pendingPaymentOrderId = undefined;
+        ctx.paymentAttemptId = undefined;
+      }
+    }
     if (!orderId && ctx.quoteCheckoutId && ctx.quoteApprovalId && ctx.quoteVersion != null) {
       const placed = await handoffApprovedQuote({
         checkoutId: ctx.quoteCheckoutId,
