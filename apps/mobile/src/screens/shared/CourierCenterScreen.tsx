@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -17,6 +17,7 @@ import { courierCenterAccess } from "../../lib/courier-center";
 import { transportModeLabel } from "../../lib/delivery-status";
 import { formatCents } from "../../lib/format";
 import { openGigForRole } from "../../lib/open-gig";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { DUTS } from "../../lib/theme";
 import type { AccountStackParamList, ClientTabParamList, RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
@@ -109,6 +110,21 @@ export function CourierCenterScreen() {
     }, [refresh])
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!isOnline) return;
+      let live = true;
+      void refreshWorkerLocation(session.token).then((result) => {
+        if (!live) return;
+        setLocationNote(result.ok ? null : result.message);
+        if (result.ok) void queryClient.invalidateQueries({ queryKey: ["nearby-gigs"] });
+      });
+      return () => {
+        live = false;
+      };
+    }, [isOnline, queryClient, session.token])
+  );
+
   const capFailed = capQuery.isError && !capQuery.data;
   const access = courierCenterAccess(
     capQuery.data,
@@ -118,6 +134,7 @@ export function CourierCenterScreen() {
   const user = profile ?? session.user;
   const worker = user.workerProfile;
   const { isOnline, isGoingOnline, goOnline, goOffline } = useWorkerOnline();
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   const recovery = useWorkerFlowRecovery(access.openCenter);
   const earningsQuery = useQuery({
     queryKey: ["worker-earnings"],
@@ -233,8 +250,9 @@ export function CourierCenterScreen() {
             <Text className="text-sm text-muted">
               {isOnline
                 ? "Listening for nearby DUTS delivery offers. Browsing the shop does not take you offline."
-                : "Go online to see available deliveries. Location is only used when you go online."}
+                : "Go online to see available deliveries. Location is used when you go online, open jobs, or accept."}
             </Text>
+            {locationNote ? <Text className="text-sm leading-5 text-warning">{locationNote}</Text> : null}
             {isOnline ? (
               <AppButton label="Go offline" variant="secondary" onPress={() => void goOffline()} />
             ) : (

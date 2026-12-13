@@ -7,7 +7,7 @@ import {
   zodErrorsToFieldMap
 } from "@gigflow/shared";
 import { api } from "../lib/api";
-import { getCurrentCoordinates } from "../lib/location";
+import { friendlyLocationError, getCurrentCoordinates } from "../lib/location";
 import { canWorkerGoOnline } from "../lib/auth";
 import { showAlert, showConfirm } from "../lib/confirm";
 import { hasWorkerPreferencesConfigured, workerPreferencesFromProfile } from "../components/WorkerPreferencesForm";
@@ -131,17 +131,7 @@ export function useWorkerOnline() {
       await refreshProfile();
       setIsOnline(true);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Try again.";
-      const needsLocation =
-        /location|geolocation|permission|position/i.test(message) ||
-        message.toLowerCase().includes("not available");
-
-      showAlert(
-        "Could not go online",
-        needsLocation
-          ? `${message}\n\nAllow location access for this site, then try again.`
-          : message
-      );
+      showAlert("Could not go online", friendlyLocationError(error));
     } finally {
       setIsGoingOnline(false);
     }

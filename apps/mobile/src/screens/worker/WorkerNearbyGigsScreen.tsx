@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, View, Text } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
@@ -20,6 +21,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import { useSocketEvents } from "../../hooks/useSocket";
 import type { RootStackParamList, WorkerTabParamList } from "../../navigation/types";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { useSessionStore } from "../../stores/session.store";
 
 type TabValue = "available" | "matching" | "accepted" | "completed";
@@ -38,12 +40,28 @@ export function WorkerNearbyGigsScreen() {
   const [showAcceptAnimation, setShowAcceptAnimation] = useState(false);
   const [acceptedGigId, setAcceptedGigId] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
 
   const nearbyQuery = useQuery({
     queryKey: ["nearby-gigs"],
     queryFn: () => api.nearbyGigs(session.token),
     refetchInterval: 10_000
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (tab !== "available") return;
+      let live = true;
+      void refreshWorkerLocation(session.token).then((result) => {
+        if (!live) return;
+        setLocationNote(result.ok ? null : result.message);
+        if (result.ok) void queryClient.invalidateQueries({ queryKey: ["nearby-gigs"] });
+      });
+      return () => {
+        live = false;
+      };
+    }, [queryClient, session.token, tab])
+  );
 
   const unlistedQuery = useQuery({
     queryKey: ["unlisted-searches"],
@@ -88,7 +106,11 @@ export function WorkerNearbyGigsScreen() {
   );
 
   const acceptMutation = useMutation({
-    mutationFn: (gigId: string) => api.acceptGig(gigId, session.token),
+    mutationFn: async (gigId: string) => {
+      const fresh = await refreshWorkerLocation(session.token);
+      if (!fresh.ok) throw new Error(fresh.message);
+      return api.acceptGig(gigId, session.token);
+    },
     onSuccess: (_result, gigId) => {
       void queryClient.invalidateQueries({ queryKey: ["my-gigs"] });
       void nearbyQuery.refetch();
@@ -178,6 +200,7 @@ export function WorkerNearbyGigsScreen() {
           subtitle="New deliveries stay visible even while you have an active job."
         />
 
+        {locationNote ? <DutsInlineBanner title="Location needed" body={locationNote} /> : null}
         {inlineError ? <DutsInlineBanner title="We couldn't continue" body={inlineError} /> : null}
 
         <SegmentedTabs

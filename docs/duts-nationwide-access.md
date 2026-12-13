@@ -44,6 +44,8 @@ Walking stays at 3 km (`BIGIE_WALKING_MAX_KM`). A walker is not treated as able 
 
 A live location older than `BIGIE_LOCATION_MAX_AGE_MINUTES` (default 90) does not count. A pin with no clock still counts as current.
 
+The app asks for a fresh location when a Bigie goes online, opens available deliveries, or accepts one. It does not track in the background. 90 minutes stays the default. That ceiling covers checkout when the person is not in the app. The working pin is refreshed at those three moments.
+
 ## Harare and Gweru
 
 Harare and Gweru no longer skip Bigie coverage for new delivery orders. The old geographic bypass let those cities confirm a delivery with nobody nearby. That bypass is gone. The package fee table for those cities stays. Pickup stays. Orders already stored are not rewritten.

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -13,6 +14,7 @@ import { bigieAgeLabel } from "../../lib/bigie-offer";
 import { useBigieFlag } from "../../lib/bigie-flag";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { useSessionStore } from "../../stores/session.store";
 
 type Props = NativeStackScreenProps<RootStackParamList, "HelperJobs">;
@@ -24,6 +26,9 @@ function placeLine(job: BigieJobDto): string {
 
 export function HelperJobsScreen({ navigation }: Props) {
   const session = useSessionStore((state) => state.session);
+  const profile = useSessionStore((state) => state.profile);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const canRefreshLocation = profile?.workerProfile?.courierApprovalStatus === "APPROVED";
   const { ready, enabled } = useBigieFlag();
   const [cursor, setCursor] = useState<string | null>(null);
   const [jobs, setJobs] = useState<BigieJobDto[]>([]);
@@ -48,6 +53,20 @@ export function HelperJobsScreen({ navigation }: Props) {
       return [...current, ...data.jobs.filter((job) => !seen.has(job.id))];
     });
   }, [cursor, list.data]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!session || !canRefreshLocation) return;
+      let live = true;
+      void refreshWorkerLocation(session.token).then((result) => {
+        if (!live) return;
+        setLocationNote(result.ok ? null : result.message);
+      });
+      return () => {
+        live = false;
+      };
+    }, [canRefreshLocation, session])
+  );
 
   useEffect(() => {
     if (!ready) return;
@@ -77,6 +96,7 @@ export function HelperJobsScreen({ navigation }: Props) {
       <View className="gap-4">
         <Text className="text-2xl font-black text-ink">Helper Jobs</Text>
         <Text className="text-sm leading-5 text-muted">Open requests show the area and city only. Send one price from the job.</Text>
+        {locationNote ? <Text className="text-sm leading-5 text-warning">{locationNote}</Text> : null}
         <AppButton label="My Transport Methods" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />
         {approved ? <AppButton label="My Offers" variant="secondary" onPress={() => navigation.navigate("HelperOffers")} /> : null}
         {approved ? (

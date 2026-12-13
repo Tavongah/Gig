@@ -20,6 +20,7 @@ import {
 } from "../../lib/delivery-status";
 import { formatCents } from "../../lib/format";
 import { getCurrentCoordinates, friendlyLocationError } from "../../lib/location";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { openExternalNavigation } from "../../lib/open-maps";
 import { gigNeedsPayment } from "../../lib/gig-payment";
 import { useStripeCheckout } from "../../hooks/useStripeCheckout";
@@ -151,7 +152,11 @@ export function DeliveryJobScreen() {
   });
 
   const acceptMutation = useMutation({
-    mutationFn: () => api.acceptGig(route.params.gigId, session.token),
+    mutationFn: async () => {
+      const fresh = await refreshWorkerLocation(session.token);
+      if (!fresh.ok) throw new Error(fresh.message);
+      return api.acceptGig(route.params.gigId, session.token);
+    },
     onSuccess: () => {
       setInlineError(null);
       setInlineNotice("Delivery accepted");

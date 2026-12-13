@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -18,6 +18,7 @@ import { NearbyGigCard } from "../../components/NearbyGigCard";
 import { BrandLogo } from "../../components/BrandLogo";
 import { DutsInlineBanner } from "../../components/DutsInlineBanner";
 import { openGigForRole } from "../../lib/open-gig";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { useWorkerOnline } from "../../hooks/useWorkerOnline";
 import { useSocketEvents } from "../../hooks/useSocket";
 import { useWorkerFlowRecovery } from "../../hooks/useGigFlowRecovery";
@@ -43,6 +44,7 @@ export function WorkerHomeScreen() {
   const [showAcceptAnimation, setShowAcceptAnimation] = useState(false);
   const [acceptedGigId, setAcceptedGigId] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
 
   const invalidateEarnings = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["worker-earnings"] });
@@ -61,6 +63,21 @@ export function WorkerHomeScreen() {
     enabled: isOnline,
     refetchInterval: isOnline ? 10_000 : false
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isOnline) return;
+      let live = true;
+      void refreshWorkerLocation(session.token).then((result) => {
+        if (!live) return;
+        setLocationNote(result.ok ? null : result.message);
+        if (result.ok) void queryClient.invalidateQueries({ queryKey: ["nearby-gigs"] });
+      });
+      return () => {
+        live = false;
+      };
+    }, [isOnline, queryClient, session.token])
+  );
 
   useSocketEvents(
     useMemo(
@@ -92,7 +109,11 @@ export function WorkerHomeScreen() {
   );
 
   const acceptMutation = useMutation({
-    mutationFn: (gigId: string) => api.acceptGig(gigId, session.token),
+    mutationFn: async (gigId: string) => {
+      const fresh = await refreshWorkerLocation(session.token);
+      if (!fresh.ok) throw new Error(fresh.message);
+      return api.acceptGig(gigId, session.token);
+    },
     onSuccess: (_result, gigId) => {
       void queryClient.invalidateQueries({ queryKey: ["my-gigs"] });
       void queryClient.invalidateQueries({ queryKey: ["worker-matching-list"] });
@@ -236,6 +257,7 @@ export function WorkerHomeScreen() {
           </View>
         </DutsCard>
 
+        {locationNote ? <DutsInlineBanner title="Location needed" body={locationNote} /> : null}
         {inlineError ? <DutsInlineBanner title="We couldn't continue" body={inlineError} /> : null}
 
         {isOnline ? (

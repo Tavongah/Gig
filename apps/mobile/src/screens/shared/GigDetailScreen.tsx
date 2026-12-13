@@ -11,6 +11,7 @@ import { formatAddress, formatCents } from "../../lib/format";
 import { isSearching, nextWorkerAction } from "../../lib/gig-status";
 import { ClientCancelBookingButton } from "../../components/ClientCancelBookingButton";
 import { getCurrentCoordinates } from "../../lib/location";
+import { refreshWorkerLocation } from "../../lib/refresh-worker-location";
 import { gigNeedsPayment } from "../../lib/gig-payment";
 import { useStripeCheckout } from "../../hooks/useStripeCheckout";
 import { StatusTimeline } from "../../components/StatusTimeline";
@@ -117,7 +118,11 @@ export function GigDetailScreen() {
   });
 
   const acceptMutation = useMutation({
-    mutationFn: () => api.acceptGig(route.params.gigId, session.token),
+    mutationFn: async () => {
+      const fresh = await refreshWorkerLocation(session.token);
+      if (!fresh.ok) throw new Error(fresh.message);
+      return api.acceptGig(route.params.gigId, session.token);
+    },
     onSuccess: () => {
       invalidate();
       navigation.replace("WorkerMatching", { gigId: route.params.gigId });
