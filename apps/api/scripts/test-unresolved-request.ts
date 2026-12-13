@@ -103,7 +103,35 @@ async function main() {
   });
 
   const checkoutIds: string[] = [];
+  const riderIds: string[] = [];
+  async function bicycle(label: string, lat: number, lng: number) {
+    const row = await prisma.user.create({
+      data: {
+        email: `unresolved-bike-${label}-${stamp}@duts.test`,
+        fullName: `Bicycle ${label}`,
+        phoneNumber: `+26373${String(stamp + riderIds.length).slice(-7)}`,
+        accountStatus: "ACTIVE",
+        roles: ["WORKER"],
+        workerProfile: {
+          create: {
+            bio: "Eligible bicycle",
+            deliveryEligible: true,
+            transportMode: "BICYCLE",
+            courierApprovalStatus: "APPROVED",
+            availabilityStatus: "AVAILABLE",
+            currentLatitude: lat,
+            currentLongitude: lng,
+            locationUpdatedAt: new Date()
+          }
+        }
+      }
+    });
+    riderIds.push(row.id);
+    return row;
+  }
   try {
+    await bicycle("gweru", GWERU.lat, GWERU.lng);
+    await bicycle("harare", HARARE.lat, HARARE.lng);
     const stocked = await createCatalogProduct({
       name: `Phase1 Stocked Cola ${stamp}`,
       category: "Drinks",
@@ -204,7 +232,10 @@ async function main() {
           deliveryLabel: BULAWAYO.label,
           lines: [{ productId: farOffer.id, quantity: 2 }]
         }),
-      (error: unknown) => error instanceof AppError && error.code === "SHOP_NOT_NEARBY"
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "NO_BIGIE_AVAILABLE" &&
+        error.message === "No Bigie is available near you right now. Please try again later."
     );
 
     const gweru = await checkoutCart({
@@ -257,7 +288,7 @@ async function main() {
     assert.equal(sourceGig.fulfillmentType, "DELIVERY");
     assert.equal(sourceGig.assignedWorkerId, null);
     assert.equal(row.packageClass, "MEDIUM");
-    assert.equal(row.deliveryFeeCents, 130);
+    assert.equal(row.deliveryFeeCents, 239);
     assert.equal(row.itemsSubtotalCents, 0);
     assert.equal(row.totalCents, 0);
     assert.equal(row.paymentStatus, "PENDING");
@@ -272,7 +303,7 @@ async function main() {
 
     const harareRow = await prisma.commerceCheckout.findUniqueOrThrow({ where: { id: harare.checkout.id } });
     assert.equal(harareRow.packageClass, "MEDIUM");
-    assert.equal(harareRow.deliveryFeeCents, 130);
+    assert.equal(harareRow.deliveryFeeCents, 239);
     assert.equal(harareRow.deliveryLabel, HARARE.label);
 
     const listed = await listCustomerCommerceOrders(user.id);
@@ -323,14 +354,20 @@ async function main() {
     });
     assert.equal(ambiguous, null);
 
-    const outside = await acceptUnresolvedTextRequest({
-      phone,
-      lat: BULAWAYO.lat,
-      lng: BULAWAYO.lng,
-      deliveryLabel: BULAWAYO.label,
-      items: [{ query: unmet.name, quantity: 1 }]
-    });
-    assert.equal(outside, null);
+    await assert.rejects(
+      () =>
+        acceptUnresolvedTextRequest({
+          phone,
+          lat: BULAWAYO.lat,
+          lng: BULAWAYO.lng,
+          deliveryLabel: BULAWAYO.label,
+          items: [{ query: unmet.name, quantity: 1 }]
+        }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "NO_BIGIE_AVAILABLE" &&
+        error.message === "No Bigie is available near you right now. Please try again later."
+    );
 
     const attempts = await prisma.commercePaymentAttempt.count({
       where: { commerceCheckoutId: { in: checkoutIds } }
@@ -363,6 +400,7 @@ async function main() {
     await prisma.commerceCustomer.deleteMany({ where: { whatsappPhone: phone } });
     await prisma.merchant.deleteMany({ where: { id: { in: [near.id, far.id, harareShop.id] } } });
     await prisma.user.delete({ where: { id: user.id } });
+    if (riderIds.length) await prisma.user.deleteMany({ where: { id: { in: riderIds } } });
   }
 }
 

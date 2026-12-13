@@ -10,11 +10,15 @@ import { fileURLToPath } from "node:url";
 import { parseZimbabweDeliveryText } from "../src/modules/location/zimbabwe-delivery-text.ts";
 import {
   acceptFlexibleAddress,
+  bigieCoversJourney,
   countEligibleBigies,
+  countEligibleJourneys,
   customerAccessAllowed,
   customerActionsNeedClientRole,
   fulfillmentAllowed,
   NO_BIGIE_AVAILABLE_COPY,
+  parseWalkingDeliveryMaxKm,
+  transportCoverageRadiusKm,
   type CoverageBigie
 } from "../../../packages/shared/src/nationwide-access.ts";
 
@@ -118,8 +122,48 @@ const busy: CoverageBigie = { ...nearby, userId: "bigie-busy", free: false };
 assert.equal(countEligibleBigies([nearby], [bulawayo], 15), 1);
 assert.equal(countEligibleBigies([far, busy], [bulawayo], 15), 0);
 assert.equal(countEligibleBigies([nearby], [bulawayo, { latitude: -20.16, longitude: 28.59 }], 15), 1);
-assert.equal(fulfillmentAllowed({ deliveryLabel: "Avondale, Harare", latitude: harare.latitude, longitude: harare.longitude, nearbyFreeBigies: 0 }).ok, true);
+const harareNone = fulfillmentAllowed({
+  deliveryLabel: "Avondale, Harare",
+  latitude: harare.latitude,
+  longitude: harare.longitude,
+  nearbyFreeBigies: 0
+});
+assert.equal(harareNone.ok, false);
+if (!harareNone.ok) assert.equal(harareNone.message, NO_BIGIE_AVAILABLE_COPY);
+assert.equal(
+  fulfillmentAllowed({ deliveryLabel: "Avondale, Harare", latitude: harare.latitude, longitude: harare.longitude, nearbyFreeBigies: 1 }).ok,
+  true
+);
+assert.equal(fulfillmentAllowed({ deliveryLabel: "Shop counter", nearbyFreeBigies: 0, pickup: true }).ok, true);
 assert.equal(fulfillmentAllowed({ deliveryLabel: "Bulawayo CBD", latitude: bulawayo.latitude, longitude: bulawayo.longitude, nearbyFreeBigies: 1 }).ok, true);
+assert.equal(parseWalkingDeliveryMaxKm(undefined), 3);
+assert.equal(transportCoverageRadiusKm("WALKING", 15, 3), 3);
+assert.equal(transportCoverageRadiusKm("WALKER", 15, 3), 3);
+assert.equal(transportCoverageRadiusKm("BICYCLE", 15, 3), 15);
+assert.equal(transportCoverageRadiusKm("PUBLIC_TRANSPORT", 15, 3), 15);
+const shop = { latitude: bulawayo.latitude + 0.07, longitude: bulawayo.longitude };
+const walker: CoverageBigie = { ...nearby, userId: "walker", methods: ["WALKING"] };
+const bicycle: CoverageBigie = { ...nearby, userId: "bicycle", methods: ["BICYCLE"] };
+assert.equal(bigieCoversJourney(walker, [shop, bulawayo], 15, 3), false);
+assert.equal(bigieCoversJourney(bicycle, [shop, bulawayo], 15, 3), true);
+assert.equal(countEligibleJourneys([walker], [shop, bulawayo], 15, 3), 0);
+assert.equal(countEligibleJourneys([bicycle], [shop, bulawayo], 15, 3), 1);
+const atShop: CoverageBigie = {
+  ...nearby,
+  userId: "at-shop",
+  latitude: shop.latitude,
+  longitude: shop.longitude,
+  methods: ["BICYCLE"]
+};
+assert.equal(bigieCoversJourney(bicycle, [shop, bulawayo], 15, 3), true);
+const farShop = { latitude: bulawayo.latitude + 0.3, longitude: bulawayo.longitude };
+assert.equal(bigieCoversJourney(bicycle, [farShop, bulawayo], 15, 3), false);
+assert.equal(bigieCoversJourney(atShop, [shop, { latitude: shop.latitude + 0.3, longitude: shop.longitude }], 15, 3), false);
+const stale: CoverageBigie = {
+  ...bicycle,
+  locationUpdatedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()
+};
+assert.equal(bigieCoversJourney(stale, [bulawayo], 15, 3), false);
 const none = fulfillmentAllowed({ deliveryLabel: "Bulawayo CBD", latitude: bulawayo.latitude, longitude: bulawayo.longitude, nearbyFreeBigies: 0 });
 assert.equal(none.ok, false);
 if (!none.ok) assert.equal(none.message, NO_BIGIE_AVAILABLE_COPY);
@@ -129,8 +173,19 @@ if (!ruralNone.ok) assert.equal(ruralNone.message, NO_BIGIE_AVAILABLE_COPY);
 assert.equal(fulfillmentAllowed({ deliveryLabel: "Biriwiri, Mutasa", latitude: rural.latitude, longitude: rural.longitude, nearbyFreeBigies: 1 }).ok, true);
 assert.ok(coverage.includes("WALKER"));
 assert.ok(coverage.includes("BIGIE_SERVICE_RADIUS_KM"));
+assert.ok(coverage.includes("BIGIE_WALKING_MAX_KM"));
+assert.equal(coverage.includes("legacyArea"), false);
+assert.equal(coverage.includes("resolveSupportedPackagePricingCity"), false);
+assert.ok(doc.includes("40 km"));
+assert.ok(doc.includes("3 km"));
+assert.equal(read("apps/api/src/modules/commerce/shopping-areas.ts").includes("SHOPPING_AREA_MATCH_KM = 40"), true);
+const mobileApiErrors = read("apps/mobile/src/lib/api.ts");
+assert.ok(mobileApiErrors.includes("NO_BIGIE_AVAILABLE"));
+assert.ok(mobileApiErrors.includes(NO_BIGIE_AVAILABLE_COPY));
+assert.ok(mobileApiErrors.includes("LOCATION_CONFIRM_REQUIRED"));
 assert.ok(demand.includes("fulfillmentBlock"));
 assert.ok(read("apps/api/src/modules/bigie/bigie.service.ts").includes("fulfillmentBlock"));
 assert.equal(coverage.includes("permanently unavailable"), false);
+assert.equal(read("apps/api/src/modules/commerce/seller-fulfillment.service.ts").includes("fulfillmentBlock"), false);
 
 console.log("PASS nationwide customer access");

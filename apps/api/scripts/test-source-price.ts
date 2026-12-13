@@ -90,9 +90,11 @@ async function main() {
           create: {
             bio: label,
             availabilityStatus: "AVAILABLE",
+            courierApprovalStatus: "APPROVED",
             travelDistanceMiles: 5,
             currentLatitude: point?.lat ?? null,
-            currentLongitude: point?.lng ?? null
+            currentLongitude: point?.lng ?? null,
+            locationUpdatedAt: point ? new Date() : null
           }
         }
       }
@@ -117,6 +119,29 @@ async function main() {
       }
     });
     userIds.push(customer.id);
+    const coverageRider = await prisma.user.create({
+      data: {
+        email: `price-bike-${stamp}@example.com`,
+        phoneNumber: `+26373${String(stamp).slice(-7)}`,
+        fullName: "Coverage Bicycle",
+        passwordHash: "test",
+        roles: ["WORKER"],
+        accountStatus: "ACTIVE",
+        workerProfile: {
+          create: {
+            bio: "Eligible bicycle",
+            deliveryEligible: true,
+            transportMode: "BICYCLE",
+            courierApprovalStatus: "APPROVED",
+            availabilityStatus: "AVAILABLE",
+            currentLatitude: HARARE.lat,
+            currentLongitude: HARARE.lng,
+            locationUpdatedAt: new Date()
+          }
+        }
+      }
+    });
+    userIds.push(coverageRider.id);
     const colt = await createCatalogProduct({ name: `Af 1 double colt ${stamp}`, category: "Groceries", sizeLabel: "1" });
     const j4 = await createCatalogProduct({ name: `J4 ${stamp}`, category: "Groceries", sizeLabel: "1" });
     const kotex = await createCatalogProduct({ name: `Kotex pads ${stamp}`, category: "Personal Care", sizeLabel: "1" });
@@ -159,6 +184,7 @@ async function main() {
     assert.equal(new Set(rows.map((row) => row.linkedDeliveryGigId)).size, 3);
 
     const harare = await courier("harare", HARARE);
+    const nearby = await courier("nearby", HARARE);
     const gweru = await courier("gweru", { lat: -19.455, lng: 29.815 });
     const noLocation = await courier("noloc", null);
     const gigId = rows.find((row) => row.id === six.checkoutId)!.linkedDeliveryGigId!;
@@ -173,14 +199,14 @@ async function main() {
     const fakeIo = { to: () => room } as never;
     const [first, second] = await Promise.allSettled([
       expressWorkerInterest(gigId, harare.id, undefined, fakeIo),
-      expressWorkerInterest(gigId, gweru.id, undefined, fakeIo)
+      expressWorkerInterest(gigId, nearby.id, undefined, fakeIo)
     ]);
     const outcomes = [first, second].map((item) => item.status);
     assert.equal(outcomes.filter((item) => item === "fulfilled").length, 1);
     assert.equal(outcomes.filter((item) => item === "rejected").length, 1);
     const assigned = await prisma.gig.findUniqueOrThrow({ where: { id: gigId } });
     const winnerId = assigned.assignedWorkerId!;
-    const loserId = winnerId === harare.id ? gweru.id : harare.id;
+    const loserId = winnerId === harare.id ? nearby.id : harare.id;
     assert.ok(winnerId);
 
     await setCustomerDeliveryEstimate(gigId, winnerId, {
@@ -327,6 +353,14 @@ async function main() {
     assert.equal((await prisma.gig.findUniqueOrThrow({ where: { id: sevenGig } })).status, "SEARCHING_FOR_WORKER");
     const seenAgain = (await findNearbyGigs(noLocation.id)).some((row) => row.id === sevenGig);
     assert.equal(seenAgain, true);
+    await prisma.workerProfile.update({
+      where: { userId: noLocation.id },
+      data: {
+        currentLatitude: HARARE.lat,
+        currentLongitude: HARARE.lng,
+        locationUpdatedAt: new Date()
+      }
+    });
     await expressWorkerInterest(sevenGig, noLocation.id, undefined, fakeIo);
     const foundPrice = await proposeSourceMerchandisePrice({ gigId: sevenGig, workerId: noLocation.id, merchandiseCents: 1800 });
     await approveProposedQuote({

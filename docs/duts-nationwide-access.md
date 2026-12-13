@@ -8,7 +8,7 @@ Every registered account that is not suspended and not deleted can shop, place o
 
 Do not grant merchant, courier, or admin powers because someone can shop. Do not mass-update `User.roles` to add CLIENT.
 
-A person cannot accept their own delivery or their own Bigie task. Payment, pricing, and earnings checks stay as they are.
+A person cannot accept their own delivery or their own Bigie task (`OWN_JOB`, `SELF_OFFER`). Payment, pricing, and earnings checks stay as they are.
 
 ## Where DUTS works
 
@@ -16,19 +16,49 @@ Service is nationwide in Zimbabwe: cities, towns, suburbs, villages, rural commu
 
 Fraud checks, a suspension, and a closed shop still apply.
 
-## Bigies
+## Discovery and delivery
 
-A place can be fulfilled when at least one approved, eligible Bigie is inside the configured service radius of the pickup and the destination. One Bigie is enough. There is no headcount that has to "turn a town on."
+Customers may browse shops whether or not a Bigie can deliver right now. Shop discovery stays on its own radius (shopping areas match within 40 km). Do not shrink discovery to the Bigie service radius.
+
+Before a new delivery is confirmed, one eligible person must be able to finish the whole journey:
+
+- a current or sufficiently recent location
+- the shop or pickup
+- the customer delivery location
+- their transport method
+- the configured service radius, or the walking cap when they are walking
+- the total path through those stops
+- they are approved, free, and not already on an active job
+
+The same person has to cover both stops. A Bigie next to the customer who cannot reach the shop is not enough, and a Bigie next to the shop who cannot reach the customer is not enough. One person is enough. There is no headcount and no city allowlist.
+
+If the customer is collecting from the merchant, do not require a Bigie. Saving a merchant pickup or an existing order does not rewrite history.
+
+## Distance
+
+`BIGIE_SERVICE_RADIUS_KM` defaults to 15 km. That is the cap for bicycle, public transport, and motorized methods. It is not the walking distance.
+
+Walking stays at 3 km (`BIGIE_WALKING_MAX_KM`). A walker is not treated as able to cover 15 km. These are env settings, not per-city constants. The Harare and Gweru package fee table is unchanged.
+
+A live location older than `BIGIE_LOCATION_MAX_AGE_MINUTES` (default 90) does not count. A pin with no clock still counts as current.
+
+## Harare and Gweru
+
+Harare and Gweru no longer skip Bigie coverage for new delivery orders. The old geographic bypass let those cities confirm a delivery with nobody nearby. That bypass is gone. The package fee table for those cities stays. Pickup stays. Orders already stored are not rewritten.
+
+A new delivery in Harare, Gweru, or anywhere else confirms only when one eligible Bigie or delivery courier can cover the shop and the customer, or the customer is collecting it themselves.
+
+## Bigies
 
 Walking, bicycle, and public transport stay eligible. This rule does not turn motorized activation or real document uploads on.
 
-Check coverage again before fulfillment is confirmed. Do not assign the same job twice, and do not give a Bigie a second active job. A Bigie who is only registered nearby is not a promise that the delivery will happen.
+Check coverage again when a delivery is confirmed, and again when someone is assigned or accepts. Do not assign the same job twice, and do not give a Bigie a second active job. A person cannot accept their own delivery or their own Bigie task. A Bigie who is only registered nearby is not a promise that the delivery will happen.
 
 When nobody is free, say exactly:
 
 No Bigie is available near you right now. Please try again later.
 
-Do not say DUTS is permanently unavailable in that place.
+Do not say DUTS is permanently unavailable in that place. Do not say the city is unsupported.
 
 ## Addresses
 

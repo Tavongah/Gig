@@ -39,7 +39,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const GWERU = { lat: -19.455, lng: 29.812, label: "Senga, Gweru" };
 const HARARE = { lat: -17.8292, lng: 31.0522, label: "Avondale, Harare" };
 const BULAWAYO = { lat: -20.15, lng: 28.58, label: "Bulawayo CBD" };
-const FAR_GWERU = { lat: -19.62, lng: 29.812 };
+const FAR_GWERU = { lat: -19.52, lng: 29.812 };
 
 function source(rel: string) {
   return readFileSync(resolve(root, rel), "utf8");
@@ -63,6 +63,33 @@ async function main() {
   });
   const catalogIds: string[] = [];
   const merchantIds: string[] = [];
+  const extraUserIds: string[] = [];
+
+  async function bicycle(label: string, lat: number, lng: number) {
+    const row = await prisma.user.create({
+      data: {
+        email: `c2b-bike-${label}-${stamp}@duts.test`,
+        fullName: `Bicycle ${label}`,
+        phoneNumber: `+26373${String(stamp + extraUserIds.length).slice(-7)}`,
+        accountStatus: "ACTIVE",
+        roles: ["WORKER"],
+        workerProfile: {
+          create: {
+            bio: "Eligible bicycle",
+            deliveryEligible: true,
+            transportMode: "BICYCLE",
+            courierApprovalStatus: "APPROVED",
+            availabilityStatus: "AVAILABLE",
+            currentLatitude: lat,
+            currentLongitude: lng,
+            locationUpdatedAt: new Date()
+          }
+        }
+      }
+    });
+    extraUserIds.push(row.id);
+    return row;
+  }
 
   async function catalog(name: string) {
     const row = await createCatalogProduct({ name: `${name} ${stamp}`, category: "Groceries", sizeLabel: "1" });
@@ -103,6 +130,8 @@ async function main() {
   }
 
   try {
+    await bicycle("gweru", GWERU.lat, GWERU.lng);
+    await bicycle("harare", HARARE.lat, HARARE.lng);
     await assert.rejects(
       () => checkoutCatalogDemand({ userId: "", lat: GWERU.lat, lng: GWERU.lng, deliveryLabel: GWERU.label, items: [] }),
       (error: unknown) => error instanceof AppError && error.code === "AUTH_REQUIRED"
@@ -247,7 +276,7 @@ async function main() {
     );
     await prisma.product.updateMany({ where: { merchantId: far.id, catalogProductId: mazoe.id }, data: { priceCents: 180 } });
 
-    const harareShop = await shop("C2B Harare", -17.98, 31.0522, "Harare");
+    const harareShop = await shop("C2B Harare", -17.9, 31.0522, "Harare");
     await linkCatalogProductToMerchant(harareShop.id, { catalogProductId: paste.id, priceCents: 110, currency: "usd", available: true });
     const eco = await demand(user.id, HARARE.lat, HARARE.lng, HARARE.label, [{ id: paste.id, quantity: 6 }]);
     assert.equal(eco.fulfillment, "UNRESOLVED");
@@ -356,7 +385,7 @@ async function main() {
     assert.equal(await prisma.seller.count(), sellersBefore);
     console.log("catalog demand c2b ok");
   } finally {
-    const userIds = [user.id, other.id];
+    const userIds = [user.id, other.id, ...extraUserIds];
     const owned = await prisma.commerceCheckout.findMany({
       where: { customerId: { in: userIds } },
       select: { id: true }
