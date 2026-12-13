@@ -16,6 +16,7 @@ import {
   type BigiePlaceInput
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
+import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
 import { loadCustodySummary } from "./custody.service.js";
@@ -374,6 +375,23 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
 
     if (task.contactShareConsent === true && !parseBigieContactNumber(task.contactNumber)) {
       throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
+    }
+
+    const location = placeFrom(task, "location");
+    const destination = placeFrom(task, "destination");
+    const coverage = await fulfillmentBlock(
+      {
+        deliveryLabel: [location?.label, location?.city, destination?.label, destination?.city].filter(Boolean).join(", "),
+        latitude: location?.lat,
+        longitude: location?.lng,
+        destinationLatitude: destination?.lat,
+        destinationLongitude: destination?.lng,
+        excludeUserId: customerId
+      },
+      tx
+    );
+    if (coverage) {
+      throw new AppError(coverage, 409, coverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED");
     }
 
     const existingEntries = await tx.bigieTranscriptEntry.count({ where: { taskId: task.id } });

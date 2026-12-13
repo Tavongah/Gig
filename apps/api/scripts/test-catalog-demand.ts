@@ -165,8 +165,15 @@ async function main() {
     assert.notEqual(harare.checkoutId, gweru.checkoutId);
     assert.ok(harare.lines?.every((line) => basket.some((item) => item.id === line.catalogProductId)));
 
-    const bulawayo = await demand(user.id, BULAWAYO.lat, BULAWAYO.lng, BULAWAYO.label, basket);
-    assert.equal(bulawayo.fulfillment, "UNRESOLVED");
+    const beforeBulawayo = await prisma.commerceCheckout.count({ where: { customerId: user.id } });
+    await assert.rejects(
+      () => demand(user.id, BULAWAYO.lat, BULAWAYO.lng, BULAWAYO.label, basket),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "NO_BIGIE_AVAILABLE" &&
+        error.message === "No Bigie is available near you right now. Please try again later."
+    );
+    assert.equal(await prisma.commerceCheckout.count({ where: { customerId: user.id } }), beforeBulawayo);
 
     await assert.rejects(
       () =>

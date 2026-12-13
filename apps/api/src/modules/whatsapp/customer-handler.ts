@@ -5,7 +5,7 @@ import {
   WhatsAppParty
 } from "@prisma/client";
 import type { Server } from "socket.io";
-import { normalizeProductSearchName } from "@gigflow/shared";
+import { normalizeProductSearchName, NO_BIGIE_AVAILABLE_COPY } from "@gigflow/shared";
 import { matchPublicCatalogDemand } from "../commerce/catalog.service.js";
 import {
   buildOneStoreBasket,
@@ -1355,6 +1355,19 @@ async function decideCatalogDemand(query: string): Promise<
   return { kind: "many", options: pool.slice(0, 5).map(shown) };
 }
 
+async function denyIfNoBigie(phone: string, ctx: ConversationContext): Promise<boolean> {
+  if (ctx.deliveryLat == null || ctx.deliveryLng == null) return false;
+  const { fulfillmentBlock } = await import("../bigie/coverage.service.js");
+  const message = await fulfillmentBlock({
+    deliveryLabel: ctx.originalTypedAddress || ctx.deliveryLabel,
+    latitude: ctx.deliveryLat,
+    longitude: ctx.deliveryLng
+  });
+  if (message !== NO_BIGIE_AVAILABLE_COPY) return false;
+  await getWhatsAppProvider().sendText(phone, message);
+  return true;
+}
+
 async function answerPriceQuestion(
   phone: string,
   convId: string,
@@ -1380,6 +1393,7 @@ async function answerPriceQuestion(
     return { handled: true };
   }
   if (ctx.deliveryLat != null) {
+    if (await denyIfNoBigie(phone, ctx)) return { handled: true };
     ctx.requestedItems = [{ query: decision.product.name, quantity: 1 }];
     return buildAndPresentQuote(phone, convId, ctx);
   }
@@ -1405,6 +1419,7 @@ async function answerAvailability(
     return resolveProductsThenContinue(phone, convId, ctx);
   }
   if (ctx.deliveryLat != null) {
+    if (await denyIfNoBigie(phone, ctx)) return { handled: true };
     ctx.requestedItems = [{ query: decision.product.name, quantity: 1 }];
     return buildAndPresentQuote(phone, convId, ctx);
   }
@@ -1622,6 +1637,7 @@ async function buildAndPresentQuote(
       };
     } catch (err) {
       if (err instanceof AppError && err.code === "SHOP_NOT_NEARBY" && ctx.lockedProductLines?.length) {
+        if (await denyIfNoBigie(phone, ctx)) return { handled: true };
         const accepted = await acceptUnresolvedProductRequest({
           phone,
           lat: ctx.deliveryLat,
@@ -1650,6 +1666,7 @@ async function buildAndPresentQuote(
   }
 
   if (!basket.ok) {
+    if (await denyIfNoBigie(phone, ctx)) return { handled: true };
     const accepted = await acceptUnresolvedTextRequest({
       phone,
       lat: ctx.deliveryLat,

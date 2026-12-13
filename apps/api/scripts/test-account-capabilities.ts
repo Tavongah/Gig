@@ -328,7 +328,7 @@ async function main() {
     const notListedBigie = notListed.body?.bigie as Json;
     assert.equal(notListedBigie.available, true);
     assert.equal((notListedBigie.customer as Json).state, "APPROVED");
-    assert.equal((notListedBigie.provider as Json).state, "NOT_APPLIED");
+    assert.equal((notListedBigie.provider as Json).state, "UNAVAILABLE");
     assert.notEqual((notListedBigie.provider as Json).state, "APPROVED");
     check("allowlist miss still shops as a customer and does not report an approved helper");
 
@@ -452,8 +452,9 @@ async function main() {
     const adminBody = await providerState(admin.id, ["ADMIN"], "ACTIVE");
     assert.equal(adminBody.admin, false);
     assert.equal((adminBody.shopping as Json).state, "APPROVED");
-    assert.equal(((adminBody.bigie as Json).customer as Json).state, "UNAVAILABLE");
-    check("admin flag stays false and shopping follows the existing customer route rule");
+    assert.equal(((adminBody.bigie as Json).customer as Json).state, "APPROVED");
+    assert.equal((adminBody.courier as Json).state, "NOT_APPLIED");
+    check("admin flag stays false and an admin can still shop as a customer");
 
     const posted = await call("/v1/account/capabilities", {
       method: "POST",

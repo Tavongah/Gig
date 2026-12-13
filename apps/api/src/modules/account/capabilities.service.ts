@@ -1,5 +1,6 @@
 import {
   BIGIE_TRANSPORT_METHODS,
+  isBigieCustomerAccessAllowed,
   parseBigieEnabled,
   type BigieTransportMethod
 } from "@gigflow/shared";
@@ -116,13 +117,14 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
   const shopping: CapabilityState = globallyRestricted ? "SUSPENDED" : "APPROVED";
 
   const available = parseBigieEnabled(process.env.BIGIE_ENABLED);
+  const providerListed = available && isBigieCustomerAccessAllowed(userId, process.env);
   const bigieCustomer: CapabilityState = !available
     ? "UNAVAILABLE"
     : globallyRestricted
       ? "SUSPENDED"
       : "APPROVED";
 
-  const provider: CapabilityState = !available
+  const provider: CapabilityState = !providerListed
     ? "UNAVAILABLE"
     : user.helperProfile
       ? rowState(user.helperProfile.status, globallyRestricted)
@@ -130,7 +132,7 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
 
   const transportByMethod = new Map(user.helperProfile?.transports.map((row) => [row.method, row.status]) ?? []);
   const transports = BIGIE_TRANSPORT_METHODS.map((method) => {
-    if (!available) return { method, state: "UNAVAILABLE" as const };
+    if (!providerListed) return { method, state: "UNAVAILABLE" as const };
     const status = transportByMethod.get(method);
     return { method, state: status ? rowState(status, globallyRestricted) : ("NOT_APPLIED" as const) };
   });

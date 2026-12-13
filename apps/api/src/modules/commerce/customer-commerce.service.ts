@@ -59,6 +59,7 @@ import {
   type AcceptedUnresolvedRequest
 } from "./unresolved-checkout.service.js";
 import { formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
+import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "../bigie/coverage.service.js";
 import { getMerchantListingDetail } from "./listing-detail.js";
 import {
   catalogOnlyAcc,
@@ -744,6 +745,15 @@ export async function prepareCheckout(input: {
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) {
     throw new AppError("Tell us where to deliver.", 400, "LOCATION_REQUIRED");
   }
+  const coverage = await fulfillmentBlock({
+    deliveryLabel: input.deliveryLabel,
+    latitude: input.lat,
+    longitude: input.lng,
+    excludeUserId: input.userId
+  });
+  if (coverage === NO_BIGIE_AVAILABLE_COPY) {
+    throw new AppError(coverage, 409, "NO_BIGIE_AVAILABLE");
+  }
   let lines = input.lines;
   if (isAuthenticatedCartEnabled() && input.userId) {
     const cart = await getAuthenticatedCart(input.userId);
@@ -1114,6 +1124,15 @@ export async function checkoutCatalogDemand(input: {
   }
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) {
     throw new AppError("Tell us where to deliver.", 400, "LOCATION_REQUIRED");
+  }
+  const coverage = await fulfillmentBlock({
+    deliveryLabel: input.deliveryLabel,
+    latitude: input.lat,
+    longitude: input.lng,
+    excludeUserId: input.userId
+  });
+  if (coverage === NO_BIGIE_AVAILABLE_COPY) {
+    throw new AppError(coverage, 409, "NO_BIGIE_AVAILABLE");
   }
   const { normalizeDesiredItems, matchSmartBasket, selectSmartBasket } = await import("./smart-basket.service.js");
   const items = normalizeDesiredItems(input.items);
