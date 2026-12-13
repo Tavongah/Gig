@@ -142,7 +142,7 @@ async function main() {
   await send("I want milk");
 
   const reviewMsgs = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body);
-  const orderReview = [...reviewMsgs].reverse().find((b) => /your order/i.test(b));
+  const orderReview = [...reviewMsgs].reverse().find((b) => /your duts order/i.test(b));
   assert(orderReview, "order review sent");
   assert(/milk/i.test(orderReview!), "milk line");
   assert(/items:/i.test(orderReview!), "items");

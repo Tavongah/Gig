@@ -32,7 +32,9 @@ assert.deepEqual(unlinked.related.map((row) => row.id), ["u3"]);
 const service = readFileSync(resolve(here, "../src/modules/commerce/customer-commerce.service.ts"), "utf8");
 assert.equal(service.includes("existing.merchantOfferCount += 1"), false, "listings are not collapsed by catalog id");
 assert.ok(service.includes("getMerchantListingDetail"), "detail with productId is the merchant listing");
-assert.ok(service.includes("productId: string; quantity: number"), "quote still accepts product ids without new fields");
+assert.ok(service.includes("productId: string;"), "quote still accepts a product id");
+assert.ok(service.includes("quantity: number;"), "quote still accepts a quantity");
+assert.ok(service.includes("variationId?: string | null"), "variation id stays optional for old clients");
 
 const wa = readFileSync(resolve(here, "../src/modules/commerce/merchant.service.ts"), "utf8");
 assert.ok(wa.includes("searchProductsNear"), "WhatsApp nearby search stays on merchant products");
@@ -40,7 +42,10 @@ assert.ok(wa.includes("searchProductsNear"), "WhatsApp nearby search stays on me
 const routes = readFileSync(resolve(here, "../src/modules/commerce/customer-commerce.routes.ts"), "utf8");
 const quoteSchema = routes.slice(routes.indexOf("const quoteSchema"), routes.indexOf("const claimCartSchema"));
 assert.ok(quoteSchema.includes("productId: z.string().uuid()"), "old quote body still requires a product id");
-assert.equal(quoteSchema.includes("variationId"), false, "phase 1 quote does not require a variation");
+assert.ok(
+  quoteSchema.includes("variationId: z.string().uuid().nullable().optional()"),
+  "quote accepts productId without a variation id"
+);
 
 const screen = readFileSync(
   resolve(here, "../../mobile/src/screens/commerce/ProductDetailScreen.tsx"),
