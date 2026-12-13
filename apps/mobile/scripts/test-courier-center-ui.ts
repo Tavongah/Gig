@@ -23,7 +23,9 @@ const deliveryJob = read("screens/shared/DeliveryJobScreen.tsx");
 const bridge = read("hooks/useAuthorizedDeliveryBridge.ts");
 const lib = read("lib/courier-center.ts");
 
-assert.ok(auth.includes("isCustomerUser(user)"), "dual-role with CLIENT prefers shopping shell");
+assert.ok(auth.includes("isCustomerUser(user)"), "customer role helper remains");
+assert.ok(auth.includes("always enter the customer shopping shell"), "legacy couriers use the shopping shell");
+assert.ok(auth.includes("return \"CLIENT\""), "defaultActiveRole does not use stored defaultRole");
 assert.ok(auth.includes("Does not write User.defaultRole"), "bootstrap does not write defaultRole");
 assert.ok(clientTabs.includes("AccountStack"));
 assert.ok(webNav.includes('key: "Orders"'), "web phone tab bar includes Orders");
@@ -73,7 +75,9 @@ assert.ok(bridge.includes("Does not start location tracking"));
 assert.ok(bridge.includes('courierApprovalStatus === "APPROVED"'));
 assert.ok(lib.includes("openCenter: approved"));
 assert.ok(lib.includes("goOnline: eligible"));
-assert.ok(appNav.includes("WorkerTabs stays for worker-only"));
+assert.ok(appNav.includes("WorkerTabs is not the default homepage"));
+assert.ok(appNav.includes("<ClientTabs key=\"client\" />"));
+assert.equal(appNav.includes("activeRole === \"WORKER\""), false);
 assert.ok(center.includes("navigate(\"AccountHome\")"));
 assert.ok(center.includes("openGigForRole(navigation, recovery.activeGig!, \"WORKER\")"));
 

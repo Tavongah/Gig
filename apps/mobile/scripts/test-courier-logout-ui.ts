@@ -40,7 +40,8 @@ assert.ok(workerTabs.includes('name="Profile"'), "courier Profile tab exists");
 assert.ok(workerTabs.includes("ProfileScreen"), "courier Profile uses shared ProfileScreen");
 
 const clientTabs = read("navigation/ClientTabs.tsx");
-assert.ok(clientTabs.includes("ProfileScreen"), "customer Account uses the same ProfileScreen");
+assert.ok(clientTabs.includes("AccountStack"), "customer Account stays in the shopping shell");
+assert.equal(clientTabs.includes("ProfileScreen"), false, "WorkerTabs Profile is not the customer Account tab");
 
 const session = read("stores/session.store.ts");
 assert.ok(session.includes("authStorage.clearToken"), "signOut clears persisted token");
@@ -51,7 +52,7 @@ assert.ok(!session.includes("availabilityStatus"), "logout does not invent offli
 const app = readFileSync(join(root, "App.tsx"), "utf8");
 assert.ok(app.includes("GuestAppNavigator"), "logged-out shell is guest storefront");
 assert.ok(app.includes('if (!session)'), "no session → guest navigator");
-assert.ok(app.includes('removeQueries({ queryKey: ["worker-earnings"] })'), "courier query cache cleared");
+assert.ok(app.includes("queryClient.clear()"), "session drop clears cached courier and shopping queries");
 assert.ok(app.includes("claimCartAfterLogin"), "customer cart claim unchanged");
 
 const security = read("screens/profile/SecurityScreen.tsx");

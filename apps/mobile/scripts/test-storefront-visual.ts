@@ -30,7 +30,7 @@ assert.ok(card.includes("aspectRatio"), "stable image frame");
 
 const header = read("components/StoreHeader.tsx");
 assert.ok(header.includes("StoreSearchField"));
-assert.ok(read("components/StoreSearchField.tsx").includes("Search DUTS"));
+assert.ok(read("components/StoreSearchField.tsx").includes("Search anything on DUTS"));
 assert.ok(!header.includes("Shopping near"));
 assert.ok(!header.includes("Deliver to"));
 assert.ok(read("screens/commerce/CommerceCheckoutScreen.tsx").includes("Deliver to"));
@@ -38,9 +38,10 @@ assert.ok(header.includes("cartCount"));
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
 assert.ok(home.includes("ProductRail"), "category carousels");
-assert.ok(home.indexOf("Available now") < home.lastIndexOf("ProductRail"), "first product rows are purchasable");
-assert.ok(home.includes("Shop by category"));
-assert.ok(home.includes("Coming to DUTS"));
+assert.ok(home.indexOf("Discover products") < home.lastIndexOf("ProductRail"), "first product rows are purchasable");
+assert.ok(!home.includes("Shop by category"));
+assert.ok(home.includes("ServiceShortcuts"));
+assert.ok(read("screens/commerce/AllCategoriesScreen.tsx").includes("Coming to DUTS"));
 assert.ok(!home.includes("Best sellers"));
 assert.ok(!home.includes("Trending"));
 assert.ok(!home.includes("Recommended for you"));

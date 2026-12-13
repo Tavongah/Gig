@@ -1,6 +1,5 @@
 import { ActivityIndicator, Pressable, Text } from "react-native";
-import { DutsGradient } from "./DutsGradient";
-import { DUTS } from "../lib/theme";
+import { DUTS, DUTS_RADIUS } from "../lib/theme";
 
 export type AppButtonVariant = "primary" | "secondary";
 
@@ -34,50 +33,10 @@ export function AppButton({
 }: AppButtonProps) {
   const isDisabled = disabled || loading;
   const resolved = resolveVariant(variant);
-  const padding = size === "lg" ? "px-6 py-4" : "px-5 py-3";
+  const padding = size === "lg" ? "px-6 py-3.5" : "px-5 py-3";
   const textSize = size === "lg" ? "text-base" : "text-sm";
-  const radius = 18;
-
-  if (resolved === "primary" && !isDisabled) {
-    return (
-      <Pressable
-        disabled={isDisabled}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: isDisabled, busy: loading }}
-        className="duts-cta"
-        style={({ pressed }) => [
-          { opacity: pressed ? 0.88 : 1, borderRadius: radius, overflow: "hidden", transform: [{ scale: pressed ? 0.98 : 1 }] }
-        ]}
-      >
-        <DutsGradient style={{ borderRadius: radius, minHeight: 48, justifyContent: "center" }} className={padding}>
-          {loading ? (
-            <>
-              <ActivityIndicator color="#FFFFFF" />
-              {label ? (
-                <Text className={`mt-2 text-center font-black text-white ${textSize}`}>{label}</Text>
-              ) : null}
-            </>
-          ) : (
-            <Text className={`text-center font-black text-white ${textSize}`}>{label}</Text>
-          )}
-        </DutsGradient>
-      </Pressable>
-    );
-  }
-
-  const container =
-    resolved === "secondary"
-      ? isDisabled
-        ? "bg-disabled border border-border"
-        : "bg-card border border-brand"
-      : "bg-disabled";
-  const textClass = isDisabled
-    ? "text-disabled-text"
-    : resolved === "secondary"
-      ? "text-brand"
-      : "text-white";
+  const radius = DUTS_RADIUS.md;
+  const isPrimary = resolved === "primary";
 
   return (
     <Pressable
@@ -86,13 +45,29 @@ export function AppButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      className={`min-h-[48px] justify-center ${padding} ${container} active:opacity-90`}
-      style={{ borderRadius: radius }}
+      className="duts-cta min-h-[44px] justify-center"
+      style={({ pressed }) => ({
+        opacity: isDisabled ? 0.55 : pressed ? 0.9 : 1,
+        borderRadius: radius,
+        backgroundColor: isPrimary
+          ? isDisabled
+            ? DUTS.disabledBg
+            : DUTS.purple
+          : DUTS.card,
+        borderWidth: isPrimary ? 0 : 1,
+        borderColor: isPrimary ? "transparent" : DUTS.purple,
+        transform: [{ scale: pressed && !isDisabled ? 0.98 : 1 }]
+      })}
     >
       {loading ? (
-        <ActivityIndicator color={DUTS.brand} />
+        <ActivityIndicator color={isPrimary ? "#FFFFFF" : DUTS.purple} />
       ) : (
-        <Text className={`text-center font-black ${textSize} ${textClass}`}>{label}</Text>
+        <Text
+          className={`text-center font-extrabold ${textSize} ${padding}`}
+          style={{ color: isPrimary ? "#FFFFFF" : DUTS.purple }}
+        >
+          {label}
+        </Text>
       )}
     </Pressable>
   );

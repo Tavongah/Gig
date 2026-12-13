@@ -1,7 +1,7 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import { ClientTabs } from "./ClientTabs";
-import { WorkerTabs } from "./WorkerTabs";
+import { GetAppScreen } from "../screens/commerce/GetAppScreen";
 import { GigDetailScreen } from "../screens/shared/GigDetailScreen";
 import { WorkerMatchingScreen } from "../screens/worker/WorkerMatchingScreen";
 import { GigTrackingScreen } from "../screens/shared/GigTrackingScreen";
@@ -61,17 +61,15 @@ import { HelperJobsScreen } from "../screens/bigie/HelperJobsScreen";
 import { HelperOffersScreen } from "../screens/bigie/HelperOffersScreen";
 import { HelperAcceptedScreen } from "../screens/bigie/HelperAcceptedScreen";
 import type { RootStackParamList } from "./types";
-import { useSessionStore } from "../stores/session.store";
 import { APP_NAME } from "../lib/brand";
 import { DUTS } from "../lib/theme";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function RoleTabs() {
-  const activeRole = useSessionStore((state) => state.activeRole);
-  // WorkerTabs stays for worker-only accounts. Dual-role customers keep ClientTabs
-  // mounted; Courier Center is nested under Account so the cart is not unmounted.
-  return activeRole === "WORKER" ? <WorkerTabs key="worker" /> : <ClientTabs key="client" />;
+  // Unified customer shell. WorkerTabs is not the default homepage.
+  // Approved couriers open Courier Center from Account; ClientTabs stay mounted.
+  return <ClientTabs key="client" />;
 }
 
 export function AppNavigator() {
@@ -124,6 +122,7 @@ export function AppNavigator() {
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} options={{ title: "Terms of Service" }} />
       <Stack.Screen name="Chat" component={ChatScreen} options={({ route }) => ({ title: route.params.title })} />
       <Stack.Screen name="Review" component={ReviewScreen} options={{ title: "Leave a review" }} />
+      <Stack.Screen name="GetApp" component={GetAppScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductSearch" component={ProductSearchScreen} options={{ headerShown: false }} />
       <Stack.Screen name="RequestUnlistedItem" component={RequestUnlistedItemScreen} options={{ headerShown: false }} />
       <Stack.Screen name="UnlistedItemQuote" component={UnlistedItemQuoteScreen} options={{ headerShown: false }} />
@@ -145,7 +144,7 @@ export function AppNavigator() {
         component={CommerceOrderDetailScreen}
         options={{ title: "Order" }}
       />
-      <Stack.Screen name="ShopSouthAfrica" component={ShopSouthAfricaScreen} options={{ title: "Shop from South Africa" }} />
+      <Stack.Screen name="ShopSouthAfrica" component={ShopSouthAfricaScreen} options={{ headerShown: false, title: "Shop from South Africa" }} />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
       <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />

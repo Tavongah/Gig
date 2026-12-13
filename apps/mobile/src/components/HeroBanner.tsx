@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
-import { cardShadow } from "../lib/theme";
+import { DUTS, DUTS_RADIUS } from "../lib/theme";
 import { BrandLogo } from "./BrandLogo";
-import { DutsGradientWash } from "./DutsGradient";
 
 interface HeroBannerProps {
   eyebrow?: string;
@@ -14,16 +13,31 @@ interface HeroBannerProps {
 
 export function HeroBanner({ eyebrow, showLogo, title, subtitle, children }: HeroBannerProps) {
   return (
-    <DutsGradientWash style={[cardShadow, { borderRadius: 20 }]}>
+    <View
+      style={{
+        borderRadius: DUTS_RADIUS.lg,
+        backgroundColor: DUTS.card,
+        borderWidth: 1,
+        borderColor: DUTS.border
+      }}
+    >
       <View className="gap-3 p-6">
-        {showLogo ? <BrandLogo size={64} /> : null}
+        {showLogo ? <BrandLogo size={56} /> : null}
         {eyebrow && !showLogo ? (
-          <Text className="text-xs font-bold uppercase tracking-[3px] text-brand">{eyebrow}</Text>
+          <Text className="text-xs font-bold uppercase tracking-[3px]" style={{ color: DUTS.purple }}>
+            {eyebrow}
+          </Text>
         ) : null}
-        <Text className="text-3xl font-black leading-tight text-ink">{title}</Text>
-        {subtitle ? <Text className="text-base leading-6 text-muted">{subtitle}</Text> : null}
+        <Text className="text-3xl font-black leading-tight" style={{ color: DUTS.ink }}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text className="text-base leading-6" style={{ color: DUTS.muted }}>
+            {subtitle}
+          </Text>
+        ) : null}
         {children}
       </View>
-    </DutsGradientWash>
+    </View>
   );
 }

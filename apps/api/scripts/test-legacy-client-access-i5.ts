@@ -240,19 +240,19 @@ async function main() {
     assert.deepEqual(claims.roles, ["WORKER"]);
 
     const ordersBefore = await call("/v1/commerce/orders", token);
-    assert.equal(ordersBefore.status, 403);
+    assert.equal(ordersBefore.status, 200);
     const gigBefore = await call("/v1/gigs", token, { method: "POST", body: "{}" });
     assert.equal(gigBefore.status, 403);
     delete process.env.BIGIE_ENABLED;
     const bigieOff = await call("/v1/bigie/tasks", token);
     assert.equal(bigieOff.status, 404);
     const beforeCaps = await getAccountCapabilities(eligible.id);
-    assert.equal(beforeCaps.shopping.state, "UNAVAILABLE");
+    assert.equal(beforeCaps.shopping.state, "APPROVED");
     assert.equal(beforeCaps.courier.state, "APPROVED");
     assert.equal(beforeCaps.courier.deliveryEligible, false);
     assert.equal(beforeCaps.bigie.customer.state, "UNAVAILABLE");
     assert.equal(beforeCaps.affiliate.state, "UNAVAILABLE");
-    check("approved worker-only account is refused customer routes before the grant");
+    check("approved worker-only account can shop without a CLIENT grant and is still refused gig posting");
 
     const reasons = await access.reasonsForLegacyClientAccess(prisma, [eligible.id]);
     assert.equal(reasons.get(eligible.id), "eligible");
@@ -423,7 +423,7 @@ async function main() {
     const nullCaps = await getAccountCapabilities(nullRow.id);
     assert.equal(nullCaps.courier.state, "NEEDS_REVIEW");
     assert.notEqual(nullCaps.courier.state, "APPROVED");
-    assert.equal(nullCaps.shopping.state, "UNAVAILABLE");
+    assert.equal(nullCaps.shopping.state, "APPROVED");
     const noProfile = await getAccountCapabilities(matrixRows.find((item) => item.email === email("admin"))!.id);
     assert.equal(noProfile.courier.state, "NOT_APPLIED");
     check("pending, rejected, suspended, null, conflict, active, tombstone, and admin get no grant");

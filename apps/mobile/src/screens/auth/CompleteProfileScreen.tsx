@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { GeoPointInput } from "@gigflow/shared";
 import { completeProfileSchema, zodErrorsToFieldMap } from "@gigflow/shared";
 import { api } from "../../lib/api";
-import { defaultActiveRole, isApplePlaceholderEmail } from "../../lib/auth";
+import { completeProfileRoleDefault, defaultActiveRole, isApplePlaceholderEmail } from "../../lib/auth";
 import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { AuthProgressHeader } from "../../components/AuthProgressHeader";
 import { AppButton } from "../../components/AppButton";
@@ -22,7 +22,7 @@ export function CompleteProfileScreen() {
     isApplePlaceholderEmail(session.user.email) ? "" : session.user.email
   );
   const [phoneNumber, setPhoneNumber] = useState(session.user.phoneNumber ?? "");
-  const [userType, setUserType] = useState<"CLIENT" | "WORKER">(defaultActiveRole(session.user));
+  const [userType, setUserType] = useState<"CLIENT" | "WORKER">(completeProfileRoleDefault(session.user));
   const [addressQuery, setAddressQuery] = useState(session.user.formattedAddress ?? "");
   const [selectedLocation, setSelectedLocation] = useState<GeoPointInput | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

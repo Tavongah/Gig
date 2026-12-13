@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api } from "../../lib/api";
+import { DUTS, DUTS_RADIUS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CrossBorderPay">;
@@ -74,7 +75,11 @@ export function CrossBorderPayScreen({ route }: Props) {
         <View className="mt-4">
           <Text className="text-sm font-bold text-ink">EcoCash</Text>
           <TextInput value={phone} onChangeText={setPhone} placeholder="EcoCash number" className="mt-2 rounded-xl border border-border px-3 py-3" />
-          <Pressable onPress={() => void pay()} className="mt-3 rounded-full bg-ink px-4 py-3">
+          <Pressable
+            onPress={() => void pay()}
+            className="mt-3 min-h-[44px] items-center justify-center px-4 py-3"
+            style={{ backgroundColor: DUTS.purple, borderRadius: DUTS_RADIUS.md }}
+          >
             <Text className="text-center font-bold text-white">Pay with EcoCash</Text>
           </Pressable>
         </View>

@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useQuery } from "@tanstack/react-query";
+import { TonePanel } from "../../components/DutsPromoBanner";
 import { api } from "../../lib/api";
-import { DUTS } from "../../lib/theme";
+import { DUTS, DUTS_RADIUS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
 
 type Line = { retailer: string; productUrl: string; productName: string; quantity: string; size: string; color: string; notes: string };
@@ -12,6 +15,11 @@ const RETAILERS = ["SHEIN", "TAKEALOT", "MR_PRICE", "ACKERMANS", "PEP", "OTHER"]
 const emptyLine = (): Line => ({ retailer: "SHEIN", productUrl: "", productName: "", quantity: "1", size: "", color: "", notes: "" });
 
 export function ShopSouthAfricaScreen({ navigation }: Props) {
+  const status = useQuery({
+    queryKey: ["cross-border-status"],
+    queryFn: () => api.crossBorderStatus(),
+    retry: 1
+  });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -71,10 +79,44 @@ export function ShopSouthAfricaScreen({ navigation }: Props) {
   if (done) {
     return (
       <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 20 }}>
+        <BackToShopping onPress={() => navigation.goBack()} />
         <Text className="text-xl font-extrabold text-ink">Request received</Text>
         <Text className="mt-3 text-base text-ink">{done}</Text>
         <Text className="mt-3 text-sm text-muted">No payment is due until you accept a quotation.</Text>
-        <Pressable onPress={() => navigation.goBack()} className="mt-6 rounded-full bg-ink px-4 py-3">
+        <Pressable
+          onPress={() => navigation.goBack()}
+          className="mt-6 min-h-[44px] items-center justify-center px-4 py-3"
+          style={{ backgroundColor: DUTS.purple, borderRadius: DUTS_RADIUS.md }}
+        >
+          <Text className="text-center font-bold text-white">Back to shopping</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  if (status.isPending && !status.data) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator color={DUTS.purple} />
+      </View>
+    );
+  }
+
+  if (status.isError || (status.data && !status.data.enabled)) {
+    return (
+      <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 20 }}>
+        <BackToShopping onPress={() => navigation.goBack()} />
+        <Text className="text-xl font-extrabold text-ink">Shop from South Africa</Text>
+        <Text className="mt-3 text-sm leading-5 text-muted">
+          {status.data && !status.data.enabled
+            ? "South African shopping is not available yet."
+            : "Couldn't check South African shopping. Nothing was submitted."}
+        </Text>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          className="mt-6 min-h-[44px] items-center justify-center px-4 py-3"
+          style={{ backgroundColor: DUTS.purple, borderRadius: DUTS_RADIUS.md }}
+        >
           <Text className="text-center font-bold text-white">Back to shopping</Text>
         </Pressable>
       </ScrollView>
@@ -83,10 +125,15 @@ export function ShopSouthAfricaScreen({ navigation }: Props) {
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
-      <Text className="text-xl font-extrabold text-ink">Shop from South Africa</Text>
-      <Text className="mt-2 text-sm text-muted">
-        Shop from SHEIN and your favorite South African stores. Send product links and DUTS will quote them. DUTS is not the retailer.
-      </Text>
+      <BackToShopping onPress={() => navigation.goBack()} />
+      <TonePanel tone="mint">
+        <View className="px-4 py-4">
+          <Text className="text-xl font-extrabold text-ink">Shop from South Africa</Text>
+          <Text className="mt-2 text-sm leading-5 text-muted">
+            Send product links from South African stores. DUTS will quote them. DUTS is not the retailer.
+          </Text>
+        </View>
+      </TonePanel>
       <Field label="Your name" value={name} onChangeText={setName} />
       <Field label="Phone" value={phone} onChangeText={setPhone} />
       <Field label="Email" value={email} onChangeText={setEmail} />
@@ -126,10 +173,31 @@ export function ShopSouthAfricaScreen({ navigation }: Props) {
         <Text className="text-sm text-ink">{terms ? "✓ " : "○ "}I understand DUTS buys only after a quotation is accepted and paid. Customs may be an estimate. Cash on delivery is not available. DUTS is not SHEIN or the retailer.</Text>
       </Pressable>
       {error ? <Text className="mt-3 text-sm text-red-700">{error}</Text> : null}
-      <Pressable onPress={() => void submit()} disabled={busy} className="mt-5 rounded-full bg-ink px-4 py-3">
+      <Pressable
+        onPress={() => void submit()}
+        disabled={busy}
+        className="mt-5 min-h-[44px] items-center justify-center px-4 py-3"
+        style={{ backgroundColor: DUTS.purple, borderRadius: DUTS_RADIUS.md, opacity: busy ? 0.6 : 1 }}
+      >
         <Text className="text-center font-bold text-white">{busy ? "Sending" : "Submit request"}</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+function BackToShopping({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Back to shopping"
+      className="mb-3 min-h-[44px] flex-row items-center self-start"
+    >
+      <Ionicons name="arrow-back" size={18} color={DUTS.purple} />
+      <Text className="ml-1 text-sm font-bold" style={{ color: DUTS.purple }}>
+        Back
+      </Text>
+    </Pressable>
   );
 }
 
@@ -137,14 +205,26 @@ function Field(props: { label: string; value: string; onChangeText: (value: stri
   return (
     <View className="mt-3">
       <Text className="mb-1 text-sm font-bold text-ink">{props.label}</Text>
-      <TextInput value={props.value} onChangeText={props.onChangeText} className="rounded-xl border border-border bg-card px-3 py-3 text-ink" />
+      <TextInput
+        value={props.value}
+        onChangeText={props.onChangeText}
+        className="min-h-[44px] rounded-xl border border-border px-3 py-3 text-ink"
+        style={{ backgroundColor: DUTS.surface }}
+      />
     </View>
   );
 }
 
 function Choice(props: { label: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={props.onPress} className="rounded-full border border-border px-3 py-2" style={{ backgroundColor: props.selected ? DUTS.purple : "transparent" }}>
+    <Pressable
+      onPress={props.onPress}
+      className="min-h-[44px] items-center justify-center rounded-full border px-3 py-2"
+      style={{
+        backgroundColor: props.selected ? DUTS.purple : DUTS.saBg,
+        borderColor: props.selected ? DUTS.purple : DUTS.saIcon
+      }}
+    >
       <Text className="text-xs font-bold" style={{ color: props.selected ? "white" : DUTS.ink }}>{props.label}</Text>
     </Pressable>
   );

@@ -188,7 +188,8 @@ export function RequestProductsPanel({ searchQuery }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Send via WhatsApp"
             onPress={send}
-            className="mt-5 min-h-11 items-center justify-center rounded-full bg-ink px-5 py-3"
+            className="mt-5 min-h-[44px] items-center justify-center rounded-2xl px-5 py-3"
+            style={{ backgroundColor: DUTS.purple }}
           >
             <Text className="text-center text-sm font-extrabold text-white">Send via WhatsApp</Text>
           </Pressable>

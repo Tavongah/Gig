@@ -1,16 +1,19 @@
-import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
-import { useAndroidAppDownload } from "./AndroidAppDownload";
+import { BrandLogo } from "./BrandLogo";
 import { CountBadge } from "./motion/CountBadge";
 import { StoreSearchField } from "./StoreSearchField";
 import { STOREFRONT_GUTTER, categoryIcon, storefrontShellStyle, useStorefrontLayout } from "../lib/storefront-ui";
 import { headerChipCategories, isSmartBasketEnabled } from "../lib/storefront-categories";
 import { useBigieFlag } from "../lib/bigie-flag";
+import { shouldOfferWebAppDownload } from "../lib/native-app";
 import { openStorefrontCategory } from "../lib/storefront-nav";
+import { api } from "../lib/api";
 import { useShopBrowse } from "../lib/shop-browse";
 import { useCommerceCartStore } from "../stores/commerce-cart.store";
 import { useDesiredBasketStore } from "../stores/desired-basket.store";
@@ -39,8 +42,15 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   const insets = useSafeAreaInsets();
   const { isDesktopNav } = useStorefrontLayout();
   const { enabled: bigieEnabled } = useBigieFlag();
-  const androidDownload = useAndroidAppDownload();
   const blur = headerSupportsBlur();
+  const offerDownload = shouldOfferWebAppDownload();
+  const inboxQuery = useQuery({
+    queryKey: ["notifications-inbox", browse.token],
+    queryFn: () => api.listNotifications(browse.token!),
+    enabled: Boolean(browse.token) && !browse.isGuest,
+    staleTime: 30_000
+  });
+  const unread = inboxQuery.data?.unreadCount ?? 0;
 
   function runSearch(value: string) {
     const next = value.trim();
@@ -56,32 +66,17 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
     else navigation.navigate("MainTabs", { screen: "Account" });
   }
 
-  function openOrders() {
-    if (browse.isGuest) navigation.navigate("MainTabs", { screen: "SignIn" });
-    else navigation.navigate("MainTabs", { screen: "Orders" });
-  }
-
   function openCart() {
     navigation.navigate("MainTabs", { screen: "Cart" });
+  }
+
+  function openGetApp() {
+    navigation.navigate("GetApp");
   }
 
   function openBigie() {
     navigation.navigate("BigieChat");
   }
-
-  const appDownloadControl =
-    Platform.OS === "web" && isDesktopNav && androidDownload.available && androidDownload.url ? (
-      <Pressable
-        onPress={() => void Linking.openURL(androidDownload.url!)}
-        accessibilityRole="button"
-        accessibilityLabel="Download Android App"
-        className="min-h-[44px] items-center justify-center px-2"
-      >
-        <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
-          Get the app
-        </Text>
-      </Pressable>
-    ) : null;
 
   const bigieControl = bigieEnabled ? (
     <Pressable
@@ -96,6 +91,52 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
     </Pressable>
   ) : null;
 
+  function openNotifications() {
+    navigation.navigate("Notifications");
+  }
+
+  const logoControl = (
+    <Pressable
+      onPress={() => navigation.navigate("MainTabs", { screen: "Home" })}
+      accessibilityRole="button"
+      accessibilityLabel="DUTS home"
+      className="min-h-[44px] flex-row items-center pr-2"
+      hitSlop={4}
+    >
+      <BrandLogo size={isDesktopNav ? 32 : 28} />
+      <Text className="ml-2 text-xl font-black text-ink">DUTS</Text>
+    </Pressable>
+  );
+
+  const getAppControl = offerDownload ? (
+    <Pressable
+      onPress={openGetApp}
+      accessibilityRole="button"
+      accessibilityLabel="Get App"
+      className="duts-focus-ring min-h-[44px] items-center justify-center px-1.5"
+      hitSlop={4}
+    >
+      <Text className="text-xs font-extrabold" style={{ color: DUTS.purple }}>
+        Get App
+      </Text>
+    </Pressable>
+  ) : null;
+
+  const notificationControl = browse.isGuest ? null : (
+    <Pressable
+      onPress={openNotifications}
+      accessibilityRole="button"
+      accessibilityLabel={unread ? `Notifications (${unread} unread)` : "Notifications"}
+      className="duts-focus-ring min-h-[44px] min-w-[44px] items-center justify-center px-1.5"
+      hitSlop={4}
+    >
+      <View>
+        <Ionicons name="notifications-outline" size={22} color={DUTS.ink} />
+        <CountBadge count={unread} />
+      </View>
+    </Pressable>
+  );
+
   const searchField = <StoreSearchField initialQuery={initialQuery} onSubmit={runSearch} />;
 
   const accountControl = (
@@ -107,10 +148,25 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
       hitSlop={4}
     >
       <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
-        {browse.isGuest ? "Sign in" : "Account"}
+        {browse.isGuest ? "Sign in" : isDesktopNav ? "Account" : ""}
       </Text>
+      {browse.isGuest || isDesktopNav ? null : <Ionicons name="person-outline" size={22} color={DUTS.purple} />}
     </Pressable>
   );
+
+  const guestSignIn = browse.isGuest ? (
+    <Pressable
+      onPress={openAccount}
+      accessibilityRole="button"
+      accessibilityLabel="Sign in"
+      className="duts-focus-ring min-h-[44px] items-center justify-center px-2"
+      hitSlop={4}
+    >
+      <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+        Sign in
+      </Text>
+    </Pressable>
+  ) : null;
 
   const cartControl = (
     <Pressable
@@ -138,9 +194,12 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
         horizontal
         showsHorizontalScrollIndicator={false}
         className={`duts-chip-row ${isDesktopNav ? "mt-3" : "mt-2"}`}
-        style={{ marginHorizontal: -STOREFRONT_GUTTER, zIndex: 0 }}
+        style={{ marginHorizontal: -STOREFRONT_GUTTER, zIndex: 0, flexGrow: 0, flexShrink: 0, height: 44 }}
         contentContainerStyle={{
+          alignItems: "center",
+          flexDirection: "row",
           gap: 8,
+          height: 44,
           paddingLeft: STOREFRONT_GUTTER,
           paddingRight: STOREFRONT_GUTTER + 20
         }}
@@ -151,8 +210,10 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
             onPress={() => openStorefrontCategory(navigation, cat, categories)}
             accessibilityRole="button"
             accessibilityLabel={`Category ${cat.label}`}
-            className="duts-chip flex-row items-center rounded-full border border-border bg-card px-3 py-2"
+            className="duts-chip flex-row items-center rounded-full border border-border bg-card px-3"
             style={({ pressed }) => ({
+              height: 36,
+              flexShrink: 0,
               transform: [{ scale: pressed ? 0.97 : 1 }],
               backgroundColor: pressed ? DUTS.surface : DUTS.card
             })}
@@ -165,8 +226,10 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           onPress={() => navigation.navigate("AllCategories")}
           accessibilityRole="button"
           accessibilityLabel="All categories"
-          className="duts-chip flex-row items-center rounded-full border border-border bg-card px-3 py-2"
+          className="duts-chip flex-row items-center rounded-full border border-border bg-card px-3"
           style={({ pressed }) => ({
+            height: 36,
+            flexShrink: 0,
             transform: [{ scale: pressed ? 0.97 : 1 }],
             backgroundColor: pressed ? DUTS.surface : DUTS.card
           })}
@@ -203,20 +266,25 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
         {isDesktopNav ? (
           <>
             <View className="flex-row items-center gap-4">
-              <Pressable onPress={() => navigation.navigate("MainTabs", { screen: "Home" })} accessibilityRole="button" accessibilityLabel="DUTS home">
-                <Text className="text-2xl font-black text-ink">DUTS</Text>
-              </Pressable>
+              {logoControl}
               <View className="min-w-0 flex-1">{searchField}</View>
+              {bigieControl}
               {browse.isGuest ? null : (
-                <Pressable onPress={openOrders} accessibilityRole="button" accessibilityLabel="Orders">
+                <Pressable
+                  onPress={() => navigation.navigate("MainTabs", { screen: "Orders" })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Orders"
+                  className="min-h-[44px] items-center justify-center px-2"
+                >
                   <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
                     Orders
                   </Text>
                 </Pressable>
               )}
-              {appDownloadControl}
-              {bigieControl}
-              {accountControl}
+              {getAppControl}
+              {notificationControl}
+              {guestSignIn}
+              {browse.isGuest ? null : accountControl}
               {cartControl}
             </View>
             {compact ? null : categoryRow}
@@ -224,8 +292,12 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
         ) : (
           <>
             <View className="flex-row items-center justify-between">
-              <Text className="text-xl font-black text-ink">DUTS</Text>
-              <View className="flex-row items-center">{accountControl}</View>
+              {logoControl}
+              <View className="flex-row items-center">
+                {getAppControl}
+                {notificationControl}
+                {guestSignIn}
+              </View>
             </View>
             <View className="mt-2">{searchField}</View>
             {compact ? null : categoryRow}

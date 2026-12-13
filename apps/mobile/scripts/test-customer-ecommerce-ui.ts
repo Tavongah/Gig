@@ -68,7 +68,7 @@ assert.ok(read("../App.tsx").includes('Platform.OS === "web" ? <WebCartConfirm /
 const home = read("screens/commerce/ShopHomeScreen.tsx");
 assert.ok(read("screens/commerce/CommerceCheckoutScreen.tsx").includes("Deliver to"), "delivery location remains at checkout");
 assert.ok(!read("components/StoreHeader.tsx").includes("Shopping near"), "homepage area selector stays removed");
-assert.ok(home.includes("Available now") || home.includes("Explore products") || home.includes("Shop DUTS") || home.includes("Products near you"), "product section heading");
+assert.ok(home.includes("Discover products") || home.includes("Available now") || home.includes("Explore products") || home.includes("Shop DUTS") || home.includes("Products near you"), "product section heading");
 assert.ok(!home.includes("Nearby shops"), "nearby shops not on customer homepage");
 assert.ok(!home.includes("commerceNearbyShops"), "homepage does not fetch nearby shops for discovery");
 assert.ok(!/\bGig\b/.test(home.replace(/PostGig|MyGigsActivity/g, "")), "no Gig terminology on home");

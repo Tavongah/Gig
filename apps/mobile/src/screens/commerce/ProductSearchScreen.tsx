@@ -87,7 +87,21 @@ export function ProductSearchScreen({ route, navigation }: Props) {
         <StorePage>
           <Text className="mt-3 text-lg font-extrabold text-ink">{title}</Text>
           {webRequestReady ? <RequestProductsPanel key={queryText} searchQuery={queryText} /> : null}
-          {products.length === 0 && !query.isLoading && !skipCatalogFetch && !webRequestReady ? (
+          {query.isError ? (
+            <View className="mt-8 gap-2">
+              <Text className="text-sm text-muted">Couldn't load results.</Text>
+              <Pressable
+                onPress={() => void query.refetch()}
+                accessibilityRole="button"
+                accessibilityLabel="Retry search"
+                className="min-h-[44px] justify-center"
+              >
+                <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : products.length === 0 && !query.isLoading && !skipCatalogFetch && !webRequestReady ? (
             <View className="mt-10 items-center px-6">
               <Ionicons name="search-outline" size={32} color={DUTS.placeholder} />
               <Text className="mt-3 text-center text-base font-bold text-ink">
@@ -101,7 +115,8 @@ export function ProductSearchScreen({ route, navigation }: Props) {
                   onPress={() => navigation.navigate("RequestUnlistedItem", { q: q.trim() || undefined })}
                   accessibilityRole="button"
                   accessibilityLabel="Request an item"
-                  className="mt-5 rounded-full bg-ink px-5 py-3"
+                  className="mt-5 min-h-[44px] items-center justify-center rounded-2xl px-5 py-3"
+                  style={{ backgroundColor: DUTS.purple }}
                 >
                   <Text className="text-center text-sm font-extrabold text-white">Request an item</Text>
                 </Pressable>

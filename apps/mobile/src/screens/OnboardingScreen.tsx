@@ -21,7 +21,7 @@ export function OnboardingScreen() {
     mutationFn: () => api.createSession({ email, fullName, role }),
     onSuccess: (session) => {
       setSession(session);
-      setActiveRole(role);
+      setActiveRole("CLIENT");
     }
   });
 

@@ -20,7 +20,7 @@ import type { AuthStackParamList } from "../../navigation/auth-types";
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
 const inputClassName =
-  "rounded-2xl border border-border bg-[#EFF6FF] px-4 py-4 text-base text-ink";
+  "min-h-[44px] rounded-2xl border border-border bg-surface px-4 py-4 text-base text-ink";
 
 export function LoginScreen({ navigation, route }: Props) {
   const customerOnly = route.params?.customerOnly === true;

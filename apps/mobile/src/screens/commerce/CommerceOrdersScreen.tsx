@@ -25,7 +25,22 @@ export function CommerceOrdersScreen() {
         <Text className="mt-1 text-sm text-muted">Your shop orders</Text>
 
         {ordersQuery.isLoading ? <ActivityIndicator className="mt-8" color={DUTS.purple} /> : null}
-        {(ordersQuery.data?.orders ?? []).length === 0 && !ordersQuery.isLoading ? (
+        {ordersQuery.isError ? (
+          <View className="mt-8 gap-2">
+            <Text className="text-sm text-muted">Couldn't load orders.</Text>
+            <Pressable
+              onPress={() => void ordersQuery.refetch()}
+              accessibilityRole="button"
+              accessibilityLabel="Retry orders"
+              className="min-h-[44px] justify-center"
+            >
+              <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+                Retry
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {(ordersQuery.data?.orders ?? []).length === 0 && !ordersQuery.isLoading && !ordersQuery.isError ? (
           <Text className="mt-8 text-base text-muted">No shop orders yet.</Text>
         ) : null}
 

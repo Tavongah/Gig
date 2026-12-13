@@ -116,7 +116,7 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
 
   const roles: UserRole[] = user.roles;
   const globallyRestricted = user.accountStatus === "SUSPENDED";
-  const shoppingRole = roles.includes("CLIENT") || roles.includes("ADMIN");
+  const shoppingRole = roles.includes("CLIENT") || roles.includes("WORKER") || roles.includes("ADMIN");
   const shopping: CapabilityState = !shoppingRole ? "UNAVAILABLE" : globallyRestricted ? "SUSPENDED" : "APPROVED";
 
   const available = parseBigieEnabled(process.env.BIGIE_ENABLED) && isBigieCustomerAccessAllowed(userId, process.env);

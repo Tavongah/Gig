@@ -33,27 +33,29 @@ assert.ok(grid.includes("ProductCardSkeleton"), "skeleton loading");
 
 const header = read("components/StoreHeader.tsx");
 assert.ok(header.includes("StoreSearchField"), "prominent search stays in the header");
-assert.ok(read("components/StoreSearchField.tsx").includes("Search DUTS"), "prominent search");
+assert.ok(read("components/StoreSearchField.tsx").includes("Search anything on DUTS"), "prominent search");
 assert.ok(!header.includes("Shopping near"), "area selector removed from the header");
 assert.ok(read("stores/shop-area.store.ts").includes("setArea"), "area persistence remains");
 assert.ok(header.includes("Cart"), "desktop cart");
 assert.ok(header.includes("All categories"), "all categories chip");
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
-assert.ok(home.includes("Available now"), "purchasable-first heading");
+assert.ok(home.includes("Discover products"), "purchasable-first heading");
 assert.ok(home.includes("More products"), "catalog-only heading");
-assert.ok(home.includes("Coming to DUTS"), "coming soon last");
-assert.ok(home.indexOf("Available now") < home.indexOf("Coming to DUTS"), "coming soon below purchasable");
-assert.ok(home.indexOf("Available now") < home.lastIndexOf("ProductRail"), "purchasable grid before category rails");
-assert.ok(home.indexOf("Available now") < home.indexOf("More products"), "purchasable heading before catalog-only");
+assert.ok(read("screens/commerce/AllCategoriesScreen.tsx").includes("Coming to DUTS"), "coming soon stays in All categories");
+assert.ok(home.indexOf("Discover products") < home.lastIndexOf("ProductRail"), "purchasable grid before category rails");
+assert.ok(home.indexOf("Discover products") < home.indexOf("More products"), "purchasable heading before catalog-only");
 assert.ok(home.includes("isProductCardPurchasable"), "splits using purchasable field not copy");
-assert.ok(home.includes("Shop by category"), "category quick links");
+assert.ok(!home.includes("Shop by category"), "homepage does not use category chips");
+assert.ok(home.includes("ServiceShortcuts"), "compact service shortcuts");
+assert.ok(read("screens/commerce/ShopHomeScreen.tsx").includes("All categories") || read("screens/commerce/AllCategoriesScreen.tsx").includes("All categories"), "categories remain in Shop");
 assert.ok(home.includes("See all"), "category sections");
 assert.ok(!home.includes("Popular"), "no fake popularity");
 assert.ok(home.includes("SHOW MORE PRODUCTS") || home.includes("Show more"), "pagination");
 assert.ok(home.includes("addStorefrontProduct") || home.includes("isProductCardPurchasable"), "home add gated");
 assert.ok(home.includes("useInfiniteQuery"), "paged catalog fetch");
-assert.ok(home.includes("Need it? DUTS it."), "DUTS identity");
+assert.ok(home.includes("BrandLogo") || read("components/StoreHeader.tsx").includes("BrandLogo"), "DUTS identity");
+assert.ok(!home.includes("AndroidAppDownload"), "homepage does not show the APK card");
 assert.ok(!home.includes("Nearby shops"), "nearby shops not on homepage");
 
 const search = read("screens/commerce/ProductSearchScreen.tsx");

@@ -22,10 +22,8 @@ import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { useSessionStore } from "./src/stores/session.store";
 import { api } from "./src/lib/api";
 import { usePushRegistration } from "./src/hooks/usePushRegistration";
-import { PendingApprovalScreen } from "./src/screens/auth/PendingApprovalScreen";
-import { RejectedScreen } from "./src/screens/auth/RejectedScreen";
 import { SuspendedScreen } from "./src/screens/auth/SuspendedScreen";
-import { isWorkerUser, workerGateStatus, needsEmailVerification, needsProfileCompletion } from "./src/lib/auth";
+import { needsEmailVerification, needsProfileCompletion } from "./src/lib/auth";
 import { EmailVerificationScreen } from "./src/screens/auth/EmailVerificationScreen";
 import { CompleteProfileScreen } from "./src/screens/auth/CompleteProfileScreen";
 import { appLinkingPrefixes } from "./src/lib/linking";
@@ -67,6 +65,7 @@ const guestLinking = {
           }
         }
       },
+      GetApp: "get-app",
       ProductSearch: "products",
       MarketplaceCategory: "category/:slug",
       AllCategories: "categories",
@@ -105,6 +104,7 @@ const appLinking = {
           }
         }
       },
+      GetApp: "get-app",
       ProductSearch: "products",
       MarketplaceCategory: "category/:slug",
       AllCategories: "categories",
@@ -180,7 +180,6 @@ function Shell() {
     }),
     [bigieEnabled]
   );
-  const activeRole = useSessionStore((state) => state.activeRole);
   const bootstrap = useSessionStore((state) => state.bootstrap);
   const hadSession = useRef<boolean | null>(null);
   const hadUserId = useRef<string | null>(null);
@@ -248,16 +247,6 @@ function Shell() {
 
   if (needsProfileCompletion(user)) {
     return <CompleteProfileScreen />;
-  }
-
-  if (activeRole === "WORKER" && isWorkerUser(user)) {
-    const gate = workerGateStatus(user);
-    if (gate === "pending") {
-      return <PendingApprovalScreen />;
-    }
-    if (gate === "rejected") {
-      return <RejectedScreen />;
-    }
   }
 
   return (

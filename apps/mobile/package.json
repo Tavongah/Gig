@@ -34,6 +34,8 @@
     "test:bigie-ui": "npx tsx scripts/test-bigie-stage-a-ui.ts",
     "test:account-dashboard-ui": "npx tsx scripts/test-account-dashboard-ui.ts",
     "test:courier-center-ui": "npx tsx scripts/test-courier-center-ui.ts",
+    "test:unified-account-shell": "npx tsx scripts/test-unified-account-shell.ts",
+    "test:android-download-ui": "npx tsx scripts/test-android-download-ui.ts",
     "test:bigie-offers-ui": "npx tsx scripts/test-bigie-stage-c-ui.ts",
     "test:bigie-lifecycle-ui": "npx tsx scripts/test-bigie-stage-d-ui.ts",
     "test:bigie-payment-disclosure": "npx tsx scripts/test-bigie-stage-e2-payment-ui.ts",

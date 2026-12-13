@@ -47,6 +47,7 @@ export type RootStackParamList = {
   TermsOfService: undefined;
   Chat: { gigId: string; title: string };
   Review: { gigId: string; workerName: string };
+  GetApp: undefined;
   ProductSearch: { q?: string; category?: string } | undefined;
   RequestUnlistedItem: { q?: string } | undefined;
   UnlistedItemQuote: { requestId: string; approvalId: string };

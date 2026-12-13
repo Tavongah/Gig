@@ -18,7 +18,8 @@ const SHOPPING_ROUTES = new Set([
   "ProductDetail",
   "ShopDetail",
   "MarketplaceCategory",
-  "AllCategories"
+  "AllCategories",
+  "GetApp"
 ]);
 
 type NavItem = {

@@ -48,6 +48,7 @@ function TabIcon({ routeName, focused }: { routeName: keyof WorkerTabParamList; 
   );
 }
 
+/** Internal courier tools. Ordinary users never land here as the default homepage. */
 export function WorkerTabs() {
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);

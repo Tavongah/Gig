@@ -74,8 +74,9 @@ assert.equal(isPublicStorefrontCatalogProduct({ id: "rejected", status: "REJECTE
 assert.equal(isPublicStorefrontCatalogProduct({ id: "archived", status: "ARCHIVED" }), false);
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
-assert.ok(home.includes("Coming to DUTS"));
-assert.ok(home.includes("Shop by category"));
+assert.ok(!home.includes("Shop by category"));
+assert.ok(home.includes("showCategories"));
+assert.ok(read("components/StoreHeader.tsx").includes("headerChipCategories"));
 assert.ok(!home.includes("waitlist"));
 assert.ok(!home.includes("Best sellers"));
 

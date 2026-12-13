@@ -44,7 +44,8 @@ assert.ok(!home.includes("Nearby shops"), "Nearby Shops section removed");
 assert.ok(!home.includes("commerceNearbyShops"), "homepage does not call nearby shops API");
 assert.ok(home.includes("isProductCardPurchasable"), "eligibility split unchanged");
 assert.ok(home.includes("addStorefrontProduct"), "add uses existing cart identity");
-assert.ok(home.includes("Shop by category"), "category discovery preserved");
+assert.ok(!home.includes("Shop by category"), "homepage category chips removed");
+assert.ok(home.includes("Discover products"), "product discovery remains");
 assert.ok(home.includes("commerceNearbyProducts"), "product data source unchanged");
 
 const api = read("lib/api.ts");

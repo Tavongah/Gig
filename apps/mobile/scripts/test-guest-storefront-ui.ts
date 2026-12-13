@@ -48,7 +48,7 @@ assert.ok(!header.includes("Change area"), "homepage does not show the area moda
 assert.ok(home.includes("timezoneAreaHint"), "default area still follows the existing hint");
 assert.ok(home.includes("setArea"), "saved area behavior remains");
 assert.ok(header.includes("StoreSearchField"), "homepage search remains in the header");
-assert.ok(read("components/StoreSearchField.tsx").includes("Search DUTS"), "homepage search available");
+assert.ok(read("components/StoreSearchField.tsx").includes("Search anything on DUTS"), "homepage search available");
 
 const areaStore = read("stores/shop-area.store.ts");
 assert.ok(areaStore.includes("duts.shop.area"), "persists coarse area only");

@@ -21,7 +21,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #7b3fe4;
+  outline: 2px solid #7939e9;
   outline-offset: 2px;
 }
 
@@ -50,8 +50,7 @@ body {
 }
 
 .duts-chip-row {
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 12px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 12px), transparent 100%);
+  overflow: hidden;
 }
 
 .duts-section-reveal {
@@ -145,13 +144,13 @@ body {
 }
 
 .duts-search-field:focus-within {
-  border-color: #7b3fe4;
-  box-shadow: 0 0 0 2px #7b3fe4;
+  border-color: #7939e9;
+  box-shadow: 0 0 0 2px #7939e9;
   outline: none;
 }
 
 .duts-focus-ring:focus-visible {
-  outline: 2px solid #7b3fe4 !important;
+  outline: 2px solid #7939e9 !important;
   outline-offset: 2px;
 }
 

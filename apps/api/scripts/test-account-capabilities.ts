@@ -419,12 +419,12 @@ async function main() {
 
     const pendingCourierBody = await providerState(courierPending.id, ["WORKER"], "PENDING_APPROVAL");
     assert.equal((pendingCourierBody.courier as Json).state, "PENDING");
-    assert.equal((pendingCourierBody.shopping as Json).state, "UNAVAILABLE");
+    assert.equal((pendingCourierBody.shopping as Json).state, "APPROVED");
     assert.equal((pendingCourierBody.courier as Json).deliveryEligible, false);
     assert.equal(Object.prototype.hasOwnProperty.call(pendingCourierBody.courier, "transportMode"), false);
     const approvedCourierBody = await providerState(courierApproved.id, ["WORKER"], "APPROVED");
     assert.equal((approvedCourierBody.courier as Json).state, "APPROVED");
-    assert.equal((approvedCourierBody.shopping as Json).state, "UNAVAILABLE");
+    assert.equal((approvedCourierBody.shopping as Json).state, "APPROVED");
     assert.equal((approvedCourierBody.courier as Json).deliveryEligible, true);
     assert.equal(((approvedCourierBody.bigie as Json).provider as Json).state, "NOT_APPLIED");
     assert.equal(Object.prototype.hasOwnProperty.call(approvedCourierBody.courier, "transportMode"), false);
@@ -432,7 +432,7 @@ async function main() {
 
     const workerBefore = before.get(workerOnly.id);
     const workerBody = await providerState(workerOnly.id, ["WORKER"], "PENDING_APPROVAL");
-    assert.equal((workerBody.shopping as Json).state, "UNAVAILABLE");
+    assert.equal((workerBody.shopping as Json).state, "APPROVED");
     assert.deepEqual(await identity(workerOnly.id), workerBefore);
     assert.deepEqual((await identity(workerOnly.id)).roles, ["WORKER"]);
     assert.equal((await identity(workerOnly.id)).accountStatus, "PENDING_APPROVAL");

@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import { GuestTabs } from "./GuestTabs";
+import { GetAppScreen } from "../screens/commerce/GetAppScreen";
 import { ProductSearchScreen } from "../screens/commerce/ProductSearchScreen";
 import { ProductDetailScreen } from "../screens/commerce/ProductDetailScreen";
 import { ShopDetailScreen } from "../screens/commerce/ShopDetailScreen";
@@ -34,6 +35,7 @@ export function GuestAppNavigator() {
       }}
     >
       <Stack.Screen name="MainTabs" component={GuestTabs} options={{ headerShown: false }} />
+      <Stack.Screen name="GetApp" component={GetAppScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductSearch" component={ProductSearchScreen} options={{ headerShown: false }} />
       <Stack.Screen name="MarketplaceCategory" component={MarketplaceCategoryScreen} options={{ headerShown: false }} />
       <Stack.Screen name="AllCategories" component={AllCategoriesScreen} options={{ headerShown: false }} />
@@ -49,7 +51,11 @@ export function GuestAppNavigator() {
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: "Choose new password" }} />
       <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: "Privacy Policy" }} />
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} options={{ title: "Terms of Service" }} />
-      <Stack.Screen name="ShopSouthAfrica" component={ShopSouthAfricaScreen} options={{ title: "Shop from South Africa" }} />
+      <Stack.Screen
+        name="ShopSouthAfrica"
+        component={ShopSouthAfricaScreen}
+        options={{ headerShown: false, title: "Shop from South Africa" }}
+      />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
       <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />

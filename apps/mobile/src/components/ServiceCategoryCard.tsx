@@ -2,8 +2,7 @@ import { Pressable, Text, View } from "react-native";
 import { formatHourlyRateLabel, recommendedPricingForService, DEFAULT_HOURLY_RATE_CENTS } from "@gigflow/shared";
 import type { ServiceCategory } from "../lib/api";
 import { formatCents } from "../lib/format";
-import { cardShadow } from "../lib/theme";
-import { DutsGradient } from "./DutsGradient";
+import { DUTS, cardShadow } from "../lib/theme";
 
 const ICONS: Record<string, string> = {
   truck: "🚚",
@@ -43,11 +42,12 @@ export function ServiceCategoryCard({ category, onPress, compact = false }: Serv
       className={`gap-2.5 bg-card p-4 active:opacity-95 ${compact ? "w-full" : "w-44"}`}
       style={[cardShadow, { borderRadius: 18 }]}
     >
-      <DutsGradient style={{ height: 44, width: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-white/95">
-          <Text className="text-lg">{icon}</Text>
-        </View>
-      </DutsGradient>
+      <View
+        className="h-11 w-11 items-center justify-center"
+        style={{ backgroundColor: DUTS.shopBg, borderRadius: 22 }}
+      >
+        <Text className="text-lg">{icon}</Text>
+      </View>
       <Text className="text-base font-black text-ink" numberOfLines={2}>
         {category.name}
       </Text>

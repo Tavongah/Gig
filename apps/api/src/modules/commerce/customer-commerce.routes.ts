@@ -74,7 +74,9 @@ function optionalBrowseGeoFromQuery(query: z.infer<typeof optionalGeoQuery>): Br
 
 export const customerCommerceRouter = Router();
 
-const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT, UserRole.ADMIN)];
+// Marketplace shopping is available to courier-only accounts.
+// This does not write CLIENT, and it does not open gigs, Bigie, or seller tools.
+const requireCustomer = [requireAuth, requireRole(UserRole.CLIENT, UserRole.WORKER, UserRole.ADMIN)];
 
 function publicAndroidDownload() {
   const url = (process.env.ANDROID_APK_URL ?? "").trim();

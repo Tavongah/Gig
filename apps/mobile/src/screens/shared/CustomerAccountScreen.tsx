@@ -16,6 +16,7 @@ import { api, type AccountCapabilities, type CapabilityState } from "../../lib/a
 import { initials } from "../../lib/format";
 import { DUTS } from "../../lib/theme";
 import { needsProfilePhoto } from "../../lib/auth";
+import { shouldOfferWebAppDownload } from "../../lib/native-app";
 import { showConfirm } from "../../lib/confirm";
 import { useBigieFlag } from "../../lib/bigie-flag";
 import type { AccountStackParamList, ClientTabParamList, RootStackParamList } from "../../navigation/types";
@@ -77,17 +78,19 @@ function DashRow({
   label,
   detail,
   onPress,
-  testID
+  testID,
+  iconColor
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   detail?: string;
   onPress?: () => void;
   testID?: string;
+  iconColor?: string;
 }) {
   const body = (
     <View className="min-h-[48px] flex-row items-center gap-3 border-b border-border px-1 py-3.5">
-      <Ionicons name={icon} size={20} color={DUTS.purple} />
+      <Ionicons name={icon} size={20} color={iconColor ?? DUTS.purple} />
       <View className="min-w-0 flex-1">
         <Text className="text-base font-semibold text-ink">{label}</Text>
         {detail ? <Text className={`text-sm font-semibold ${stateTone(detailTone(detail))}`}>{detail}</Text> : null}
@@ -381,14 +384,25 @@ export function CustomerAccountScreen() {
           <DashRow icon="receipt-outline" label="My Orders" onPress={() => navigation.navigate("Orders")} />
           {bigieCustomerReady ? (
             <>
-              <DashRow icon="chatbubble-ellipses-outline" label="Ask Bigie" onPress={() => navigation.navigate("BigieChat")} />
-              <DashRow icon="list-outline" label="My Requests" onPress={() => navigation.navigate("BigieRequests")} />
+              <DashRow
+                icon="chatbubble-ellipses-outline"
+                label="Ask Bigie"
+                iconColor={DUTS.bigieIcon}
+                onPress={() => navigation.navigate("BigieChat")}
+              />
+              <DashRow
+                icon="list-outline"
+                label="My Requests"
+                iconColor={DUTS.bigieIcon}
+                onPress={() => navigation.navigate("BigieRequests")}
+              />
             </>
           ) : (
             <>
               <DashRow
                 icon="chatbubble-ellipses-outline"
                 label="Ask Bigie"
+                iconColor={DUTS.bigieIcon}
                 detail={summaryPending ? "Loading" : "Bigie is not available"}
               />
               <DashRow
@@ -402,7 +416,12 @@ export function CustomerAccountScreen() {
 
         <Section title="Earn">
           <View testID="seller-center">
-            <DashRow icon="bag-handle-outline" label="Seller Center" detail={sellerDetail(summary, summaryFailed, summaryPending)} />
+            <DashRow
+              icon="bag-handle-outline"
+              label="Seller Center"
+              detail={sellerDetail(summary, summaryFailed, summaryPending)}
+              iconColor={DUTS.sellerIcon}
+            />
             <Text className="px-1 pb-3 text-sm leading-5 text-muted">{sellerNote(summary)}</Text>
           </View>
 
@@ -492,7 +511,10 @@ export function CustomerAccountScreen() {
         <Section title="Account">
           <DashRow icon="person-outline" label="Personal information" onPress={() => navigation.navigate("EditProfile")} />
           <DashRow icon="shield-checkmark-outline" label="Verification" onPress={() => navigation.navigate("IdentityVerification")} />
-          <DashRow icon="notifications-outline" label="Notifications" onPress={() => navigation.navigate("Notifications")} />
+          {shouldOfferWebAppDownload() ? (
+            <DashRow icon="download-outline" label="Get the app" onPress={() => navigation.navigate("GetApp")} />
+          ) : null}
+          <DashRow icon="notifications-outline" label="Notification Center" onPress={() => navigation.navigate("Notifications")} />
           <DashRow icon="location-outline" label="Addresses" onPress={() => navigation.navigate("Addresses")} />
           <DashRow icon="card-outline" label="Payment methods" onPress={() => navigation.navigate("PaymentMethods")} />
           <DashRow icon="key-outline" label="Password" onPress={() => navigation.navigate("ChangePassword")} />

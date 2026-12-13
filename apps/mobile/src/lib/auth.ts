@@ -43,15 +43,22 @@ export function workerGateStatus(user: ApiUser): "approved" | "pending" | "rejec
 
 /**
  * Shell choice only. Does not write User.defaultRole.
- * A user who can shop stays in the shopping shell, including an approved
- * dual-role courier whose stored defaultRole is still WORKER.
- * Worker-only accounts (no CLIENT) keep WorkerTabs.
+ * Ordinary authenticated users always enter the customer shopping shell,
+ * including legacy courier-only accounts and dual-role couriers whose stored
+ * defaultRole is still WORKER. Courier tools stay in Account > Courier Center.
+ * WorkerTabs is not the default homepage.
  */
-export function defaultActiveRole(user: ApiUser): "CLIENT" | "WORKER" {
-  if (isCustomerUser(user)) {
-    return "CLIENT";
-  }
-  if (user.defaultRole === "WORKER" && isWorkerUser(user)) {
+export function defaultActiveRole(_user: ApiUser): "CLIENT" | "WORKER" {
+  return "CLIENT";
+}
+
+/**
+ * Completing a profile may still send this preference to the API.
+ * It must not force the shopping shell into WorkerTabs.
+ */
+export function completeProfileRoleDefault(user: ApiUser): "CLIENT" | "WORKER" {
+  if (isWorkerUser(user) && !isCustomerUser(user)) return "WORKER";
+  if (user.defaultRole === "WORKER" && isWorkerUser(user) && !isCustomerUser(user)) {
     return "WORKER";
   }
   return "CLIENT";

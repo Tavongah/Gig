@@ -10,7 +10,7 @@ export function BigieBubble({ speaker, body }: { speaker: "SCRIPT" | "CUSTOMER";
         accessibilityLabel={`${mine ? "You" : "Bigie"} says ${body}`}
         className="rounded-3xl px-4 py-3"
         style={{
-          backgroundColor: mine ? DUTS.purple : DUTS.surface,
+          backgroundColor: mine ? DUTS.purple : DUTS.bigieBg,
           borderWidth: mine ? 0 : 1,
           borderColor: DUTS.border
         }}

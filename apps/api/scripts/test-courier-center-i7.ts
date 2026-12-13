@@ -145,6 +145,7 @@ async function main() {
     assert.ok(applyUi.includes("transportMode: selectedMode"));
     assert.ok(authUi.includes("isCustomerUser(user)"));
     assert.ok(authUi.includes("Does not write User.defaultRole"));
+    assert.ok(authUi.includes("always enter the customer shopping shell"));
     assert.ok(accountUi.includes('navigate("CourierCenter")'));
     assert.equal(accountUi.includes('setActiveRole("WORKER")'), false);
     assert.ok(tabs.includes("AccountStack"));
