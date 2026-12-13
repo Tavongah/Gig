@@ -578,6 +578,9 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (task.customerId === helperId) {
         throw new AppError("You can't offer on your own request.", 403, "SELF_OFFER");
       }
+      if (task.status !== "OPEN_FOR_OFFERS") {
+        throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
+      }
       const offerCoverage = await helperFulfillmentBlock(
         {
           helperId,
@@ -588,7 +591,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           latitude: task.locationLat,
           longitude: task.locationLng,
           destinationLatitude: task.destinationLat,
-          destinationLongitude: task.destinationLng
+          destinationLongitude: task.destinationLng,
+          assigning: false
         },
         tx
       );
@@ -598,9 +602,6 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           409,
           offerCoverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED"
         );
-      }
-      if (task.status !== "OPEN_FOR_OFFERS") {
-        throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
       }
       const customerCents = task.customerOfferCents;
       if (customerCents == null) {
@@ -883,7 +884,8 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
             latitude: stored.locationLat,
             longitude: stored.locationLng,
             destinationLatitude: stored.destinationLat,
-            destinationLongitude: stored.destinationLng
+            destinationLongitude: stored.destinationLng,
+            assigning: true
           },
           tx
         );

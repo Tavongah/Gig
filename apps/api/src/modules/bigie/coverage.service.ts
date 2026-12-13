@@ -145,7 +145,7 @@ export async function fulfillmentBlock(
   return decision.ok ? null : decision.message;
 }
 
-/** The named Bigie must still be free and inside the radius. Legacy Harare/Gweru orders skip the radius. */
+/** The named Bigie must be inside the radius. Assignment also requires that they are free. Legacy Harare/Gweru orders skip the radius. */
 export async function helperFulfillmentBlock(
   input: {
     helperId: string;
@@ -155,6 +155,8 @@ export async function helperFulfillmentBlock(
     destinationLatitude?: number | null;
     destinationLongitude?: number | null;
     customerId: string;
+    /** Bids can be sent while busy. Accepting the bid is what must not overbook. */
+    assigning?: boolean;
   },
   db: Db = prisma
 ): Promise<string | null> {
@@ -162,6 +164,7 @@ export async function helperFulfillmentBlock(
   const latitude = finite(input.latitude);
   const longitude = finite(input.longitude);
   if (legacyArea(input.deliveryLabel, latitude, longitude) && (latitude == null || longitude == null)) {
+    if (!input.assigning) return null;
     const active = await db.bigieTask.count({
       where: { acceptedHelperId: input.helperId, status: { in: ACTIVE_TASK } }
     });
@@ -188,7 +191,7 @@ export async function helperFulfillmentBlock(
   const bigies = await listEligibleBigies(db, input.customerId);
   const helper = bigies.find((row) => row.userId === input.helperId);
   const radius = parseBigieServiceRadiusKm(process.env.BIGIE_SERVICE_RADIUS_KM);
-  if (helper && !helper.free) return NO_BIGIE_AVAILABLE_COPY;
+  if (input.assigning && helper && !helper.free) return NO_BIGIE_AVAILABLE_COPY;
   const covers = Boolean(helper && stops.length > 0 && countEligibleBigies([helper], stops, radius) >= 1);
   if (covers) return null;
   if (legacyArea(input.deliveryLabel, latitude, longitude)) return block && block !== NO_BIGIE_AVAILABLE_COPY ? block : null;

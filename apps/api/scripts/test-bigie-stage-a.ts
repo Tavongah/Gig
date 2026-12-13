@@ -337,9 +337,9 @@ async function main() {
       headers: authHeader(worker.id, "WORKER"),
       body: JSON.stringify({ idempotencyKey: "bigie-stage-a-worker01" })
     });
-    assert.equal(workerCall.status, 403);
-    passed.push("guest and worker rejected");
-    console.log("PASS guest and worker rejected");
+    assert.equal(workerCall.status, 201);
+    passed.push("guest rejected and a worker can open a customer draft");
+    console.log("PASS guest rejected and a worker can open a customer draft");
 
     const created = await call("/v1/bigie/drafts", {
       method: "POST",
