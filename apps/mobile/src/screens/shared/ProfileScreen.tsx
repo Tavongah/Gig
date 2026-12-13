@@ -94,7 +94,7 @@ function WorkerAccountScreen() {
   const { enabled: bigieEnabled } = useBigieFlag();
   const helperQuery = useQuery({
     queryKey: ["bigie-helper-me", session.user.id],
-    enabled: bigieEnabled && activeRole !== "WORKER",
+    enabled: bigieEnabled,
     queryFn: () => api.bigieHelperMe(session.token)
   });
   const helperStatus = helperQuery.data?.profile?.status ?? null;
@@ -235,7 +235,7 @@ function WorkerAccountScreen() {
         ) : null}
 
         <Section title="Account">
-          {bigieEnabled && activeRole !== "WORKER" ? (
+          {bigieEnabled ? (
             <>
               <ProfileRow icon="chatbubble-ellipses-outline" label="Ask Bigie" onPress={() => navigation.navigate("BigieChat")} />
               <ProfileRow icon="list-outline" label="My Requests" onPress={() => navigation.navigate("BigieRequests")} />
@@ -259,7 +259,7 @@ function WorkerAccountScreen() {
               ) : null}
             </>
           ) : null}
-          {Platform.OS === "web" && activeRole !== "WORKER" ? (
+          {Platform.OS === "web" ? (
             <ProfileRow
               icon="receipt-outline"
               label="Orders"

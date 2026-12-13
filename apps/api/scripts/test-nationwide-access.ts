@@ -73,6 +73,11 @@ assert.ok(adminRoutes.includes("requireRole(UserRole.ADMIN)"));
 assert.ok(workflow.includes('403, "OWN_JOB"'));
 assert.ok(offer.includes('"SELF_OFFER"'));
 assert.equal(mobileApi.includes("switch to client mode"), false);
+const profile = read("apps/mobile/src/screens/shared/ProfileScreen.tsx");
+const nav = read("apps/mobile/src/navigation/CustomerNavBar.tsx");
+assert.equal(profile.includes('bigieEnabled && activeRole !== "WORKER"'), false);
+assert.equal(nav.includes('activeRole === "WORKER"') , false);
+assert.ok(profile.includes("Ask Bigie"));
 assert.ok(doc.includes("nationwide"));
 assert.ok(doc.includes(NO_BIGIE_AVAILABLE_COPY));
 

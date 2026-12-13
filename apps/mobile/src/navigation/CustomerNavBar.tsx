@@ -160,18 +160,17 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
 
 /**
  * Same website bar on shopping screens that sit above the tab navigator.
- * Returns nothing on native, desktop, worker mode, and non-shopping routes.
+ * Returns nothing on native, desktop, and non-shopping routes.
+ * A courier does not have to leave worker tools to keep the shopping bar.
  */
 export function CustomerShoppingNav() {
   const { isDesktopNav } = useStorefrontLayout();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute();
   const session = useSessionStore((s) => s.session);
-  const activeRole = useSessionStore((s) => s.activeRole);
   const cartCount = useCartCount();
 
   if (Platform.OS !== "web" || isDesktopNav) return null;
-  if (session && activeRole === "WORKER") return null;
   if (!SHOPPING_ROUTES.has(route.name)) return null;
 
   const signedIn = Boolean(session);

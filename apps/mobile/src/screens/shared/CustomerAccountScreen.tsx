@@ -188,7 +188,6 @@ function courierNote(summary: AccountCapabilities | undefined, failed: boolean):
 export function CustomerAccountScreen() {
   const session = useSessionStore((state) => state.session)!;
   const profile = useSessionStore((state) => state.profile);
-  const activeRole = useSessionStore((state) => state.activeRole);
   const setProfile = useSessionStore((state) => state.setProfile);
   const signOut = useSessionStore((state) => state.signOut);
   const navigation = useNavigation<NavigationProp>();
@@ -229,7 +228,7 @@ export function CustomerAccountScreen() {
   const user = profile ?? session.user;
   const courierFailed = capQuery.isError && !summary;
   const bigieCustomerReady =
-    bigieEnabled && activeRole !== "WORKER" &&
+    bigieEnabled &&
     !summaryFailed &&
     !summaryPending &&
     summary?.bigie.available === true &&
