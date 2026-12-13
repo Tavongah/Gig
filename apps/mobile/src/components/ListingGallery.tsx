@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
@@ -7,12 +7,23 @@ export type GalleryImage = { url: string; isPrimary?: boolean };
 
 export function ListingGallery({ images, name }: { images: GalleryImage[]; name: string }) {
   const { width } = useWindowDimensions();
+  const scroller = useRef<ScrollView>(null);
+  const fromScroll = useRef(false);
+  const [frameWidth, setFrameWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   const [zoom, setZoom] = useState(false);
-  const frame = Math.min(width - 32, 420);
+  const frame = frameWidth > 0 ? frameWidth : Math.min(width - 32, 420);
   const safeIndex = images.length ? Math.min(index, images.length - 1) : 0;
   const current = images[safeIndex];
+
+  useEffect(() => {
+    if (fromScroll.current) {
+      fromScroll.current = false;
+      return;
+    }
+    scroller.current?.scrollTo({ x: safeIndex * frame, animated: true });
+  }, [safeIndex, frame]);
 
   if (!current) {
     return (
@@ -28,14 +39,25 @@ export function ListingGallery({ images, name }: { images: GalleryImage[]; name:
 
   return (
     <View className="gap-2">
-      <View className="overflow-hidden rounded-2xl border border-border bg-card" style={{ backgroundColor: "#FFFFFF" }}>
+      <View
+        className="overflow-hidden rounded-2xl border border-border bg-card"
+        style={{ backgroundColor: "#FFFFFF" }}
+        onLayout={(event) => {
+          const next = Math.round(event.nativeEvent.layout.width);
+          if (next > 0) setFrameWidth(next);
+        }}
+      >
         <ScrollView
+          ref={scroller}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           onMomentumScrollEnd={(event) => {
             const next = Math.round(event.nativeEvent.contentOffset.x / Math.max(frame, 1));
-            setIndex(Math.max(0, Math.min(images.length - 1, next)));
+            const clamped = Math.max(0, Math.min(images.length - 1, next));
+            if (clamped === index) return;
+            fromScroll.current = true;
+            setIndex(clamped);
           }}
         >
           {images.map((image) => (
