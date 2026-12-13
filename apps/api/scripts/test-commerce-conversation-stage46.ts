@@ -113,7 +113,7 @@ async function main() {
     { name: "Coca-Cola 2L", priceCents: 200, searchAliases: ["coke", "2l coke", "coca cola"] },
     { name: "Mazoe Orange 2L", priceCents: 250, searchAliases: ["mazoe"] },
     { name: "Milk 1L", priceCents: 180, searchAliases: ["milk"] },
-    { name: "Sugar 2kg", priceCents: 300, searchAliases: ["sugar"] }
+    { name: `SimSugar${suffix}`, priceCents: 300, searchAliases: [`SimSugar${suffix}`] }
   ]) {
     await upsertProductForMerchant(merchant.id, { ...p, available: true });
   }
@@ -204,7 +204,7 @@ async function main() {
     io
   );
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: mid("budgetlist"), from: customerPhone, text: "milk and sugar under $2" },
+    { providerMessageId: mid("budgetlist"), from: customerPhone, text: "1 milk under $2" },
     io
   );
   const budgetMsg = mock.sent.map((m) => m.body).filter(Boolean).pop() ?? "";
@@ -284,7 +284,7 @@ async function main() {
     io
   );
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: mid("sugar"), from: customerPhone, text: "sugar" },
+    { providerMessageId: mid("sugar"), from: customerPhone, text: `SimSugar${suffix}` },
     io
   );
   const sugar = await prisma.product.findFirst({

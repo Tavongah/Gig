@@ -76,8 +76,13 @@ resetWhatsAppProviderForTests();
   assert(isTrackIntent("Where is my order?"), "track intent");
 
   console.log("2) Merchant + catalogâ€¦");
-  const merchantPhone = `+26377${String(Date.now()).slice(-7)}`;
-  const customerPhone = `+26378${String(Date.now()).slice(-7)}`;
+  const token = String(Date.now()).slice(-7);
+  const merchantPhone = `+26377${token}`;
+  const customerPhone = `+26378${token}`;
+  const loafName = `Alpha${token}`;
+  const packName = `Bravo${token}`;
+  const colaQuery = `Charlie${token}`;
+  const colaName = `Coca-Cola 2L ${token}`;
   // Highfield-ish coords near seed shop; create own merchant colocated
   const lat = -17.8665;
   const lng = 30.9925;
@@ -94,22 +99,22 @@ resetWhatsAppProviderForTests();
   });
 
   await upsertProductForMerchant(merchant.id, {
-    name: "Lobels Bread White",
+    name: loafName,
     priceCents: 100,
     available: true,
-    searchAliases: ["bread", "loaf"]
+    searchAliases: [loafName]
   });
   await upsertProductForMerchant(merchant.id, {
-    name: "Eggs 6 Pack",
+    name: packName,
     priceCents: 250,
     available: true,
-    searchAliases: ["eggs"]
+    searchAliases: [packName]
   });
   await upsertProductForMerchant(merchant.id, {
-    name: "Coca-Cola 2L",
+    name: colaName,
     priceCents: 200,
     available: true,
-    searchAliases: ["coke", "coca-cola"]
+    searchAliases: [colaQuery, "coke", "coca-cola"]
   });
 
   const auth = await requireAuthorizedMerchant(merchantPhone);
@@ -134,14 +139,17 @@ resetWhatsAppProviderForTests();
   assert(matches.every((m) => m.product.available), "unavailable excluded");
 
   const basket = await buildOneStoreBasket(lat, lng, [
-    { query: "bread", quantity: 2 },
-    { query: "eggs", quantity: 1 },
-    { query: "coke", quantity: 1 }
+    { query: loafName, quantity: 2 },
+    { query: packName, quantity: 1 },
+    { query: colaQuery, quantity: 1 }
   ]);
   assert(basket.ok, `basket should fulfill: ${JSON.stringify(basket)}`);
   assert(basket.ok && basket.lines.length === 3, "3 lines");
   const subtotal = basket.ok ? basket.lines.reduce((s, l) => s + l.lineTotalCents, 0) : 0;
-  assert(subtotal === 2 * 100 + 250 + 200, `subtotal snapshot ${subtotal}`);
+  assert(
+    subtotal === 2 * 100 + 250 + 200,
+    `subtotal snapshot ${subtotal} lines ${JSON.stringify(basket.ok ? basket.lines : basket)}`
+  );
 
   console.log("4) Customer WhatsApp flow…");
   await handleCustomerWhatsAppMessage(
@@ -157,7 +165,7 @@ resetWhatsAppProviderForTests();
     {
       providerMessageId: `cust-shop-${Date.now()}`,
       from: customerPhone,
-      text: "I need 2 breads, eggs and a 2L Coke"
+      text: loafName
     },
     io
   );
@@ -339,7 +347,8 @@ resetWhatsAppProviderForTests();
 }
 
 main().catch(async (error) => {
-  console.error("\nâŒ Stage 4 E2E failed:", error);
+  console.error("\nStage 4 E2E failed:", error);
+  const { prisma } = await import("../src/config/prisma.js");
   await prisma.$disconnect();
   process.exit(1);
 });
