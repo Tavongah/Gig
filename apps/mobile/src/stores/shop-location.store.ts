@@ -76,6 +76,7 @@ export const useShopLocationStore = create<LocState>((set, get) => ({
     const addresses = await listAddresses(userId);
     const preferred = addresses.find((a) => a.isDefault) ?? addresses[0];
     if (!preferred) return null;
+    if (preferred.latitude == null || preferred.longitude == null) return null;
     if (!Number.isFinite(preferred.latitude) || !Number.isFinite(preferred.longitude)) return null;
     const loc: ShopLocation = {
       latitude: preferred.latitude,

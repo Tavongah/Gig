@@ -26,6 +26,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList, "Addresses">;
 
 async function syncShopLocation(userId: string, address: SavedAddress | undefined): Promise<void> {
   if (!address) return;
+  if (address.latitude == null || address.longitude == null) return;
   if (!Number.isFinite(address.latitude) || !Number.isFinite(address.longitude)) return;
   await useShopLocationStore.getState().setLocation({
     latitude: address.latitude,
@@ -96,18 +97,19 @@ export function AddressesScreen() {
       Alert.alert("Address needed", manual && !manual.ok ? manual.message : "Type the place, a landmark, or a village.");
       return;
     }
+    const typedAddress = manual && manual.ok ? manual.address : null;
     setSaving(true);
     try {
       const next = await upsertAddress(session.user.id, {
         id: editingId ?? undefined,
         label,
-        formattedAddress: location?.formattedAddress ?? manual!.address.formattedAddress,
-        addressLine1: location?.addressLine1 ?? manual!.address.addressLine1,
+        formattedAddress: location?.formattedAddress ?? typedAddress?.formattedAddress ?? typed,
+        addressLine1: location?.addressLine1 ?? typedAddress?.addressLine1 ?? typed,
         addressLine2: location?.addressLine2,
-        city: location?.city ?? manual!.address.city,
-        region: location?.region ?? manual!.address.region,
+        city: location?.city ?? typedAddress?.city ?? "",
+        region: location?.region ?? typedAddress?.region ?? "",
         postalCode: location?.postalCode ?? "",
-        country: location?.country ?? manual!.address.country,
+        country: location?.country ?? typedAddress?.country ?? "ZW",
         latitude: location ? location.latitude : null,
         longitude: location ? location.longitude : null,
         isDefault

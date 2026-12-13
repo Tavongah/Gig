@@ -311,10 +311,10 @@ export async function helperFulfillmentBlock(
   input: {
     helperId: string;
     deliveryLabel?: string | null;
-    latitude?: number | null;
-    longitude?: number | null;
-    destinationLatitude?: number | null;
-    destinationLongitude?: number | null;
+    latitude?: unknown;
+    longitude?: unknown;
+    destinationLatitude?: unknown;
+    destinationLongitude?: unknown;
     stops?: CoverageStop[];
     customerId: string;
     /** Bids can be sent while busy. Accepting the bid is what must not overbook. */
@@ -326,7 +326,13 @@ export async function helperFulfillmentBlock(
 ): Promise<string | null> {
   if (input.pickup) return null;
   if (input.helperId === input.customerId) return NO_BIGIE_AVAILABLE_COPY;
-  const stops = journeyStops(input);
+  const stops = journeyStops({
+    latitude: finite(input.latitude),
+    longitude: finite(input.longitude),
+    destinationLatitude: finite(input.destinationLatitude),
+    destinationLongitude: finite(input.destinationLongitude),
+    stops: input.stops
+  });
   if (!stops.length) return LOCATION_CONFIRM_COPY;
   const limits = coverageLimits();
   const bigies = await listEligibleBigies(db, input.customerId, "bigie");
@@ -365,7 +371,7 @@ export function personCoversDeliveryStops(
     latitude: number | null;
     longitude: number | null;
     locationUpdatedAt?: Date | string | null;
-    methods: readonly string[];
+    methods?: readonly string[];
     free?: boolean;
   },
   stops: Array<{ latitude: number; longitude: number }>
@@ -379,7 +385,7 @@ export function personCoversDeliveryStops(
       longitude: person.longitude,
       approved: true,
       free: person.free !== false,
-      methods: [...person.methods],
+      methods: [...(person.methods ?? [])],
       locationUpdatedAt: person.locationUpdatedAt ?? null
     },
     stops,

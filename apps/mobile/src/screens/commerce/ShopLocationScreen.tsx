@@ -155,6 +155,11 @@ export function ShopLocationScreen({ navigation, route }: Props) {
             <Pressable
               key={a.id}
               onPress={() => {
+                if (a.latitude == null || a.longitude == null) {
+                  setError("This saved place has no map pin yet. Type it again or use your current location.");
+                  return;
+                }
+                setError("");
                 void setLocation({
                   latitude: a.latitude,
                   longitude: a.longitude,
