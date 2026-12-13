@@ -1405,7 +1405,7 @@ export function CommercePilotPanel({ apiRequest }: { apiRequest: ApiRequest }) {
                         </div>
                         <button
                           type="button"
-                          className="btn-primary btn-block"
+                          className="btn-brand btn-block"
                           onClick={() => submitNewCatalogMut.mutate({})}
                           disabled={
                             submitNewCatalogMut.isPending ||

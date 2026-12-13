@@ -701,6 +701,7 @@ li {
 
 .btn-primary,
 .btn-secondary,
+.btn-brand,
 .btn-block {
   font: inherit;
   font-weight: 800;
@@ -719,6 +720,17 @@ li {
 .btn-primary:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.btn-brand {
+  background: #7939e9;
+  border: 0;
+  color: #fff;
+}
+
+.btn-brand:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
