@@ -115,8 +115,9 @@ async function main() {
     longitude: lng,
     category: "TUCK_SHOP"
   });
-  const breadQuery = `PnBread${suffix}`;
-  const eggQuery = `PnEggs${suffix}`;
+  const productToken = `${suffix}${Math.floor(Math.random() * 100_000)}`;
+  const breadQuery = `PnBread${productToken}`;
+  const eggQuery = `PnEggs${productToken}`;
   await upsertProductForMerchant(merchant.id, {
     name: breadQuery,
     priceCents: 100,
@@ -136,7 +137,15 @@ async function main() {
   const { coverWithBicycle } = await import("./cover-fixture.js");
   await coverWithBicycle(prisma, lat, lng, `paynow-${suffix}`);
 
+  async function isolateTestMerchant() {
+    await prisma.merchant.updateMany({
+      where: { id: { not: merchant.id } },
+      data: { acceptsOrders: false }
+    });
+  }
+
   async function shopToPaymentChoice(fromPhone = customerPhone) {
+    await isolateTestMerchant();
     mock.clear();
     await handleCustomerWhatsAppMessage(
       {
@@ -188,6 +197,7 @@ async function main() {
 
   console.log("1) EcoCash selection creates Paynow payment attempt…");
   assert(isSelectEcoCashIntent("eco"), "eco intent");
+  await isolateTestMerchant();
   await shopToPaymentChoice();
   const choiceMsg = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body).join("\n");
   assert(
