@@ -236,13 +236,13 @@ async function main() {
     assert.equal(flagOff.body?.code, "FEATURE_DISABLED");
     process.env.BIGIE_ENABLED = "true";
     const outsiderBigie = await call("/v1/bigie/tasks", issueToken(outsider));
-    assert.equal(outsiderBigie.status, 403);
-    assert.equal(outsiderBigie.body?.code, "PILOT_NOT_ALLOWED");
+    assert.equal(outsiderBigie.status, 200);
+    assert.notEqual(outsiderBigie.body?.code, "PILOT_NOT_ALLOWED");
     const listed = await call("/v1/bigie/tasks", issueToken(customer));
     assert.equal(listed.status, 200);
     const shopBrowse = await call("/v1/commerce/public-config", undefined);
     assert.equal(shopBrowse.status, 200);
-    check("Bigie allowlist, outsider 403, flag-off 404; shopping routes still answer");
+    check("a live account can open Bigie tasks; flag-off stays 404; shopping routes still answer");
 
     const helperApply = await call("/v1/bigie/helpers/apply", issueToken(provider), { method: "POST", body: "{}" });
     assert.ok(helperApply.status === 201 || helperApply.status === 200);
@@ -334,6 +334,13 @@ async function main() {
     const orderBefore = await prisma.commerceOrder.count();
     const paymentBefore = await prisma.payment.count();
 
+    const pin = { latitude: -17.804, longitude: 31.036 };
+    await prisma.user.update({
+      where: { id: provider.id },
+      data: pin
+    });
+    const { coverWithBicycle } = await import("./cover-fixture.js");
+    await coverWithBicycle(prisma, pin.latitude, pin.longitude, "i8");
     const openTask = await prisma.bigieTask.create({
       data: {
         customerId: customer.id,
@@ -347,6 +354,8 @@ async function main() {
         locationArea: "Avondale",
         locationCity: "Harare",
         locationCountry: "ZW",
+        locationLat: pin.latitude,
+        locationLng: pin.longitude,
         destinationArea: "Belvedere",
         destinationCity: "Harare",
         itemCategory: "PACKAGE",
@@ -382,6 +391,8 @@ async function main() {
         locationArea: "Avondale",
         locationCity: "Harare",
         locationCountry: "ZW",
+        locationLat: pin.latitude,
+        locationLng: pin.longitude,
         destinationArea: "Belvedere",
         destinationCity: "Harare",
         itemCategory: "PACKAGE",

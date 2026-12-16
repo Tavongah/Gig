@@ -35,6 +35,8 @@ const merchant = await prisma.merchant.create({
     acceptsOrders: true
   }
 });
+const { coverWithBicycle } = await import("./cover-fixture.js");
+await coverWithBicycle(prisma, lat, lng, "listing-variations");
 const simple = await prisma.product.create({
   data: {
     merchantId: merchant.id,

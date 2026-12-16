@@ -193,11 +193,29 @@ async function main() {
       }
     });
     const helperA = await prisma.user.create({
-      data: { email: emails[1]!, fullName: "Tariro Moyo", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
+      data: {
+        email: emails[1]!,
+        fullName: "Tariro Moyo",
+        roles: ["CLIENT"],
+        defaultRole: "CLIENT",
+        accountStatus: "ACTIVE",
+        latitude: LAT,
+        longitude: LNG
+      }
     });
     const helperB = await prisma.user.create({
-      data: { email: emails[2]!, fullName: "Farai Ncube", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
+      data: {
+        email: emails[2]!,
+        fullName: "Farai Ncube",
+        roles: ["CLIENT"],
+        defaultRole: "CLIENT",
+        accountStatus: "ACTIVE",
+        latitude: LAT,
+        longitude: LNG
+      }
     });
+    const { coverWithBicycle } = await import("./cover-fixture.js");
+    await coverWithBicycle(prisma, LAT, LNG, "e2-privacy");
     await prisma.helperProfile.createMany({
       data: [
         { userId: helperA.id, status: "APPROVED" },

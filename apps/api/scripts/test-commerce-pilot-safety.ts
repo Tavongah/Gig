@@ -117,6 +117,8 @@ async function main() {
     latitude: lat,
     longitude: lng
   });
+  const { coverWithBicycle } = await import("./cover-fixture.js");
+  await coverWithBicycle(prisma, lat, lng, "pilot-safety");
   const bread = await upsertProductForMerchant(merchant.id, {
     name: "Lobels Bread White",
     priceCents: 100,

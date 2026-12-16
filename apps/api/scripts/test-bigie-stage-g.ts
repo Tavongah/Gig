@@ -186,6 +186,16 @@ async function main() {
       );
     }
     const [customer, helperA, helperB, helperC, outsider, suspendedAccount, suspendedHelper, rateHelper] = users;
+    const helperPin = { latitude: -17.804, longitude: 31.036 };
+    await prisma.user.updateMany({
+      where: {
+        id: {
+          in: [helperA?.id, helperB?.id, helperC?.id, rateHelper?.id]
+            .filter((id): id is string => Boolean(id))
+        }
+      },
+      data: helperPin
+    });
     if (!customer || !helperA || !helperB || !helperC || !outsider || !suspendedAccount || !suspendedHelper || !rateHelper) {
       throw new Error("missing user");
     }
@@ -331,6 +341,8 @@ async function main() {
         locationArea: "Avondale",
         locationCity: "Harare",
         locationCountry: "ZW",
+        locationLat: -17.804,
+        locationLng: 31.036,
         instructions: "",
         privateInstructions: "",
         itemCategory: "PACKAGE",

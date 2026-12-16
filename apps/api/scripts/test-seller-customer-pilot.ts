@@ -13,6 +13,7 @@ import {
   planSellerPilotCartAdd
 } from "@gigflow/shared";
 import { prisma } from "../src/config/prisma.js";
+import { coverWithBicycle } from "./cover-fixture.js";
 import { AppError } from "../src/lib/errors.js";
 import { createConfirmedCommerceOrder } from "../src/modules/commerce/order.service.js";
 import { applyProviderPaymentResult } from "../src/modules/commerce/payments/payment.service.js";
@@ -133,6 +134,7 @@ async function main() {
       category: "TUCK_SHOP"
     }
   });
+  await coverWithBicycle(prisma, -17.825, 31.033, "seller-customer");
   const merchantProduct = await prisma.product.create({
     data: {
       merchantId: merchant.id,

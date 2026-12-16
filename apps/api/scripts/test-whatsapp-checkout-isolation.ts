@@ -352,6 +352,8 @@ async function dbSuite() {
     latitude: lat,
     longitude: lng
   });
+  const { coverWithBicycle } = await import("./cover-fixture.js");
+  await coverWithBicycle(prisma, lat, lng, "whatsapp-isolation");
   await prisma.merchant.updateMany({
     where: { acceptsOrders: true, NOT: { id: merchant.id } },
     data: { acceptsOrders: false }

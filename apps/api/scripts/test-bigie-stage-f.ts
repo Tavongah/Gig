@@ -152,11 +152,28 @@ async function main() {
     const customer = await prisma.user.create({
       data: { email: emails[0]!, fullName: "Stage F Customer", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
     });
+    const pin = { latitude: -17.804, longitude: 31.036 };
     const helper = await prisma.user.create({
-      data: { email: emails[1]!, fullName: "Stage F Helper", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
+      data: {
+        email: emails[1]!,
+        fullName: "Stage F Helper",
+        roles: ["CLIENT"],
+        defaultRole: "CLIENT",
+        accountStatus: "ACTIVE",
+        latitude: pin.latitude,
+        longitude: pin.longitude
+      }
     });
     const walker = await prisma.user.create({
-      data: { email: emails[2]!, fullName: "Stage F Walker", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
+      data: {
+        email: emails[2]!,
+        fullName: "Stage F Walker",
+        roles: ["CLIENT"],
+        defaultRole: "CLIENT",
+        accountStatus: "ACTIVE",
+        latitude: pin.latitude,
+        longitude: pin.longitude
+      }
     });
     const admin = await prisma.user.create({
       data: { email: emails[3]!, fullName: "Stage F Admin", roles: ["ADMIN"], defaultRole: "ADMIN", accountStatus: "ACTIVE" }
@@ -390,6 +407,8 @@ async function main() {
           locationArea: "Avondale",
           locationCity: "Harare",
           locationCountry: "ZW",
+          locationLat: pin.latitude,
+          locationLng: pin.longitude,
           itemCategory: "PACKAGE",
           parcelSize: "SMALL",
           sizeDeclared: true,

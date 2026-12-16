@@ -78,11 +78,14 @@ async function main() {
     defaultRole: "CLIENT",
     accountStatus: "ACTIVE"
   });
+  const pin = { latitude: -17.804, longitude: 31.036 };
   const walkerHelper = await person("walker", {
     fullName: "J41 Walker Helper",
     roles: ["CLIENT"],
     defaultRole: "CLIENT",
     accountStatus: "ACTIVE",
+    latitude: pin.latitude,
+    longitude: pin.longitude,
     helperProfile: { create: { status: "APPROVED" } }
   });
   const carHelper = await person("car", {
@@ -90,6 +93,8 @@ async function main() {
     roles: ["CLIENT"],
     defaultRole: "CLIENT",
     accountStatus: "ACTIVE",
+    latitude: pin.latitude,
+    longitude: pin.longitude,
     helperProfile: { create: { status: "APPROVED" } }
   });
   const walkerProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: walkerHelper.id } });
@@ -163,6 +168,8 @@ async function main() {
         publicDescription: "Parcel in Avondale",
         locationArea: "Avondale",
         locationCity: "Harare",
+        locationLat: pin.latitude,
+        locationLng: pin.longitude,
         parcelSize: "SMALL",
         sizeDeclared: true,
         weightBand: "LIGHT",

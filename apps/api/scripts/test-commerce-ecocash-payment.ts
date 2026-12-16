@@ -87,6 +87,8 @@ async function main() {
     longitude: lng,
     category: "TUCK_SHOP"
   });
+  const { coverWithBicycle } = await import("./cover-fixture.js");
+  await coverWithBicycle(prisma, lat, lng, "ecocash");
   const breadQuery = `Ecobread${suffix}`;
   const eggQuery = `Ecoeggs${suffix}`;
   await upsertProductForMerchant(merchant.id, {
