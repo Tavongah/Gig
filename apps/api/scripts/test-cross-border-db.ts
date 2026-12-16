@@ -917,7 +917,8 @@ async function main() {
   setZbFetchForTests(null);
   await prisma.$disconnect();
   console.log(JSON.stringify({ passed: passed.length, failed: failed.length, failures: failed }, null, 2));
-  if (failed.length) process.exitCode = 1;
+  if (failed.length) process.exit(1);
+  process.exit(0);
 }
 
 function serverClose(server: Server) {
@@ -926,5 +927,5 @@ function serverClose(server: Server) {
 
 main().catch((error) => {
   console.error(error);
-  process.exitCode = 1;
+  process.exit(1);
 });

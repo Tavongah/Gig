@@ -485,6 +485,7 @@ async function main() {
   await prisma.$disconnect();
   console.log(`manual payment results: ${passed.length} passed, ${failed.length} failed`);
   if (failed.length) process.exit(1);
+  process.exit(0);
 }
 
 main().catch((error) => {
