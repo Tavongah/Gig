@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   parseUnlistedItemCodEnabled,
@@ -15,14 +15,15 @@ import {
   UNLISTED_POST_PURCHASE_STATUSES
 } from "@gigflow/shared";
 
-const here = fileURLToPath(new URL(".", import.meta.url));
+const scriptsDir = dirname(fileURLToPath(import.meta.url));
+const apiSrcRoot = resolve(scriptsDir, "../src");
 
 function src(rel: string): string {
-  return readFileSync(resolve(here, "../src", rel), "utf8");
+  return readFileSync(resolve(apiSrcRoot, rel), "utf8");
 }
 
 function root(rel: string): string {
-  return readFileSync(resolve(here, "../../..", rel), "utf8");
+  return readFileSync(resolve(scriptsDir, "../../..", rel), "utf8");
 }
 
 const results: Record<string, string> = {};
@@ -110,8 +111,9 @@ const staleCtx = { ...ctxA, unlistedRequestId: "req-2", unlistedApprovalId: "app
 assert.equal(resolveInteractiveAction(staleCtx, buy.token).ok, false);
 
 console.log("Source scans…");
-assert.ok(srcHas("modules/whatsapp/customer-handler.ts", "offerUnlistedItemIfEnabled"));
-assert.ok(srcHas("modules/whatsapp/customer-handler.ts", "searchProductsByQuery"));
+assert.ok(srcHas("modules/whatsapp/unlisted-whatsapp.ts", "offerUnlistedItemIfEnabled"));
+assert.ok(srcHas("modules/whatsapp/customer-handler.ts", "unlisted-whatsapp.js"));
+assert.ok(srcHas("modules/commerce/merchant.service.ts", "searchProductsByQuery"));
 assert.ok(srcHas("modules/commerce/unlisted-item.service.ts", "CUSTOMER_APPROVED"));
 assert.ok(srcHas("modules/commerce/unlisted-item.service.ts", "UNLISTED_STALE_APPROVAL"));
 assert.ok(srcHas("modules/commerce/unlisted-item-payment.ts", "UNLISTED_NOT_APPROVED"));

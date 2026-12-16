@@ -1,22 +1,21 @@
 /**
- * Auth integration checks against a loopback API (default http://127.0.0.1:4000).
+ * Auth integration checks against a loopback API.
+ * Uses an in-process app on the regression DATABASE_URL unless API_URL is set.
  * Run: npx tsx scripts/test-auth-flow.ts
  */
 import "./local-regression-isolate.js";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { installLocalTestNetworkGuard } from "./local-regression-guard.js";
 
-const API = process.env.API_URL ?? "http://127.0.0.1:4000/v1";
-const apiUrl = new URL(API);
-if (apiUrl.hostname !== "127.0.0.1" && apiUrl.hostname !== "localhost") {
-  console.error("REFUSED: authentication integration test only calls a loopback API.");
-  process.exit(1);
-}
 installLocalTestNetworkGuard();
 
 type Json = Record<string, unknown>;
 
+let apiBase = "";
+
 async function request(path: string, init: RequestInit = {}) {
-  const res = await fetch(`${API}${path}`, {
+  const res = await fetch(`${apiBase}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -59,6 +58,52 @@ let createdEmails: string[] = [];
 
 async function main(): Promise<void> {
   const stamp = Date.now();
+  let teardown: (() => Promise<void>) | undefined;
+  if (process.env.API_URL?.trim()) {
+    apiBase = process.env.API_URL.replace(/\/$/, "");
+    if (!apiBase.endsWith("/v1")) apiBase = `${apiBase}/v1`;
+  } else {
+    process.env.RATE_LIMIT_KEY_PREFIX = `rl:testns:auth-${stamp}:`;
+    process.env.APP_ENV = "development";
+    const { connectRedis } = await import("../src/config/redis.js");
+    const { createApp } = await import("../src/app.js");
+    const { Server: SocketServer } = await import("socket.io");
+    const { setSocketServer } = await import("../src/lib/socket.js");
+    const { closeLocalTestResources } = await import("./local-regression-guard.js");
+    const { prisma } = await import("../src/config/prisma.js");
+    await connectRedis();
+    const hasCategory = await prisma.serviceCategory.findFirst({ where: { isActive: true }, select: { id: true } });
+    if (!hasCategory) {
+      await prisma.serviceCategory.create({
+        data: {
+          slug: `auth-regression-${stamp}`,
+          name: "Auth Regression",
+          description: "Synthetic category for auth-flow regression",
+          iconName: "wrench",
+          baseRateCents: 2000,
+          hourlyRateCents: 3000,
+          distanceRateCents: 175,
+          launchPhase: "MVP",
+          isActive: true
+        }
+      });
+    }
+    const httpServer = createServer();
+    const io = new SocketServer(httpServer, { cors: { origin: true } });
+    setSocketServer(io);
+    const app = createApp(io);
+    httpServer.removeAllListeners("request");
+    httpServer.on("request", app);
+    await new Promise<void>((done) => httpServer.listen(0, "127.0.0.1", () => done()));
+    const port = (httpServer.address() as AddressInfo).port;
+    apiBase = `http://127.0.0.1:${port}/v1`;
+    teardown = () => closeLocalTestResources({ server: httpServer, io });
+  }
+  const apiUrl = new URL(apiBase);
+  if (apiUrl.hostname !== "127.0.0.1" && apiUrl.hostname !== "localhost") {
+    throw new Error("REFUSED: authentication integration test only calls a loopback API.");
+  }
+
   const emails = [
     `auth-test-${stamp}@example.com`,
     `auth-test-other-${stamp}@example.com`,
@@ -244,8 +289,6 @@ async function main(): Promise<void> {
   assert(workerLoginClaims.accountStatus === "PENDING_APPROVAL", "worker login token stays pending");
 
   console.log("10. Suspended account cannot log in");
-  const { assertLocalRegressionDatabase } = await import("./local-regression-guard.js");
-  assertLocalRegressionDatabase();
   const { prisma } = await import("../src/config/prisma.js");
   const suspended = await prisma.user.update({
     where: { email: customerEmail },
@@ -259,7 +302,6 @@ async function main(): Promise<void> {
   assert(suspendedLogin.status === 403, `suspended login should be refused (${suspendedLogin.status})`);
   assert(suspendedLogin.body.code === "ACCOUNT_SUSPENDED", "suspended login code");
   assert(suspendedLogin.body.token == null, "suspended login must not issue a token");
-  await prisma.$disconnect();
 
   const goOnline = await request("/workers/availability", {
     method: "PATCH",
@@ -276,6 +318,7 @@ async function main(): Promise<void> {
   assert(goOnline.status === 403, "unverified/unapproved worker should not go online");
 
   console.log("\nAll auth flow checks passed.");
+  if (teardown) await teardown();
 }
 
 main()

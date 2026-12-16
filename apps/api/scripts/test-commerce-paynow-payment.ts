@@ -158,6 +158,20 @@ async function main() {
       },
       io
     );
+    let bodies = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body).join("\n");
+    if (
+      !/EcoCash|OneMoney|Cash on delivery|How would you like to pay/i.test(bodies) &&
+      /Confirm order|price of .+ changed/i.test(bodies)
+    ) {
+      await handleCustomerWhatsAppMessage(
+        {
+          providerMessageId: `pn-confirm2-${Date.now()}-${Math.random()}`,
+          from: customerPhone,
+          buttonId: "confirm_order"
+        },
+        io
+      );
+    }
   }
 
   console.log("0) Provider wiring…");

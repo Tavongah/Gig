@@ -260,9 +260,10 @@ assert.equal(sorted[0]!.imageUrl != null, true);
 }
 
 {
-  const quote = readFileSync(resolve(here, "../src/modules/commerce/customer-commerce.service.ts"), "utf8");
-  assert.ok(quote.includes("prisma.product.findMany"), "quote looks up merchant Product rows");
-  assert.ok(quote.includes("productId: string; quantity: number"), "quote lines are Product IDs");
+  const routes = readFileSync(resolve(here, "../src/modules/commerce/customer-commerce.routes.ts"), "utf8");
+  const service = readFileSync(resolve(here, "../src/modules/commerce/customer-commerce.service.ts"), "utf8");
+  assert.ok(service.includes("prisma.product.findMany"), "quote looks up merchant Product rows");
+  assert.ok(routes.includes("productId: z.string().uuid()"), "quote lines are Product IDs");
 }
 
 {

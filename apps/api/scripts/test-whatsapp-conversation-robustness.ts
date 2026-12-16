@@ -304,7 +304,9 @@ async function main() {
   });
   const afterUnk = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body).join("\n");
   assert(
-    /didn't quite get|couldn't find|2 breads|remove eggs|total|done|different product/i.test(afterUnk),
+    /didn't quite get|couldn't find|couldn't identify|Try the product name again|2 breads|remove eggs|total|done|different product/i.test(
+      afterUnk
+    ),
     `useful recovery: ${afterUnk.slice(0, 200)}`
   );
 

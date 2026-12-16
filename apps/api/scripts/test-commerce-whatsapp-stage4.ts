@@ -255,11 +255,14 @@ resetWhatsAppProviderForTests();
   assert(refreshed.linkedDeliveryGig?.orderSource === "WHATSAPP", "WHATSAPP source");
 
   console.log("6) Courier interest â†’ auto-assign (marketplace)â€¦");
+  const { coverWithBicycle } = await import("./cover-fixture.js");
+  await coverWithBicycle(prisma, lat, lng, `wa4-${token}`);
   const worker = await prisma.user.findFirst({
-    where: { email: "worker@gigflow.local" },
-    include: { workerProfile: true }
+    where: { email: { startsWith: `cover-wa4-${token}` } },
+    include: { workerProfile: true },
+    orderBy: { createdAt: "desc" }
   });
-  assert(worker?.workerProfile, "seed worker required â€” run prisma seed");
+  assert(worker?.workerProfile, "cover bicycle courier required");
 
   await prisma.user.update({
     where: { id: worker.id },
@@ -267,7 +270,7 @@ resetWhatsAppProviderForTests();
       avatarUrl: worker.avatarUrl || "https://api.dicebear.com/9.x/shapes/svg?seed=courier",
       emailVerified: true,
       profileCompleted: true,
-      accountStatus: "APPROVED"
+      accountStatus: "ACTIVE"
     }
   });
   await prisma.workerProfile.update({

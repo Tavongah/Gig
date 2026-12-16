@@ -53,7 +53,8 @@ async function main() {
   assert.doesNotMatch(proposal, /commerceOrder\.create/);
   assert.doesNotMatch(proposal, /notifyMerchant/);
   assert.doesNotMatch(proposal, /SellerOffer/);
-  assert.doesNotMatch(proposal, /DeliveryGig/);
+  assert.doesNotMatch(proposal, /deliveryGig\.create/);
+  assert.doesNotMatch(proposal, /new\s+DeliveryGig/);
   assert.doesNotMatch(proposal, /product\.update/);
   assert.match(handler, /QUOTE_APPROVAL/);
   assert.match(handler, /approveProposedQuote/);
@@ -251,7 +252,9 @@ async function main() {
     await prisma.product.update({ where: { id: gweruOffer.id }, data: { priceCents: 250 } });
 
     const history = await listCustomerCommerceOrders(user.id);
-    assert.equal(history.orders.some((row) => row.id === gweruRequest.id), false);
+    const historyRow = history.orders.find((row) => row.id === gweruRequest.id);
+    assert.ok(historyRow, "proposed unresolved checkout appears in history");
+    assert.equal(historyRow?.status, "PRICE_PROPOSED");
     const viewed = await getCustomerCommerceOrder(user.id, gweruRequest.id);
     assert.equal("payable" in viewed && viewed.payable, false);
     assert.equal("order" in viewed && viewed.order, null);

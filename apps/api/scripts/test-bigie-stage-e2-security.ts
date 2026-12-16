@@ -247,7 +247,11 @@ async function main() {
     assert.equal(emptyAdmin.status, 200);
     const emptyConfig = await call("/v1/commerce/public-config", { headers: listedHeader });
     assert.equal(emptyConfig.status, 200);
-    assert.deepEqual(emptyConfig.body?.bigie, { enabled: true, allowed: true });
+    assert.deepEqual(emptyConfig.body?.bigie, {
+      enabled: true,
+      allowed: true,
+      publicCustomers: false
+    });
     assert.equal(JSON.stringify(emptyConfig.body).includes(listed.id), false);
     assert.equal(JSON.stringify(emptyConfig.body).includes(outsider.id), false);
     check("flag on with an empty allowlist still lets customers in and allows admin review");
@@ -284,8 +288,16 @@ async function main() {
     assert.equal(Object.prototype.hasOwnProperty.call(anonymousConfig.body, "bigie"), false);
     const listedConfig = await call("/v1/commerce/public-config", { headers: listedHeader });
     const outsiderConfig = await call("/v1/commerce/public-config", { headers: outsiderHeader });
-    assert.deepEqual(listedConfig.body?.bigie, { enabled: true, allowed: true });
-    assert.deepEqual(outsiderConfig.body?.bigie, { enabled: true, allowed: true });
+    assert.deepEqual(listedConfig.body?.bigie, {
+      enabled: true,
+      allowed: true,
+      publicCustomers: false
+    });
+    assert.deepEqual(outsiderConfig.body?.bigie, {
+      enabled: true,
+      allowed: true,
+      publicCustomers: false
+    });
     for (const body of [anonymousConfig.body, listedConfig.body, outsiderConfig.body]) {
       const encoded = JSON.stringify(body);
       for (const id of [listed.id, outsider.id, adminA.id, ...pilotIds]) {
@@ -297,7 +309,11 @@ async function main() {
     delete process.env.BIGIE_ENABLED;
     const flagOffConfig = await call("/v1/commerce/public-config", { headers: listedHeader });
     assert.equal(flagOffConfig.body?.bigieEnabled, false);
-    assert.deepEqual(flagOffConfig.body?.bigie, { enabled: false, allowed: false });
+    assert.deepEqual(flagOffConfig.body?.bigie, {
+      enabled: false,
+      allowed: false,
+      publicCustomers: false
+    });
     assert.equal(JSON.stringify(flagOffConfig.body).includes(listed.id), false);
     process.env.BIGIE_ENABLED = "true";
     check("public config reports one caller's access and does not echo the allowlist");

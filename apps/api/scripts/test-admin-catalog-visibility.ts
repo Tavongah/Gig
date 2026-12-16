@@ -88,8 +88,10 @@ assert.match(panel, /if \(categoryFilter && p\.category !== categoryFilter\) ret
 assert.doesNotMatch(panel, /if \(p\.primaryImageUrl\)/);
 
 const whatsapp = read("src/modules/whatsapp/customer-handler.ts");
-assert.match(whatsapp, /sorted\.slice\(0,\s*5\)/);
-assert.match(whatsapp, /matches\.slice\(0,\s*12\)/);
+const storefrontWa = read("src/modules/commerce/storefront-catalog.ts");
+assert.match(whatsapp, /pool\.slice\(0,\s*5\)/);
+assert.match(whatsapp, /matches\.slice\(0,\s*3\)/);
+assert.match(storefrontWa, /sorted\.slice\(offset,\s*offset \+ limit\)/);
 assert.doesNotMatch(whatsapp, /ADMIN_CATALOG_LIST_LIMIT/);
 assert.doesNotMatch(whatsapp, /CATALOG_PRODUCT_SCAN_LIMIT/);
 

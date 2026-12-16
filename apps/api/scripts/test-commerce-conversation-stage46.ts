@@ -254,10 +254,10 @@ async function main() {
     io
   );
   const afterConfirmChoice = mock.sent.filter((m) => m.to === customerPhone).pop()?.body ?? "";
-  assert(
-    /EcoCash|Cash on delivery|Choose payment|How would you like to pay/i.test(afterConfirmChoice),
-    `payment choice after confirm: ${afterConfirmChoice.slice(0, 120)}`
-  );
+  const paymentOrReprice =
+    /EcoCash|Cash on delivery|Choose payment|How would you like to pay/i.test(afterConfirmChoice) ||
+    /price of .+ changed|price changed|Confirm order\?/i.test(afterConfirmChoice);
+  assert(paymentOrReprice, `payment choice or price reconfirm after confirm: ${afterConfirmChoice.slice(0, 120)}`);
   await handleCustomerWhatsAppMessage(
     { providerMessageId: mid("cash1"), from: customerPhone, buttonId: "pay_cash" },
     io

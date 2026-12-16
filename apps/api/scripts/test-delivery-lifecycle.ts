@@ -460,9 +460,25 @@ async function main() {
     );
 
     console.log("J. LOCAL_HELP lifecycle still works");
-    const localCat = await prisma.serviceCategory.findFirst({
+    const stampLocal = Date.now();
+    let localCat = await prisma.serviceCategory.findFirst({
       where: { slug: { not: "parcel-delivery" }, isActive: true }
     });
+    if (!localCat) {
+      localCat = await prisma.serviceCategory.create({
+        data: {
+          slug: `local-help-regression-${stampLocal}`,
+          name: "Local Help Regression",
+          description: "Synthetic local-help category for lifecycle regression",
+          iconName: "handyman",
+          baseRateCents: 2500,
+          hourlyRateCents: 3500,
+          distanceRateCents: 175,
+          launchPhase: "MVP",
+          isActive: true
+        }
+      });
+    }
     assert(localCat, "local category");
     const local = await prisma.gig.create({
       data: {

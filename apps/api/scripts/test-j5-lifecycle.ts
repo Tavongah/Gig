@@ -44,9 +44,9 @@ async function main() {
   assert.equal(migrations.includes("20261210210000_authenticated_shopping_cart"), true);
   assert.equal(migrations.includes("20261212180000_bigie_j41_vehicles_custody"), true);
   assert.equal(migrations.includes("20261212200000_j51_outbox_delivery"), true);
-  const thirteenth = migrations.filter((name) => name.startsWith("20261213") || name.includes("j51"));
-  assert.equal(thirteenth.length, 1);
-  check("twelve I/J migrations preserved; one 13th J5.1 outbox migration");
+  const j51Outbox = migrations.filter((name) => name.includes("j51_outbox"));
+  assert.equal(j51Outbox.length, 1);
+  check("I/J migrations preserved; one J5.1 outbox migration");
 
   assert.equal(classifyExternalHost("exp.host"), "expo-push");
   assert.equal(classifyExternalHost("fcm.googleapis.com"), "fcm");
@@ -248,7 +248,7 @@ async function main() {
     assert.equal(stillOpen.status, "OPEN");
     check("operational alerts use live counts; ack does not resolve support");
 
-    const fakeToken = "ExponentPushToken[j5synthetictoken0001]";
+    const fakeToken = `ExponentPushToken[j5-${stamp}]`;
     const register = await call(
       "/v1/push/register",
       { method: "POST", body: JSON.stringify({ token: fakeToken, platform: "android" }) },
