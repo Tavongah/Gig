@@ -34,7 +34,7 @@ import { listShoppingAreas } from "./shopping-areas.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
-import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, isBigieCustomerAccessAllowed, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
+import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
 
 const geoQuery = z
   .object({
@@ -117,7 +117,7 @@ customerCommerceRouter.get("/public-config", optionalAuth, (req, res) => {
     body.bigie = {
       enabled: bigieEnabled,
       publicCustomers,
-      allowed: bigieEnabled && isBigieCustomerAccessAllowed(req.auth.userId, process.env)
+      allowed: bigieEnabled
     };
   }
   res.json(body);
