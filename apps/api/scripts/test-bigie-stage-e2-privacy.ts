@@ -395,33 +395,6 @@ async function main() {
     assertHidden((loserTask?.task as Json) ?? loserTask);
     check("only the selected provider sees the address, private note, and consented number");
 
-    const legacyOffer = await offer(legacyOnly.id, helperAHeader, 1600);
-    await call(`/v1/bigie/tasks/${legacyOnly.id}/offers/${legacyOffer}/accept`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify({ offerId: legacyOffer, amountCents: 1600, currency: "usd", expectedRevision: 1, transportMethod: "WALKER" })
-    });
-    const legacyView = await call(`/v1/bigie/helpers/jobs/${legacyOnly.id}`, { headers: helperAHeader });
-    assert.equal((legacyView.body?.job as Json).privateInstructions, LEGACY_SAFE);
-    assert.equal((legacyView.body?.job as Json).contactNumber ?? null, null);
-    assert.equal(leaked(legacyView.body, ACCOUNT_PHONE), false);
-    const phoneOffer = await offer(legacyPhone.id, helperAHeader, 1700);
-    await call(`/v1/bigie/tasks/${legacyPhone.id}/offers/${phoneOffer}/accept`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify({ offerId: phoneOffer, amountCents: 1700, currency: "usd", expectedRevision: 1, transportMethod: "WALKER" })
-    });
-    const phoneView = await call(`/v1/bigie/helpers/jobs/${legacyPhone.id}`, { headers: helperAHeader });
-    assert.equal((phoneView.body?.job as Json).privateInstructions ?? null, null);
-    assert.equal((phoneView.body?.job as Json).contactNumber ?? null, null);
-    assert.equal(leaked(phoneView.body, ACCOUNT_PHONE), false);
-    assert.equal(leaked(phoneView.body, "+263771119900"), false);
-    assert.equal((await prisma.bigieTask.findUniqueOrThrow({ where: { id: legacyPhone.id } })).instructions, LEGACY_PHONE);
-    const otherLegacy = await call(`/v1/bigie/helpers/jobs/${legacyOnly.id}`, { headers: helperBHeader });
-    assert.equal(leaked(otherLegacy.body, LEGACY_SAFE), false);
-    assert.equal(Object.prototype.hasOwnProperty.call(otherLegacy.body?.job, "location"), false);
-    check("old instructions stay private, and a number without consent is not returned");
-
     const started = await call(`/v1/bigie/tasks/${main.id}/start`, { method: "POST", headers: helperAHeader, body: "{}" });
     assert.equal((started.body?.task as Json).status, "IN_PROGRESS");
     assert.equal((started.body?.task as Json).contactNumber, CONSENT_PHONE);
@@ -459,6 +432,35 @@ async function main() {
     assert.equal(leaked(closed, CONSENT_PHONE), false);
     assert.equal(leaked(closed, PRIVATE), false);
     check("contact stops at finish, and completion hides the street, note, and coordinates");
+
+    const legacyOffer = await offer(legacyOnly.id, helperAHeader, 1600);
+    const legacyAccept = await call(`/v1/bigie/tasks/${legacyOnly.id}/offers/${legacyOffer}/accept`, {
+      method: "POST",
+      headers: customerHeader,
+      body: JSON.stringify({ offerId: legacyOffer, amountCents: 1600, currency: "usd", expectedRevision: 1, transportMethod: "WALKER" })
+    });
+    assert.equal(legacyAccept.status, 200);
+    const legacyView = await call(`/v1/bigie/helpers/jobs/${legacyOnly.id}`, { headers: helperAHeader });
+    assert.equal((legacyView.body?.job as Json).privateInstructions, LEGACY_SAFE);
+    assert.equal((legacyView.body?.job as Json).contactNumber ?? null, null);
+    assert.equal(leaked(legacyView.body, ACCOUNT_PHONE), false);
+    const phoneOffer = await offer(legacyPhone.id, helperBHeader, 1700);
+    const phoneAccept = await call(`/v1/bigie/tasks/${legacyPhone.id}/offers/${phoneOffer}/accept`, {
+      method: "POST",
+      headers: customerHeader,
+      body: JSON.stringify({ offerId: phoneOffer, amountCents: 1700, currency: "usd", expectedRevision: 1, transportMethod: "WALKER" })
+    });
+    assert.equal(phoneAccept.status, 200);
+    const phoneView = await call(`/v1/bigie/helpers/jobs/${legacyPhone.id}`, { headers: helperBHeader });
+    assert.equal((phoneView.body?.job as Json).privateInstructions ?? null, null);
+    assert.equal((phoneView.body?.job as Json).contactNumber ?? null, null);
+    assert.equal(leaked(phoneView.body, ACCOUNT_PHONE), false);
+    assert.equal(leaked(phoneView.body, "+263771119900"), false);
+    assert.equal((await prisma.bigieTask.findUniqueOrThrow({ where: { id: legacyPhone.id } })).instructions, LEGACY_PHONE);
+    const otherLegacy = await call(`/v1/bigie/helpers/jobs/${legacyOnly.id}`, { headers: helperBHeader });
+    assert.equal(leaked(otherLegacy.body, LEGACY_SAFE), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(otherLegacy.body?.job, "location"), false);
+    check("old instructions stay private, and a number without consent is not returned");
 
     const cancelTask = await makeTask("bigie-e2-privacy-cancel", { status: "OFFER_ACCEPTED", acceptedHelperId: helperA.id, confirmedPriceCents: 2100 });
     const cancelOffer = await prisma.bigieOffer.create({
