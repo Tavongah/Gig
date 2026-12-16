@@ -14,6 +14,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { fulfillmentBlock, throwCoverageBlock } from "../bigie/coverage.service.js";
 import { ensureAppCommerceCustomer, ensureWhatsAppCommerceCustomer } from "./commerce-customer.service.js";
 import { formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
 
@@ -137,6 +138,15 @@ async function persist(input: {
     customerLongitude: input.lng
   });
   if (!priced.eligible) return null;
+
+  throwCoverageBlock(
+    await fulfillmentBlock({
+      deliveryLabel: input.deliveryLabel,
+      stops: [{ latitude: input.lat, longitude: input.lng }],
+      excludeUserId: input.userId ?? null,
+      pool: "either"
+    })
+  );
 
   const key = idempotencyKey(input.customerKey, input.lines, input.lat, input.lng);
   const existing = await prisma.commerceCheckout.findUnique({

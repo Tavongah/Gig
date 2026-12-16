@@ -402,14 +402,14 @@ export async function assignValidatedAcquisition(
   if (!identityMatchesPlan(row.catalogProduct, row)) {
     throw new AppError("Live product identity no longer matches the acquisition plan.", 409, "IDENTITY_MISMATCH");
   }
+  if (hasImage(row.catalogProduct.primaryImageUrl)) {
+    throw new AppError("This product already has an image. It was not overwritten.", 409, "IMAGE_ALREADY_EXISTS");
+  }
   if (row.status !== "VALIDATION_REQUIRED" && row.status !== "PHOTO_RECEIVED" && row.status !== "VALIDATED") {
     throw new AppError("This photo still needs to be uploaded and previewed before assignment.", 409, "VALIDATION_REQUIRED");
   }
   if (!row.candidateImageUrl) {
     throw new AppError("Upload and preview a photo before assigning it.", 409, "VALIDATION_REQUIRED");
-  }
-  if (hasImage(row.catalogProduct.primaryImageUrl)) {
-    throw new AppError("This product already has an image. It was not overwritten.", 409, "IMAGE_ALREADY_EXISTS");
   }
   if (row.regionalPackageRisk === HIGH_RISK && input.checks.regionalPackageConfirmed !== true) {
     throw new AppError("Confirm this packaging is appropriate for the Zimbabwe market.", 400, "REGIONAL_PACKAGE_REQUIRED");

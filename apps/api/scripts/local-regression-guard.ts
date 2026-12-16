@@ -19,6 +19,12 @@ const APPROVED_DATABASES = new Set([
 ]);
 const APPROVED_REDIS_PORT = "56379";
 
+/** Disposable Postgres targets used only by cross-border verification scripts. */
+const ISOLATED_COMPARE_TARGETS = [
+  { host: APPROVED_HOST, port: "5436", database: "duts_cb18" },
+  { host: APPROVED_HOST, port: "5437", database: "duts_cb22" }
+] as const;
+
 const FORBIDDEN_DATABASES = new Set([
   "socialpilot",
   "duts_staging",
@@ -27,7 +33,6 @@ const FORBIDDEN_DATABASES = new Set([
   "postgres",
   "gigflow",
   "duts_cb17",
-  "duts_cb18",
   "template0",
   "template1"
 ]);
@@ -85,6 +90,11 @@ export function assertLocalRegressionDatabase(raw: string | undefined = process.
   const host = parsed.hostname;
   const port = parsed.port;
   const database = decodeURIComponent((parsed.pathname.replace(/^\//, "").split("/")[0] ?? "").trim());
+  const isolatedCompare = ISOLATED_COMPARE_TARGETS.some(
+    (target) => target.host === host && target.port === port && target.database === database
+  );
+  if (isolatedCompare) return;
+
   const forbidden =
     PRODUCTION_HOST.test(host) || PRODUCTION_HOST.test(database) || FORBIDDEN_DATABASES.has(database);
   if (forbidden || host !== APPROVED_HOST || port !== APPROVED_PORT || !APPROVED_DATABASES.has(database)) {
