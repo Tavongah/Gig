@@ -128,7 +128,17 @@ async function persist(input: {
     customerLatitude: input.lat,
     customerLongitude: input.lng
   });
-  if (!supportedCity) return null;
+  if (!supportedCity) {
+    throwCoverageBlock(
+      await fulfillmentBlock({
+        deliveryLabel: input.deliveryLabel,
+        stops: [{ latitude: input.lat, longitude: input.lng }],
+        excludeUserId: input.userId ?? null,
+        pool: "either"
+      })
+    );
+    return null;
+  }
   const priced = calculatePilotDeliveryPrice({
     routeDistanceKm: 0,
     packageClass,
