@@ -1650,14 +1650,25 @@ async function buildAndPresentQuote(
   }
 
   if (!basket.ok) {
-    const accepted = await acceptUnresolvedTextRequest({
-      phone,
-      lat: ctx.deliveryLat,
-      lng: ctx.deliveryLng,
-      deliveryLabel: ctx.originalTypedAddress || ctx.deliveryLabel || "Delivery location",
-      items: ctx.requestedItems ?? []
-    });
-    if (accepted) return presentUnresolvedAcceptance(phone, convId, ctx, accepted);
+    try {
+      const accepted = await acceptUnresolvedTextRequest({
+        phone,
+        lat: ctx.deliveryLat,
+        lng: ctx.deliveryLng,
+        deliveryLabel: ctx.originalTypedAddress || ctx.deliveryLabel || "Delivery location",
+        items: ctx.requestedItems ?? []
+      });
+      if (accepted) return presentUnresolvedAcceptance(phone, convId, ctx, accepted);
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        (error.code === "NO_BIGIE_AVAILABLE" || error.code === "LOCATION_CONFIRM_REQUIRED")
+      ) {
+        await wa.sendText(phone, error.message);
+        return { handled: true };
+      }
+      throw error;
+    }
     await wa.sendText(phone, formatProductNotIdentified(basket.missing.join(", ") || "that product"));
     return { handled: true };
   }
