@@ -9,6 +9,7 @@ import {
   classifyPackage,
   isPublicStorefrontCatalogProduct,
   normalizeProductSearchName,
+  resolveSupportedPackagePricingCity,
   type PilotPackageClass
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
@@ -120,6 +121,13 @@ async function persist(input: {
       unit: line.unit
     }))
   );
+  const supportedCity = resolveSupportedPackagePricingCity({
+    deliveryLabel: input.deliveryLabel,
+    typedAddress: input.deliveryLabel,
+    customerLatitude: input.lat,
+    customerLongitude: input.lng
+  });
+  if (!supportedCity) return null;
   const priced = calculatePilotDeliveryPrice({
     routeDistanceKm: 0,
     packageClass,
@@ -139,17 +147,6 @@ async function persist(input: {
     await publishSourceRequestIfEnabled(existing.id);
     return present(existing);
   }
-
-  const { fulfillmentBlock, throwCoverageBlock } = await import("../bigie/coverage.service.js");
-  throwCoverageBlock(
-    await fulfillmentBlock({
-      deliveryLabel: input.deliveryLabel,
-      latitude: input.lat,
-      longitude: input.lng,
-      excludeUserId: input.userId,
-      pool: "either"
-    })
-  );
 
   try {
     const created = await prisma.commerceCheckout.create({
