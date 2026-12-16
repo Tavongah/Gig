@@ -486,8 +486,10 @@ async function main() {
   console.log(`J1.2 durable cart passed ${passed.length} checks`);
 }
 
-void main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : "durable cart failed";
-  console.error(message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]"));
-  process.exitCode = 1;
-});
+void main()
+  .then(() => process.exit(0))
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "durable cart failed";
+    console.error(message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]"));
+    process.exit(1);
+  });
