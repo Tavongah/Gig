@@ -12,6 +12,11 @@ const read = (rel: string) => readFileSync(join(mobile, rel), "utf8");
 
 const script = readFileSync(shared, "utf8");
 const profile = read("screens/shared/ProfileScreen.tsx");
+const account = read("screens/shared/CustomerAccountScreen.tsx");
+const api = read("lib/api.ts");
+const location = read("lib/location.ts");
+const addresses = read("screens/profile/AddressesScreen.tsx");
+const shopHome = read("screens/commerce/ShopHomeScreen.tsx");
 const header = read("components/StoreHeader.tsx");
 const chat = read("screens/bigie/BigieChatScreen.tsx");
 const requests = read("screens/bigie/BigieRequestsScreen.tsx");
@@ -39,12 +44,22 @@ assert.ok(read("components/bigie/BigieSummaryCard.tsx").includes("BIGIE_SUMMARY_
 assert.ok(chat.includes("customerOnly: true"), "guests go to customer sign-in");
 assert.ok(!chat.includes("RegisterSelection"), "Bigie does not offer worker role selection");
 
-const accountBlock = profile.slice(profile.indexOf("bigieEnabled && activeRole"));
-assert.ok(accountBlock.includes('label="Ask Bigie"'), "Account has an Ask Bigie row");
-assert.ok(accountBlock.includes('label="My Requests"'), "Account can open My Requests");
-assert.ok(accountBlock.includes('navigate("BigieChat")'));
-assert.ok(accountBlock.includes('navigate("BigieRequests")'));
-assert.ok(profile.includes("activeRole !== \"WORKER\""), "worker mode does not show Ask Bigie");
+assert.ok(profile.includes('if (activeRole === "WORKER") return <WorkerAccountScreen />'));
+assert.ok(profile.includes("return <CustomerAccountScreen />"));
+assert.equal(profile.includes("switch to client mode"), false);
+assert.ok(account.includes("bigieCustomerReady"));
+assert.equal(account.includes('activeRole === "CLIENT"'), false);
+assert.ok(account.includes('label="Ask Bigie"'), "Account has an Ask Bigie row");
+assert.ok(account.includes('label="My Requests"'), "Account can open My Requests");
+assert.ok(account.includes('navigate("BigieChat")'));
+assert.ok(account.includes('navigate("BigieRequests")'));
+assert.ok(api.includes("NO_BIGIE_AVAILABLE:"));
+assert.ok(api.includes("LOCATION_CONFIRM_REQUIRED:"));
+assert.ok(location.includes("Location permission was denied"));
+assert.ok(addresses.includes("acceptFlexibleAddress"));
+assert.ok(shopHome.includes("Shop anywhere in Zimbabwe"));
+assert.ok(account.includes('label="Become a courier"'));
+assert.ok(account.includes('label="Seller Center"'));
 
 const desktopStart = header.indexOf('<View className="flex-row items-center gap-4">');
 const compactStart = header.indexOf('<View className="flex-row items-center justify-between">');

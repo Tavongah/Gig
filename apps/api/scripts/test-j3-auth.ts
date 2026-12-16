@@ -199,9 +199,9 @@ async function main() {
       { method: "POST", body: JSON.stringify({ reason: "Stop" }) },
       issueToken(notAllowed)
     );
-    assert.equal(blocked.status, 403);
-    assert.equal(blocked.body?.code, "PILOT_NOT_ALLOWED");
-    check("allowlist still blocks cancel-after-start");
+    assert.equal(blocked.status, 404);
+    assert.notEqual(blocked.body?.code, "PILOT_NOT_ALLOWED");
+    check("a live account who is not on the task cannot cancel it");
 
     const guest = await call(`/v1/bigie/tasks/${running.id}/cancel`, {
       method: "POST",
@@ -280,8 +280,8 @@ async function main() {
       { method: "POST", body: JSON.stringify({ reason: "Stop" }) },
       stripped
     );
-    assert.equal(lostRole.status, 403);
-    check("removed CLIENT cannot open a support request");
+    assert.equal(lostRole.status, 200);
+    check("a live account can cancel their own task without a CLIENT role");
   } finally {
     if (previousFlag) process.env.BIGIE_ENABLED = previousFlag;
     else delete process.env.BIGIE_ENABLED;
