@@ -84,6 +84,11 @@ async function main() {
   await prisma.bigieTransportProfile.create({
     data: { userId: helper.id, helperProfileId: walkerProfile.id, method: "WALKER", status: "APPROVED" }
   });
+  const j5Pin = { latitude: -17.825, longitude: 31.0522 };
+  await prisma.user.update({
+    where: { id: helper.id },
+    data: { latitude: j5Pin.latitude, longitude: j5Pin.longitude }
+  });
   process.env.BIGIE_PILOT_USER_IDS = [customer.id, helper.id, admin.id].join(",");
 
   const httpServer = createServer();
@@ -124,6 +129,8 @@ async function main() {
         publicDescription: "J5 parcel",
         locationArea: "Avondale",
         locationCity: "Harare",
+        locationLat: j5Pin.latitude,
+        locationLng: j5Pin.longitude,
         parcelSize: "SMALL",
         sizeDeclared: true,
         weightBand: "LIGHT",

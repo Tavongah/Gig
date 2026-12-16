@@ -89,6 +89,10 @@ async function main() {
   }
 
   try {
+    const { coverWithBicycle } = await import("./cover-fixture.js");
+    await coverWithBicycle(prisma, GWERU.latitude, GWERU.longitude, "c1-gweru");
+    await coverWithBicycle(prisma, HARARE.latitude, HARARE.longitude, "c1-harare");
+
     const cola = await catalog(`C1 Cola ${stamp}`);
     const gweruPhone = phone();
     const asked = await say(gweruPhone, `do you have ${cola.name}`);

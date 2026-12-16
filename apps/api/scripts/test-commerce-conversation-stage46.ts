@@ -117,6 +117,27 @@ async function main() {
   ]) {
     await upsertProductForMerchant(merchant.id, { ...p, available: true });
   }
+  const { coverWithBicycle } = await import("./cover-fixture.js");
+  await coverWithBicycle(prisma, lat, lng, `stage46-${suffix}`);
+
+  async function confirmOrderThroughReprice(customer: string) {
+    await handleCustomerWhatsAppMessage(
+      { providerMessageId: mid("confirm-loop"), from: customer, buttonId: "confirm_order" },
+      io
+    );
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const bodies = mock.sent.filter((m) => m.to === customer).map((m) => m.body).join("\n");
+      if (/EcoCash|OneMoney|Cash on delivery|How would you like to pay/i.test(bodies)) return;
+      if (/price of .+ changed|price changed|Confirm order\?/i.test(bodies)) {
+        await handleCustomerWhatsAppMessage(
+          { providerMessageId: mid(`confirm-reprice-${attempt}`), from: customer, buttonId: "confirm_order" },
+          io
+        );
+      } else {
+        break;
+      }
+    }
+  }
 
   console.log("B) Multi-message cart…");
   await prisma.merchant.updateMany({
@@ -258,6 +279,7 @@ async function main() {
     /EcoCash|Cash on delivery|Choose payment|How would you like to pay/i.test(afterConfirmChoice) ||
     /price of .+ changed|price changed|Confirm order\?/i.test(afterConfirmChoice);
   assert(paymentOrReprice, `payment choice or price reconfirm after confirm: ${afterConfirmChoice.slice(0, 120)}`);
+  await confirmOrderThroughReprice(customerPhone);
   await handleCustomerWhatsAppMessage(
     { providerMessageId: mid("cash1"), from: customerPhone, buttonId: "pay_cash" },
     io
@@ -296,6 +318,7 @@ async function main() {
     { providerMessageId: mid("confirm2"), from: customerPhone, buttonId: "confirm_order" },
     io
   );
+  await confirmOrderThroughReprice(customerPhone);
   await handleCustomerWhatsAppMessage(
     { providerMessageId: mid("cash2"), from: customerPhone, buttonId: "pay_cash" },
     io
@@ -470,10 +493,18 @@ async function main() {
   await merchantAcceptOrder(merchant.id, orderO.orderNumber);
   const { order: readyO } = await merchantMarkReadyForPickup(merchant.id, orderO.orderNumber, io);
   const gigId = readyO.linkedDeliveryGigId!;
-  const worker = await prisma.user.findFirst({
+  let worker = await prisma.user.findFirst({
     where: { email: "worker@gigflow.local" },
     include: { workerProfile: true }
   });
+  if (!worker?.workerProfile) {
+    await coverWithBicycle(prisma, lat, lng, `stage46-del-${suffix}`);
+    worker = await prisma.user.findFirst({
+      where: { email: { startsWith: `cover-stage46-del-${suffix}` } },
+      include: { workerProfile: true },
+      orderBy: { createdAt: "desc" }
+    });
+  }
   assert(worker?.workerProfile, "worker");
   await prisma.workerProfile.update({
     where: { userId: worker.id },

@@ -400,6 +400,10 @@ async function main() {
     assert.equal(secondConfirm.status, 429);
     assert.equal(secondConfirm.body?.code, "BIGIE_RATE_LIMITED");
 
+    await prisma.user.update({
+      where: { id: rateOffer.id },
+      data: { latitude: -17.825, longitude: 31.0522 }
+    });
     const offerTask = await prisma.bigieTask.create({
       data: {
         customerId: rateCustomer.id,
@@ -408,7 +412,10 @@ async function main() {
         category: "ERRAND",
         description: "Collect a sealed parcel from the counter.",
         locationLabel: "Avondale Post Office",
+        locationCity: "Harare",
         locationCountry: "ZW",
+        locationLat: -17.825,
+        locationLng: 31.0522,
         itemCategory: "PACKAGE",
         parcelSize: "SMALL",
         sizeDeclared: true,
