@@ -1,6 +1,6 @@
 /**
  * Fail-closed target check for local regression scripts.
- * Requires postgresql://127.0.0.1:55432/duts_gig_dev before any connection.
+ * Requires postgresql://127.0.0.1:55432/duts_gig_dev (or an isolated compare DB) before any connection.
  * Does not log credentials and does not change production runtime configuration.
  */
 import http from "node:http";
@@ -12,7 +12,11 @@ import { fileURLToPath } from "node:url";
 
 const APPROVED_HOST = "127.0.0.1";
 const APPROVED_PORT = "55432";
-const APPROVED_DATABASE = "duts_gig_dev";
+const APPROVED_DATABASES = new Set([
+  "duts_gig_dev",
+  "duts_gig_dev_rc",
+  "duts_gig_dev_baseline_a0d9"
+]);
 const APPROVED_REDIS_PORT = "56379";
 
 const FORBIDDEN_DATABASES = new Set([
@@ -83,9 +87,9 @@ export function assertLocalRegressionDatabase(raw: string | undefined = process.
   const database = decodeURIComponent((parsed.pathname.replace(/^\//, "").split("/")[0] ?? "").trim());
   const forbidden =
     PRODUCTION_HOST.test(host) || PRODUCTION_HOST.test(database) || FORBIDDEN_DATABASES.has(database);
-  if (forbidden || host !== APPROVED_HOST || port !== APPROVED_PORT || database !== APPROVED_DATABASE) {
+  if (forbidden || host !== APPROVED_HOST || port !== APPROVED_PORT || !APPROVED_DATABASES.has(database)) {
     throw new LocalDatabaseRefusedError(
-      `REFUSED: local regression database must be 127.0.0.1:55432/duts_gig_dev (host=${host || "missing"}, port=${port || "missing"}, database=${database || "missing"}).`
+      `REFUSED: local regression database must be 127.0.0.1:55432/duts_gig_dev or an isolated compare DB (host=${host || "missing"}, port=${port || "missing"}, database=${database || "missing"}).`
     );
   }
 }

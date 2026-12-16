@@ -141,9 +141,10 @@ function assertApprovedDatabase(): void {
     host = "";
   }
   const production = /duts\.tech|amazonaws|digitalocean|neon\.tech|supabase|render\.com|railway\.app|googleapis|azure\.com/i;
-  if (production.test(host) || production.test(database) || host !== "127.0.0.1" || port !== "55432" || database !== "duts_gig_dev") {
+  const approved = new Set(["duts_gig_dev", "duts_gig_dev_rc", "duts_gig_dev_baseline_a0d9"]);
+  if (production.test(host) || production.test(database) || host !== "127.0.0.1" || port !== "55432" || !approved.has(database)) {
     throw new Error(
-      `REFUSED: CLIENT grant database must be 127.0.0.1:55432/duts_gig_dev (host=${host || "missing"}, port=${port || "missing"}, database=${database || "missing"}).`
+      `REFUSED: CLIENT grant database must be 127.0.0.1:55432/duts_gig_dev or an isolated compare DB (host=${host || "missing"}, port=${port || "missing"}, database=${database || "missing"}).`
     );
   }
 }
