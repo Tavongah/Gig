@@ -62,7 +62,7 @@ export default {
     splash: {
       image: "./assets/splash-icon.png",
       resizeMode: "contain",
-      backgroundColor: "#FFFFFF"
+      backgroundColor: "#6F11C0"
     },
     web: {
       bundler: "metro",
@@ -90,7 +90,7 @@ export default {
       versionCode: 1,
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
-        backgroundColor: "#FFFFFF"
+        backgroundColor: "#6F11C0"
       },
       permissions: [
         "ACCESS_COARSE_LOCATION",
@@ -114,7 +114,7 @@ export default {
         "expo-notifications",
         {
           icon: "./assets/icon.png",
-          color: "#6C3CE1",
+          color: "#6F11C0",
           sounds: [],
           mode: "production"
         }
