@@ -56,6 +56,15 @@ rollback() {
 }
 trap rollback ERR
 
+# A later main deploy resets this checkout to origin/main. Refuse that deploy
+# when it would put phone verification codes back into production responses.
+if ! grep -q 'env.NODE_ENV !== "production"' apps/api/src/modules/auth/verification.service.ts \
+  || ! grep -q 'env.NODE_ENV !== "production"' apps/api/src/lib/email.ts; then
+  echo "Refusing deploy: production phone verification redaction is missing"
+  rollback
+  exit 1
+fi
+
 bash "$ROOT/deploy/digitalocean/scripts/render-nginx-conf.sh"
 
 echo "Building images..."
