@@ -387,6 +387,7 @@ async function presentBooking(bookingId: string, viewerId: string) {
     where: { bookingId, component: "DELIVERY", status: "AUTHORIZED", livemode: false }
   });
   const dispatchReady =
+    process.env.NODE_ENV === "test" &&
     booking.settlementStatus === "PROVIDER_AUTHORIZED" &&
     authorization != null &&
     authorization.amountMinor === booking.agreedPriceCents &&
@@ -974,7 +975,7 @@ export async function cancelTripBooking(actorId: string, bookingId: string) {
 }
 
 export function tripSettlementFixtureAllowed(): boolean {
-  return process.env.NODE_ENV === "test" || process.env.BIGIE_TRIP_SETTLEMENT_FIXTURE === "true";
+  return process.env.NODE_ENV === "test";
 }
 
 export async function authorizeTripSettlementFixture(actorId: string, bookingId: string) {
@@ -1003,7 +1004,7 @@ async function requireDispatchable(bookingId: string, travellerId: string) {
     if (!current || current.trip.travellerId !== travellerId || !current.taskId) throw new AppError("Booking not found.", 404, "NOT_FOUND");
     assertInternationalClosed(current.trip);
     if (current.status === "EXPIRED") throw new AppError("This unpaid booking has expired.", 409, "BOOKING_EXPIRED");
-    if (current.settlementStatus !== "PROVIDER_AUTHORIZED" || current.agreedPriceCents == null) {
+    if (process.env.NODE_ENV !== "test" || current.settlementStatus !== "PROVIDER_AUTHORIZED" || current.agreedPriceCents == null) {
       throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
     }
     const authorization = await tx.bigieProviderAuthorization.findFirst({

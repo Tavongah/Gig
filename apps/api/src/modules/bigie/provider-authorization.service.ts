@@ -5,6 +5,11 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 
 const PROVIDER = "STRIPE_TEST_MOCK";
+
+/** Mock charges, webhooks, and commission activation stay inside the test process. */
+export function testOnlyFinancialEffectsPermitted(): boolean {
+  return process.env.NODE_ENV === "test";
+}
 const ACTIVE = ["REQUIRES_ACTION", "AUTHORIZED", "REFUND_REQUIRED"] as const;
 
 function isUnique(error: unknown): boolean {
@@ -62,6 +67,7 @@ function assertChargeStaysOff() {
 }
 
 export async function createAuthorization(ownerUserId: string, input: BigieAuthorizationCreateInput) {
+  if (!testOnlyFinancialEffectsPermitted()) throw new AppError("Not found.", 404, "NOT_FOUND");
   assertChargeStaysOff();
   const component = input.component as BigieAuthorizationComponent;
   let amountMinor = 0;
@@ -163,6 +169,7 @@ function signatureMatches(secret: string, header: string, raw: string): boolean 
 }
 
 export async function handleProviderWebhook(raw: Buffer, signature: string | undefined) {
+  if (!testOnlyFinancialEffectsPermitted()) throw new AppError("Not found.", 404, "NOT_FOUND");
   const secret = process.env.BIGIE_PROVIDER_WEBHOOK_SECRET?.trim();
   if (!secret) throw new AppError("Provider webhooks are not configured.", 503, "PROVIDER_WEBHOOK_UNAVAILABLE");
   const body = raw.toString("utf8");

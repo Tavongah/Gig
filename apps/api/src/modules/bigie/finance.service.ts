@@ -120,6 +120,9 @@ export async function createDraftPolicy(adminId: string, input: BigieCommissionP
 }
 
 export async function activatePolicy(adminId: string, policyId: string) {
+  if (process.env.NODE_ENV !== "test") {
+    throw new AppError("Commission activation is locked until the business authorizes it.", 409, "COMMISSION_ACTIVATION_LOCKED");
+  }
   const policy = await prisma.bigieCommissionPolicy.findUnique({ where: { id: policyId } });
   if (!policy) throw new AppError("Policy not found.", 404, "NOT_FOUND");
   if (policy.status === "ACTIVE") return { policy: presentPolicy(policy) };
