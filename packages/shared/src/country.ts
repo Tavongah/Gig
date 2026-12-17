@@ -1,0 +1,75 @@
+/**
+ * ISO country and currency checks, plus Bigie local/international classification.
+ * Market availability lives in CountryMarket rows, not in this list.
+ * International booking is not implemented. A configuration flag cannot turn it on.
+ */
+
+export const INTERNATIONAL_BOOKING_AVAILABLE = false;
+
+const ISO_COUNTRIES = new Set(
+  `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(
+    " "
+  )
+);
+
+const ISO_CURRENCIES = new Set(
+  `AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG ZWL`.split(
+    " "
+  )
+);
+
+export function normalizeCountryCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return ISO_COUNTRIES.has(code) ? code : null;
+}
+
+export function isIsoCountryCode(value: string): boolean {
+  return ISO_COUNTRIES.has(value.trim().toUpperCase());
+}
+
+export function normalizeCurrencyCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return ISO_CURRENCIES.has(code) ? code : null;
+}
+
+export type BigieDeliveryScope = "LOCAL" | "INTERNATIONAL";
+
+export type BigieScopeDecision =
+  | { ok: true; scope: "LOCAL"; country: string }
+  | { ok: false; code: "COUNTRY_REQUIRED" | "INTERNATIONAL_BOOKING_UNAVAILABLE"; message: string; scope?: "INTERNATIONAL" };
+
+/** Same country is local. Different countries are international. A client mode is not an input. */
+export function classifyBigieCountries(input: {
+  pickupCountry: unknown;
+  destinationCountry?: unknown;
+  hasDestination: boolean;
+}): BigieScopeDecision {
+  const pickup = normalizeCountryCode(input.pickupCountry);
+  if (!pickup) {
+    return {
+      ok: false,
+      code: "COUNTRY_REQUIRED",
+      message: "Choose the pickup country before sending this delivery request."
+    };
+  }
+  if (!input.hasDestination) return { ok: true, scope: "LOCAL", country: pickup };
+  const destination = normalizeCountryCode(input.destinationCountry);
+  if (!destination) {
+    return {
+      ok: false,
+      code: "COUNTRY_REQUIRED",
+      message: "Choose the delivery country. A missing country is not treated as Zimbabwe or the United States."
+    };
+  }
+  if (pickup !== destination) {
+    return {
+      ok: false,
+      code: "INTERNATIONAL_BOOKING_UNAVAILABLE",
+      scope: "INTERNATIONAL",
+      message: "International Bigie booking is not available yet. This route cannot be booked."
+    };
+  }
+  return { ok: true, scope: "LOCAL", country: pickup };
+}

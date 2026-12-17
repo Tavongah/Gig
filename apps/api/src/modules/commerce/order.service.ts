@@ -24,6 +24,7 @@ import {
   parseMerchantFulfillmentRef
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
+import { assertMarketplaceAvailable } from "../country/country.service.js";
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { getSocketServer } from "../../lib/socket.js";
@@ -474,6 +475,7 @@ export async function createConfirmedCommerceOrder(input: {
     throw new AppError("Basket is empty.", 400, "EMPTY_BASKET");
   }
   const db = input.db ?? prisma;
+  await assertMarketplaceAvailable("ZW", db);
   const paymentMethod = resolveCommercePaymentMethod(input.paymentMethod);
   assertCommercePaymentMethodAllowed(paymentMethod);
   const paymentStatus = input.paymentStatus ?? paymentStatusForMethod(paymentMethod);

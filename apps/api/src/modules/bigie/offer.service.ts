@@ -19,6 +19,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { helperCanSeeNewTask, helperFulfillmentBlock, loadHelperForNewOffers, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
+import { boardCountryFor, localTaskMatchesBoard } from "../country/country.service.js";
 import { AppError } from "../../lib/errors.js";
 import { bigieTaskPlace, presentOwnedBigieTask } from "./bigie.service.js";
 import { requireApprovedHelper, requireHelperHistoricalRead } from "./helper.service.js";
@@ -217,7 +218,7 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
   };
 }
 
-function placeOrNull(place: BigiePlaceInput | null) {
+function placeOrNull(place: (Omit<BigiePlaceInput, "country"> & { country: string | null }) | null) {
   if (!place) return null;
   return {
     label: place.label,
@@ -342,19 +343,26 @@ function jobForHelper(task: BigieTask, helperId: string, myOffer: OfferSnapshot 
   return presentKnown(task, phase);
 }
 
-function openWhere(helperId: string, cursor: Cursor | null): Prisma.BigieTaskWhereInput {
+function openWhere(helperId: string, cursor: Cursor | null, board: string): Prisma.BigieTaskWhereInput {
   return {
-    status: "OPEN_FOR_OFFERS",
-    customerOfferCents: { not: null },
-    customerId: { not: helperId },
-    ...(cursor
-      ? {
-          OR: [
-            { createdAt: { lt: cursor.createdAt } },
-            { AND: [{ createdAt: cursor.createdAt }, { id: { lt: cursor.id } }] }
+    AND: [
+      { status: "OPEN_FOR_OFFERS" },
+      { customerOfferCents: { not: null } },
+      { customerId: { not: helperId } },
+      { locationCountry: board },
+      { OR: [{ deliveryScope: null }, { deliveryScope: "LOCAL" }] },
+      { OR: [{ destinationCountry: null }, { destinationCountry: board }] },
+      ...(cursor
+        ? [
+            {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                { AND: [{ createdAt: cursor.createdAt }, { id: { lt: cursor.id } }] }
+              ]
+            }
           ]
-        }
-      : {})
+        : [])
+    ]
   };
 }
 
@@ -426,6 +434,8 @@ async function writeOfferAudit(
 
 export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown }) {
   await requireApprovedHelper(userId);
+  const board = await boardCountryFor(userId);
+  if (!board) return { jobs: [], nextCursor: null };
   const approved = await operationalMethods(userId);
   const helper = await loadHelperForNewOffers(userId);
   const limit = parseLimit(query.limit);
@@ -436,13 +446,14 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
 
   for (let hop = 0; hop < 6 && jobs.length < limit; hop += 1) {
     const batch = await prisma.bigieTask.findMany({
-      where: openWhere(userId, scan),
+      where: openWhere(userId, scan, board),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1
     });
     if (batch.length === 0) break;
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
+      if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
       if (!helper || !helperCanSeeNewTask(helper, task)) continue;
       if (jobs.length === limit) {
@@ -477,6 +488,8 @@ export async function getHelperJob(userId: string, taskId: string) {
       throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
     }
     if (task.customerOfferCents == null) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    const board = await boardCountryFor(userId);
+    if (!board || !localTaskMatchesBoard(task, board)) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const eligible = methodsForHelper(task, await operationalMethods(userId));
     if (eligible.length === 0) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const helper = await loadHelperForNewOffers(userId);
@@ -586,6 +599,10 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       }
       if (task.status !== "OPEN_FOR_OFFERS") {
         throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
+      }
+      const board = await boardCountryFor(helperId, tx);
+      if (!board || !localTaskMatchesBoard(task, board)) {
+        throw new AppError("Request not found.", 404, "NOT_FOUND");
       }
       const customerCents = task.customerOfferCents;
       if (customerCents == null) {

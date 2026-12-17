@@ -1925,6 +1925,36 @@ export const api = {
 
   crossBorderTracking: (token: string) => request<Record<string, unknown>>(`/cross-border/track/${token}`),
 
+  bigieMarkets: (token: string) =>
+    request<{
+      boardCountry: string | null;
+      browsingCountry: string | null;
+      profileCountry: string | null;
+      gpsRequired: boolean;
+      internationalBookingAvailable: boolean;
+      local: { country: string | null; available: boolean; message: string | null };
+    }>("/bigie/markets", {}, token),
+
+  bigieSetBrowsingCountry: (token: string, country: string) =>
+    request<{
+      boardCountry: string | null;
+      local: { country: string | null; available: boolean; message: string | null };
+      roles: string[];
+    }>("/bigie/browsing-country", { method: "PUT", body: JSON.stringify({ country }) }, token),
+
+  bigieRoute: (token: string, origin: string, destination: string) =>
+    request<{
+      bookingAvailable: boolean;
+      activated: boolean;
+      operational: boolean;
+      message: string;
+      trips: unknown[];
+    }>(
+      `/bigie/routes?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`,
+      {},
+      token
+    ),
+
   bigieCreateDraft: (token: string, idempotencyKey: string) =>
     request<{ task: BigieTaskDto }>("/bigie/drafts", { method: "POST", body: JSON.stringify({ idempotencyKey }) }, token),
 

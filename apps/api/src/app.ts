@@ -27,6 +27,7 @@ import { customerCommerceRouter } from "./modules/commerce/customer-commerce.rou
 import { createCommercePaymentsRouter } from "./modules/commerce/payments/payments.routes.js";
 import { createCrossBorderRouter, crossBorderAdminRouter } from "./modules/cross-border/routes.js";
 import { bigieRouter } from "./modules/bigie/bigie.routes.js";
+import { countryAdminRouter } from "./modules/country/country-admin.routes.js";
 import { bigieAdminRouter } from "./modules/bigie/bigie-admin.routes.js";
 import { accountRouter } from "./modules/account/account.routes.js";
 import { raw } from "express";
@@ -131,6 +132,7 @@ export function createApp(io: Server) {
   app.use("/v1", reviewRouter);
   app.use("/v1/admin/bigie", bigieAdminRouter);
   app.use("/v1/admin", adminRouter);
+  app.use("/v1/admin", countryAdminRouter);
   app.use("/v1/admin/cross-border", crossBorderAdminRouter);
   app.use("/v1/cross-border", createCrossBorderRouter());
   app.use("/v1/admin/commerce", commerceAdminRouter);

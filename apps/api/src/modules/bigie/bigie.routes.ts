@@ -26,6 +26,7 @@ import { listMyVehicles, registerVehicle } from "./vehicle.service.js";
 import { listMyDocuments, streamDocument, uploadTransportDocument } from "./document.service.js";
 import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js";
 import { openProviderSupportReview } from "./support-review.service.js";
+import { bigieMarketView, describeInternationalRoute, setBrowsingCountry } from "../country/country.service.js";
 
 export const bigieRouter = Router();
 
@@ -42,6 +43,36 @@ bigieRouter.use((_req, res, next) => {
   next();
 });
 
+
+const browsingCountrySchema = z
+  .object({
+    country: z.string().trim().length(2)
+  })
+  .strict();
+
+bigieRouter.get("/markets", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await bigieMarketView(req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.put("/browsing-country", ...requireCustomer, validateBody(browsingCountrySchema), async (req, res, next) => {
+  try {
+    res.json(await setBrowsingCountry(req.auth!.userId, req.body.country));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/routes", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await describeInternationalRoute(String(req.query.origin ?? ""), String(req.query.destination ?? "")));
+  } catch (error) {
+    next(error);
+  }
+});
 
 bigieRouter.post("/drafts", ...requireCustomer, validateBody(bigieCreateDraftSchema), async (req, res, next) => {
   try {

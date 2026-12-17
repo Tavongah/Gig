@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CommercePilotPanel } from "./CommercePilotPanel";
 import { DutsCatalogPanel } from "./DutsCatalogPanel";
 import { CrossBorderPanel } from "./CrossBorderPanel";
+import { CountryMarketsPanel } from "./CountryMarketsPanel";
 import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
 import {
   BigieHelperApplicationsPanel,
@@ -74,7 +75,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "cross-border" | "operations";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "cross-border" | "operations";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -548,6 +549,7 @@ export function App() {
               ["Pending couriers", "pending"],
               ["Users", "users"],
               ["Commerce", "commerce"],
+              ["Markets", "markets"],
               ["Cross-Border Orders", "cross-border"],
               ["Operations", "operations"],
               ["Local Help", "gigs"]
@@ -749,6 +751,8 @@ export function App() {
             </table>
           </section>
         ) : null}
+
+        {activeTab === "markets" ? <CountryMarketsPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
 

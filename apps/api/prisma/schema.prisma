@@ -255,6 +255,8 @@ model User {
   region               String?
   postalCode           String?
   country              String?             @default("US")
+  /// Selected Bigie browsing country. Distinct from profile country and from a device location. Null keeps the Zimbabwe local board.
+  browsingCountry      String?
   latitude             Decimal?            @db.Decimal(9, 6)
   longitude            Decimal?            @db.Decimal(9, 6)
   stripeCustomerId     String?             @unique
@@ -2283,6 +2285,8 @@ model BigieTask {
   acceptedVehicleNote        String?
   /// True when the request is goods movement. Null on historical rows; those stay UNKNOWN.
   goodsMovement              Boolean?
+  /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
+  deliveryScope              String?
   createdAt                  DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
   transcript           BigieTranscriptEntry[]
@@ -2294,8 +2298,37 @@ model BigieTask {
   @@unique([customerId, idempotencyKey])
   @@index([customerId, status])
   @@index([status, createdAt])
+  @@index([status, locationCountry])
   @@index([acceptedHelperId])
   @@index([acceptedVehicleId])
+}
+
+/// One row per country. Availability is data. A row does not create international routes or bookings.
+model CountryMarket {
+  code                       String   @id
+  name                       String
+  marketplaceEnabled         Boolean  @default(false)
+  localBigieEnabled          Boolean  @default(false)
+  internationalParticipation Boolean  @default(false)
+  currencies                 String[]
+  defaultCurrency            String
+  operational                Boolean  @default(false)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+}
+
+/// Directional only. US to ZW does not create ZW to US. No booking column: booking is not implemented.
+model InternationalRoute {
+  id                 String   @id @default(uuid())
+  originCountry      String
+  destinationCountry String
+  activated          Boolean  @default(false)
+  operational        Boolean  @default(false)
+  currencies         String[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([originCountry, destinationCountry])
 }
 
 model BigieTranscriptEntry {

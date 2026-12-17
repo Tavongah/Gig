@@ -7,6 +7,7 @@
  * Stage E2 states the pilot payment disclosure. DUTS does not collect the agreed amount.
  */
 import { z } from "zod";
+import { isIsoCountryCode, normalizeCountryCode } from "./country.js";
 import {
   BIGIE_HANDLING_PROMPT,
   BIGIE_HANDLING_UNSAFE,
@@ -481,10 +482,11 @@ export const bigiePlaceSchema = z.object({
   country: z
     .string()
     .trim()
-    .min(2)
-    .max(2)
+    .toUpperCase()
+    .length(2)
     .optional()
-    .default("ZW"),
+    .default("ZW")
+    .refine((value) => isIsoCountryCode(value), "Enter a valid two-letter country code."),
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional()
 });

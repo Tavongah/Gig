@@ -15,9 +15,11 @@ import {
   bigieLooksLikeGoodsMovement,
   bigiePackageCustodyNote,
   type BigiePatchInput,
-  type BigiePlaceInput
+  type BigiePlaceInput,
+  normalizeCountryCode
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
+import { assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
@@ -53,11 +55,17 @@ function decimalToNumber(value: Prisma.Decimal | number | null | undefined): num
   return typeof value === "number" ? value : value.toNumber();
 }
 
-export function bigieTaskPlace(task: BigieTask, kind: "location" | "destination"): BigiePlaceInput | null {
+export function bigieTaskPlace(
+  task: BigieTask,
+  kind: "location" | "destination"
+): (Omit<BigiePlaceInput, "country"> & { country: string | null }) | null {
   return placeFrom(task, kind);
 }
 
-function placeFrom(task: BigieTask, kind: "location" | "destination"): BigiePlaceInput | null {
+function placeFrom(
+  task: BigieTask,
+  kind: "location" | "destination"
+): (Omit<BigiePlaceInput, "country"> & { country: string | null }) | null {
   const label = kind === "location" ? task.locationLabel : task.destinationLabel;
   if (!label) return null;
   return {
@@ -66,7 +74,7 @@ function placeFrom(task: BigieTask, kind: "location" | "destination"): BigiePlac
     line: (kind === "location" ? task.locationLine : task.destinationLine) ?? null,
     city: (kind === "location" ? task.locationCity : task.destinationCity) ?? null,
     region: (kind === "location" ? task.locationRegion : task.destinationRegion) ?? null,
-    country: (kind === "location" ? task.locationCountry : task.destinationCountry) ?? "ZW",
+    country: normalizeCountryCode(kind === "location" ? task.locationCountry : task.destinationCountry),
     lat: decimalToNumber(kind === "location" ? task.locationLat : task.destinationLat),
     lng: decimalToNumber(kind === "location" ? task.locationLng : task.destinationLng)
   };
@@ -107,6 +115,7 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
       task.status === "OPEN_FOR_OFFERS" && task.customerOfferCents == null ? BIGIE_LEGACY_PRICE_COPY : null,
     location: placeFrom(task, "location"),
     destination: placeFrom(task, "destination"),
+    deliveryScope: task.deliveryScope,
     idempotencyKey: task.idempotencyKey,
     confirmedPriceCents: task.confirmedPriceCents ?? null,
     acceptedOfferId: task.acceptedOfferId ?? null,
@@ -213,6 +222,8 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
         include: taskInclude
       });
       if (again) return again;
+      const browser = await tx.user.findUnique({ where: { id: customerId }, select: { browsingCountry: true } });
+      const locationCountry = normalizeCountryCode(browser?.browsingCountry) ?? "ZW";
       const openDrafts = await tx.bigieTask.count({ where: { customerId, status: "DRAFT" } });
       if (openDrafts >= bigieMaxOpenDrafts()) {
         throw new AppError("You already have the maximum number of open drafts.", 409, "DRAFT_CAP_EXCEEDED");
@@ -222,7 +233,7 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
           customerId,
           idempotencyKey,
           status: "DRAFT",
-          locationCountry: "ZW"
+          locationCountry
         },
         include: taskInclude
       });
@@ -375,7 +386,13 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       recommendTransport: task.recommendTransport,
       customerOfferCents: task.customerOfferCents ?? undefined
     });
+    if (!verdict.ok && (verdict.code === "BIGIE_NOT_ALLOWED" || verdict.code === "BIGIE_DELIVERY_ONLY")) {
+      throw new AppError(verdict.message, 400, verdict.code);
+    }
+    const scope = classifyStoredBigieTask(task);
+    if (!scope.ok) throw new AppError(scope.message, 400, scope.code);
     if (!verdict.ok) throw new AppError(verdict.message, 400, verdict.code);
+    await assertLocalDeliveryAvailable(scope.country, tx);
 
     if (task.contactShareConsent === true && !parseBigieContactNumber(task.contactNumber)) {
       throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
@@ -409,6 +426,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       data: {
         status: "OPEN_FOR_OFFERS",
         confirmedAt: new Date(),
+        deliveryScope: "LOCAL",
         goodsMovement: bigieLooksLikeGoodsMovement({
           category: task.category,
           itemCategory: task.itemCategory,

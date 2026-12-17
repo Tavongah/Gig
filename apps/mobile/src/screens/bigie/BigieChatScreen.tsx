@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { GeoPointInput } from "@gigflow/shared";
 import {
@@ -50,7 +50,7 @@ function placeForConversation(place: BigieTaskDto["location"]): BigiePlaceInput 
     line: place.line ?? null,
     city: place.city ?? null,
     region: place.region ?? null,
-    country: place.country?.length === 2 ? place.country : "ZW",
+    country: place.country && place.country.trim().length === 2 ? place.country.trim().toUpperCase() : "",
     lat: place.lat ?? null,
     lng: place.lng ?? null
   };
@@ -78,6 +78,14 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
   const [placeText, setPlaceText] = useState("");
   const [placeGeo, setPlaceGeo] = useState<GeoPointInput | null>(null);
+  const [environment, setEnvironment] = useState<"local" | "international">("local");
+  const [boardCountry, setBoardCountry] = useState<string | null>(null);
+  const [localAvailable, setLocalAvailable] = useState(true);
+  const [localMessage, setLocalMessage] = useState<string | null>(null);
+  const [countryDraft, setCountryDraft] = useState("");
+  const [originDraft, setOriginDraft] = useState("");
+  const [destinationDraft, setDestinationDraft] = useState("");
+  const [routeMessage, setRouteMessage] = useState<string | null>(null);
   const taskIdRef = useRef<string | null>(route.params?.taskId ?? null);
   const pendingRef = useRef<{ optionKey?: string | null; text?: string | null; place?: BigieConversation["fields"]["location"] } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -91,6 +99,28 @@ export function BigieChatScreen({ navigation, route }: Props) {
     }
     if (!session) sendGuestToCustomerSignIn(navigation);
   }, [enabled, navigation, ready, session]);
+
+  useEffect(() => {
+    if (!session || !enabled) return;
+    let cancel = false;
+    void api
+      .bigieMarkets(session.token)
+      .then((markets) => {
+        if (cancel) return;
+        setBoardCountry(markets.boardCountry);
+        setLocalAvailable(markets.local.available);
+        setLocalMessage(markets.local.message);
+        setCountryDraft(markets.boardCountry ?? "");
+      })
+      .catch(() => {
+        if (cancel) return;
+        setBoardCountry((current) => current ?? "ZW");
+        setLocalAvailable(true);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [enabled, session]);
 
   useEffect(() => {
     const id = route.params?.taskId;
@@ -168,6 +198,44 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setAccepting(null);
     setError(null);
     pendingRef.current = null;
+  }
+
+  function addressCountry(explicit?: string | null): string {
+    const code = explicit?.trim().toUpperCase();
+    if (code && code.length === 2) return code;
+    return boardCountry ?? "ZW";
+  }
+
+  async function chooseCountry() {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const markets = await api.bigieSetBrowsingCountry(session.token, countryDraft.trim());
+      setBoardCountry(markets.boardCountry);
+      setLocalAvailable(markets.local.available);
+      setLocalMessage(markets.local.message);
+      startOver();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That country code was not accepted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function lookUpRoute() {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    setRouteMessage(null);
+    try {
+      const route = await api.bigieRoute(session.token, originDraft.trim(), destinationDraft.trim());
+      setRouteMessage(route.message);
+    } catch (err) {
+      setRouteMessage(err instanceof Error ? err.message : "That route could not be checked.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function commit(input: { optionKey?: string | null; text?: string | null; place?: BigieConversation["fields"]["location"] }) {
@@ -329,7 +397,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
 
   const prompt = bigiePrompt(conversation);
   const statusCopy = threadCopy(taskView);
-  const showSummary = prompt.input === "summary" && (taskView == null || taskView.status === "DRAFT" || taskView.status === "OPEN_FOR_OFFERS");
+  const localComposerOpen = environment === "local" && localAvailable;
+  const showSummary =
+    localComposerOpen &&
+    prompt.input === "summary" &&
+    (taskView == null || taskView.status === "DRAFT" || taskView.status === "OPEN_FOR_OFFERS");
 
   return (
     <KeyboardAvoidingView
@@ -342,6 +414,88 @@ export function BigieChatScreen({ navigation, route }: Props) {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
       >
+        <View className="mb-4 flex-row gap-2">
+          {(["local", "international"] as const).map((key) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityLabel={key === "local" ? "Local" : "International"}
+              onPress={() => {
+                setEnvironment(key);
+                setRouteMessage(null);
+              }}
+              className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: environment === key ? DUTS.purple : DUTS.card,
+                borderColor: environment === key ? DUTS.purple : DUTS.border
+              }}
+            >
+              <Text className="text-base font-bold" style={{ color: environment === key ? "#FFFFFF" : DUTS.ink }}>
+                {key === "local" ? "Local" : "International"}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {environment === "local" ? (
+          <View className="mb-4 gap-2">
+            <Text className="text-sm font-bold text-ink">Local in {boardCountry ?? "ZW"}</Text>
+            <View className="flex-row gap-2">
+              <TextInput
+                value={countryDraft}
+                onChangeText={setCountryDraft}
+                autoCapitalize="characters"
+                maxLength={2}
+                placeholder="Country"
+                accessibilityLabel="Browsing country"
+                className="min-h-[44px] flex-1 rounded-2xl border border-border bg-white px-3 text-base text-ink"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use this country"
+                disabled={busy || countryDraft.trim().length !== 2}
+                onPress={() => void chooseCountry()}
+                className="min-h-[44px] items-center justify-center rounded-2xl border border-border px-4"
+              >
+                <Text className="text-base font-bold text-ink">Use</Text>
+              </Pressable>
+            </View>
+            {!localAvailable && localMessage ? <Text className="text-sm leading-5 text-muted">{localMessage}</Text> : null}
+          </View>
+        ) : (
+          <View className="mb-4 gap-2">
+            <Text className="text-sm leading-5 text-muted">
+              International booking is not available yet. You can check a route. No price or traveller is shown.
+            </Text>
+            <TextInput
+              value={originDraft}
+              onChangeText={setOriginDraft}
+              autoCapitalize="characters"
+              maxLength={2}
+              placeholder="From"
+              accessibilityLabel="Origin country"
+              className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
+            />
+            <TextInput
+              value={destinationDraft}
+              onChangeText={setDestinationDraft}
+              autoCapitalize="characters"
+              maxLength={2}
+              placeholder="To"
+              accessibilityLabel="Destination country"
+              className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Check route"
+              disabled={busy}
+              onPress={() => void lookUpRoute()}
+              className="min-h-[44px] items-center justify-center rounded-2xl border border-border"
+            >
+              <Text className="text-base font-bold text-ink">Check route</Text>
+            </Pressable>
+            {routeMessage ? <Text className="text-sm leading-5 text-muted">{routeMessage}</Text> : null}
+          </View>
+        )}
         {conversation.entries.map((entry, index) => (
           <BigieBubble key={`${entry.speaker}-${index}-${entry.body.slice(0, 12)}`} speaker={entry.speaker} body={entry.body} />
         ))}
@@ -424,7 +578,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
           />
         ) : null}
         {busy && prompt.input !== "summary" ? <ActivityIndicator color={DUTS.purple} /> : null}
-        {confirmed || prompt.input === "summary" ? null : (
+        {confirmed || prompt.input === "summary" || !localComposerOpen ? null : (
           <>
             {prompt.options.length > 0 ? (
               <BigieOptionChips options={prompt.options} disabled={busy} onSelect={(key) => void commit({ optionKey: key })} />
@@ -472,11 +626,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
                             area: placeGeo.addressLine2 ?? null,
                             city: placeGeo.city,
                             region: placeGeo.region,
-                            country: placeGeo.country?.length === 2 ? placeGeo.country : "ZW",
+                            country: addressCountry(placeGeo.country),
                             lat: placeGeo.latitude,
                             lng: placeGeo.longitude
                           }
-                        : { label: placeText.trim(), country: "ZW" }
+                        : { label: placeText.trim(), country: addressCountry(null) }
                     })
                   }
                 />

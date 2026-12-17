@@ -1,0 +1,297 @@
+import { Prisma } from "@prisma/client";
+import {
+  INTERNATIONAL_BOOKING_AVAILABLE,
+  classifyBigieCountries,
+  normalizeCountryCode,
+  normalizeCurrencyCode
+} from "@gigflow/shared";
+import { prisma } from "../../config/prisma.js";
+import { AppError } from "../../lib/errors.js";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+export type CountryMarketInput = {
+  name?: string;
+  marketplaceEnabled?: boolean;
+  localBigieEnabled?: boolean;
+  internationalParticipation?: boolean;
+  currencies?: string[];
+  defaultCurrency?: string;
+  operational?: boolean;
+};
+
+export type InternationalRouteInput = {
+  originCountry: string;
+  destinationCountry: string;
+  activated: boolean;
+  operational: boolean;
+  currencies: string[];
+};
+
+const UNAVAILABLE = "Local delivery is not available in this country yet.";
+
+function presentMarket(row: {
+  code: string;
+  name: string;
+  marketplaceEnabled: boolean;
+  localBigieEnabled: boolean;
+  internationalParticipation: boolean;
+  currencies: string[];
+  defaultCurrency: string;
+  operational: boolean;
+}) {
+  return {
+    ...row,
+    bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
+  };
+}
+
+function currencyList(values: string[]): string[] {
+  const codes = values.map((value) => {
+    const code = normalizeCurrencyCode(value);
+    if (!code) throw new AppError("Enter a valid currency code.", 422, "VALIDATION_ERROR");
+    return code;
+  });
+  return [...new Set(codes)];
+}
+
+/**
+ * Browsing country wins. When it is unset, the board stays Zimbabwe while Zimbabwe local delivery is on.
+ * Profile country and coordinates are not used.
+ */
+export async function boardCountryFor(userId: string, db: Db = prisma): Promise<string | null> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { browsingCountry: true }
+  });
+  const selected = normalizeCountryCode(user?.browsingCountry);
+  if (selected) return selected;
+  const home = await db.countryMarket.findUnique({ where: { code: "ZW" } });
+  if (home?.operational && home.localBigieEnabled) return "ZW";
+  return null;
+}
+
+export function localTaskMatchesBoard(
+  task: { deliveryScope: string | null; locationCountry: string | null; destinationCountry: string | null },
+  board: string
+): boolean {
+  if (task.deliveryScope === "INTERNATIONAL") return false;
+  const pickup = normalizeCountryCode(task.locationCountry);
+  if (!pickup || pickup !== board) return false;
+  if (task.destinationCountry == null || task.destinationCountry === "") return true;
+  const destination = normalizeCountryCode(task.destinationCountry);
+  return destination === pickup;
+}
+
+export async function assertLocalDeliveryAvailable(country: string, db: Db = prisma): Promise<void> {
+  const code = normalizeCountryCode(country);
+  const market = code ? await db.countryMarket.findUnique({ where: { code } }) : null;
+  if (!market?.operational || !market.localBigieEnabled) {
+    throw new AppError(UNAVAILABLE, 409, "LOCAL_DELIVERY_UNAVAILABLE");
+  }
+}
+
+/** Marketplace orders are Zimbabwe-scoped. There is no foreign marketplace create path. */
+export async function assertMarketplaceAvailable(country: string, db: Db = prisma): Promise<void> {
+  const code = normalizeCountryCode(country);
+  const market = code ? await db.countryMarket.findUnique({ where: { code } }) : null;
+  if (!market?.operational || !market.marketplaceEnabled) {
+    throw new AppError("The marketplace is not available in this country.", 409, "MARKETPLACE_UNAVAILABLE");
+  }
+}
+
+export async function bigieMarketView(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { browsingCountry: true, country: true, roles: true, defaultRole: true }
+  });
+  const boardCountry = await boardCountryFor(userId);
+  const markets = await prisma.countryMarket.findMany({ orderBy: { code: "asc" } });
+  const market = boardCountry ? markets.find((row) => row.code === boardCountry) ?? null : null;
+  const available = Boolean(market?.operational && market.localBigieEnabled);
+  const profileCountry = normalizeCountryCode(user?.country);
+  return {
+    browsingCountry: normalizeCountryCode(user?.browsingCountry),
+    boardCountry,
+    profileCountry,
+    suggestedCountry: profileCountry,
+    suggestionOnly: true,
+    gpsRequired: false,
+    internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    roles: user?.roles ?? [],
+    defaultRole: user?.defaultRole ?? null,
+    markets: markets.map(presentMarket),
+    local: {
+      country: boardCountry,
+      available,
+      message: available ? null : UNAVAILABLE
+    }
+  };
+}
+
+export async function setBrowsingCountry(userId: string, country: string) {
+  const code = normalizeCountryCode(country);
+  if (!code) throw new AppError("Enter a valid two-letter country code.", 422, "VALIDATION_ERROR");
+  await prisma.user.update({ where: { id: userId }, data: { browsingCountry: code } });
+  return bigieMarketView(userId);
+}
+
+export async function describeInternationalRoute(origin: string, destination: string) {
+  const originCountry = normalizeCountryCode(origin);
+  const destinationCountry = normalizeCountryCode(destination);
+  if (!originCountry || !destinationCountry) {
+    throw new AppError("Enter a valid origin and destination country.", 422, "VALIDATION_ERROR");
+  }
+  if (originCountry === destinationCountry) {
+    throw new AppError("Same-country delivery is local, not an international route.", 400, "LOCAL_NOT_A_ROUTE");
+  }
+  const [forward, reverse] = await Promise.all([
+    prisma.internationalRoute.findUnique({
+      where: { originCountry_destinationCountry: { originCountry, destinationCountry } }
+    }),
+    prisma.internationalRoute.findUnique({
+      where: { originCountry_destinationCountry: { originCountry: destinationCountry, destinationCountry: originCountry } }
+    })
+  ]);
+  return {
+    originCountry,
+    destinationCountry,
+    directional: true,
+    activated: forward?.activated ?? false,
+    operational: forward?.operational ?? false,
+    currencies: forward?.currencies ?? [],
+    reverseActivated: reverse?.activated ?? false,
+    reverseOperational: reverse?.operational ?? false,
+    bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    trips: [],
+    message: "International Bigie booking is not available yet. This route cannot be booked."
+  };
+}
+
+export function classifyStoredBigieTask(task: {
+  locationCountry: string | null;
+  destinationCountry: string | null;
+  destinationLabel: string | null;
+}) {
+  return classifyBigieCountries({
+    pickupCountry: task.locationCountry,
+    destinationCountry: task.destinationCountry,
+    hasDestination: Boolean(task.destinationLabel)
+  });
+}
+
+export async function listCountryMarkets() {
+  const rows = await prisma.countryMarket.findMany({ orderBy: { code: "asc" } });
+  return {
+    internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    countries: rows.map(presentMarket)
+  };
+}
+
+export async function saveCountryMarket(codeInput: string, input: CountryMarketInput, actorId: string) {
+  const code = normalizeCountryCode(codeInput);
+  if (!code) throw new AppError("Enter a valid two-letter country code.", 422, "VALIDATION_ERROR");
+  const existing = await prisma.countryMarket.findUnique({ where: { code } });
+  const name = input.name?.trim() || existing?.name;
+  if (!name) throw new AppError("Enter the country name.", 422, "VALIDATION_ERROR");
+  const currencies = input.currencies ? currencyList(input.currencies) : existing?.currencies;
+  const defaultCurrency = input.defaultCurrency
+    ? normalizeCurrencyCode(input.defaultCurrency)
+    : existing?.defaultCurrency ?? null;
+  if (!currencies?.length || !defaultCurrency || !currencies.includes(defaultCurrency)) {
+    throw new AppError("Choose a default currency from the supported list.", 422, "VALIDATION_ERROR");
+  }
+  const saved = await prisma.countryMarket.upsert({
+    where: { code },
+    create: {
+      code,
+      name,
+      marketplaceEnabled: input.marketplaceEnabled ?? false,
+      localBigieEnabled: input.localBigieEnabled ?? false,
+      internationalParticipation: input.internationalParticipation ?? false,
+      currencies,
+      defaultCurrency,
+      operational: input.operational ?? false
+    },
+    update: {
+      name,
+      ...(input.marketplaceEnabled !== undefined ? { marketplaceEnabled: input.marketplaceEnabled } : {}),
+      ...(input.localBigieEnabled !== undefined ? { localBigieEnabled: input.localBigieEnabled } : {}),
+      ...(input.internationalParticipation !== undefined
+        ? { internationalParticipation: input.internationalParticipation }
+        : {}),
+      currencies,
+      defaultCurrency,
+      ...(input.operational !== undefined ? { operational: input.operational } : {})
+    }
+  });
+  await prisma.auditLog.create({
+    data: {
+      actorId,
+      action: "COUNTRY_MARKET_UPSERT",
+      entity: "CountryMarket",
+      entityId: saved.code,
+      metadata: {
+        code: saved.code,
+        marketplaceEnabled: saved.marketplaceEnabled,
+        localBigieEnabled: saved.localBigieEnabled,
+        internationalParticipation: saved.internationalParticipation,
+        currencies: saved.currencies,
+        defaultCurrency: saved.defaultCurrency,
+        operational: saved.operational,
+        bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
+      }
+    }
+  });
+  return { country: presentMarket(saved), internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE };
+}
+
+export async function listInternationalRoutes() {
+  const rows = await prisma.internationalRoute.findMany({
+    orderBy: [{ originCountry: "asc" }, { destinationCountry: "asc" }]
+  });
+  return {
+    internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    routes: rows.map((row) => ({ ...row, bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE }))
+  };
+}
+
+export async function saveInternationalRoute(input: InternationalRouteInput, actorId: string) {
+  const originCountry = normalizeCountryCode(input.originCountry);
+  const destinationCountry = normalizeCountryCode(input.destinationCountry);
+  if (!originCountry || !destinationCountry) {
+    throw new AppError("Enter a valid origin and destination country.", 422, "VALIDATION_ERROR");
+  }
+  if (originCountry === destinationCountry) {
+    throw new AppError("An international route needs two different countries.", 422, "VALIDATION_ERROR");
+  }
+  if (input.operational && !input.activated) {
+    throw new AppError("A route cannot be operational before it is activated.", 422, "VALIDATION_ERROR");
+  }
+  const currencies = currencyList(input.currencies);
+  if (input.operational && currencies.length === 0) {
+    throw new AppError("An operational route needs at least one currency.", 422, "VALIDATION_ERROR");
+  }
+  const saved = await prisma.internationalRoute.upsert({
+    where: { originCountry_destinationCountry: { originCountry, destinationCountry } },
+    create: { originCountry, destinationCountry, activated: input.activated, operational: input.operational, currencies },
+    update: { activated: input.activated, operational: input.operational, currencies }
+  });
+  await prisma.auditLog.create({
+    data: {
+      actorId,
+      action: "INTERNATIONAL_ROUTE_UPSERT",
+      entity: "InternationalRoute",
+      entityId: saved.id,
+      metadata: {
+        originCountry,
+        destinationCountry,
+        activated: saved.activated,
+        operational: saved.operational,
+        currencies: saved.currencies,
+        bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
+      }
+    }
+  });
+  return { route: { ...saved, bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE } };
+}
