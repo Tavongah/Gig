@@ -54,6 +54,16 @@ paymentRouter.get("/connect/return/refresh", (_req, res) => {
   res.redirect(`${env.MOBILE_PUBLIC_URL}/connect-return?refresh=1`);
 });
 
+paymentRouter.post("/bigie-provider-webhook", async (req: Request, res: Response, next) => {
+  try {
+    const { handleProviderWebhook } = await import("../bigie/provider-authorization.service.js");
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+    res.json(await handleProviderWebhook(raw, req.header("x-duts-provider-signature") ?? undefined));
+  } catch (error) {
+    next(error);
+  }
+});
+
 paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   if (!env.STRIPE_WEBHOOK_SECRET) {
     res.status(503).json({ error: "STRIPE_WEBHOOK_SECRET_NOT_CONFIGURED" });

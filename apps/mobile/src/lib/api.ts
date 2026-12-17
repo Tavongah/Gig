@@ -1976,6 +1976,11 @@ export const api = {
 
   bigieMyTrips: (token: string) => request<{ trips: BigieTripDto[] }>("/bigie/trips/mine", {}, token),
 
+  bigieCreatePurchase: (token: string, body: Record<string, unknown>) =>
+    request<{ purchase: BigiePurchaseDto }>("/bigie/purchases", { method: "POST", body: JSON.stringify(body) }, token),
+
+  bigieListPurchases: (token: string) => request<{ purchases: BigiePurchaseDto[] }>("/bigie/purchases", {}, token),
+
   bigieSearchTrips: (token: string, query: { originCountry: string; originCity: string; destinationCountry: string; destinationCity: string; weightGrams?: number }) => {
     const params = new URLSearchParams({
       originCountry: query.originCountry,
@@ -2267,6 +2272,21 @@ export interface BigieMyOfferDto extends BigieOfferDto {
   task: BigieJobDto;
 }
 
+export interface BigiePurchaseDto {
+  id: string;
+  productDescription: string;
+  estimatedProductAmountMinor: number;
+  approvedProductAmountMinor: number | null;
+  agreedDeliveryAmountMinor: number;
+  customerApprovedTotalMinor: number | null;
+  currency: string;
+  currencyExponent: number;
+  status: string;
+  execution: string;
+  fundingDisposition: string;
+  task?: { status: string };
+}
+
 export interface BigieTripDto {
   id: string;
   status: string;
@@ -2285,6 +2305,7 @@ export interface BigieTripDto {
   remainingParcels: number | null;
   bookingAvailable?: boolean;
   traveller?: { displayName: string };
+  bookings?: Array<{ id: string; status: string; settlementStatus: string; dispatchReady?: boolean; agreedPriceCents: number | null; currency: string }>;
 }
 
 export interface BigieTaskDto {

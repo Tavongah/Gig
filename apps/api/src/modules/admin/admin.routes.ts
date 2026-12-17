@@ -475,3 +475,21 @@ adminRouter.get("/trips", async (_req, res, next) => {
     next(error);
   }
 });
+
+adminRouter.get("/purchases", async (_req, res, next) => {
+  try {
+    const { listPurchasesForAdmin } = await import("../bigie/purchase.service.js");
+    res.json(await listPurchasesForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/provider-events", async (_req, res, next) => {
+  try {
+    const { listInconsistentEventsForAdmin } = await import("../bigie/provider-authorization.service.js");
+    res.json(await listInconsistentEventsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});

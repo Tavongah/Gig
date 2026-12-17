@@ -134,6 +134,13 @@ export function BigieTripsScreen({ route }: Props) {
           </Text>
           <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {trip.status}</Text>
           {trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
+          {trip.bookings?.map((booking) => (
+            <Text key={booking.id} className="text-sm leading-5 text-muted">
+              {booking.dispatchReady
+                ? "Provider authorization confirmed. Pickup still has to be checked by the server. This booking is not financially settled."
+                : "Payment is required before pickup. No payment is confirmed yet."}
+            </Text>
+          ))}
         </View>
       ))}
     </ScrollView>

@@ -288,6 +288,9 @@ model User {
   bigieOffers              BigieOffer[]
   publishedTrips           BigiePublishedTrip[]    @relation("BigieTripTraveller")
   tripBookings             BigieTripBooking[]      @relation("BigieTripCustomer")
+  bigiePurchases           BigiePurchase[]         @relation("BigiePurchaseCustomer")
+  bigiePurchaseQuotes      BigiePurchaseQuote[]    @relation("BigiePurchaseHelper")
+  bigieAuthorizations      BigieProviderAuthorization[] @relation("BigieAuthorizationOwner")
   helperProfile            HelperProfile?
   bigieTransportProfiles   BigieTransportProfile[]
   bigieTransportVehicles   BigieTransportVehicle[]
@@ -2315,6 +2318,7 @@ model BigieTask {
   supportReviews       BigieSupportReview[]
   custodyEvents        BigieCustodyEvent[]
   notifications        Notification[]
+  purchase             BigiePurchase?
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, status])
@@ -2459,8 +2463,10 @@ model BigieTripBooking {
   agreedPriceCents    Int?
   currency            String
   idempotencyKey      String
-  /// UNPAID or FIXTURE_AUTHORIZED. FIXTURE_AUTHORIZED is a test marker, not a charge.
+  /// UNPAID, PROVIDER_AUTHORIZED, PROVIDER_DECLINED, or FIXTURE_AUTHORIZED.
+  /// FIXTURE_AUTHORIZED does not make a parcel dispatchable.
   settlementStatus    String                 @default("UNPAID")
+  acceptedAt          DateTime?
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
   trip                BigiePublishedTrip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
@@ -2816,5 +2822,131 @@ model CrossBorderAuditEvent {
   createdAt DateTime           @default(now())
 
   @@index([requestId, createdAt])
+}
+
+/// A Buy & Deliver request. Product money and the delivery amount stay apart.
+/// Creating one does not authorize a purchase or a provider charge.
+enum BigiePurchaseStatus {
+  REQUESTED
+  AVAILABILITY_CONFIRMED
+  DIFFERENCE_PENDING
+  CUSTOMER_APPROVED
+  PRODUCT_UNAVAILABLE
+  CANCELLED
+  REFUND_REQUIRED
+}
+
+enum BigiePurchaseQuoteStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+model BigiePurchase {
+  id                          String              @id @default(uuid())
+  taskId                      String              @unique
+  task                        BigieTask           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  customerId                  String
+  customer                    User                @relation("BigiePurchaseCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  status                      BigiePurchaseStatus @default(REQUESTED)
+  productDescription          String
+  quantity                    Int
+  shopName                    String?
+  referenceNote               String?
+  evidenceObjectKey           String?
+  estimatedProductAmountMinor Int
+  approvedProductAmountMinor  Int?
+  approvedQuantity            Int?
+  actualProductAmountMinor    Int?
+  agreedDeliveryAmountMinor   Int
+  currency                    String
+  currencyExponent            Int
+  execution                   String              @default("NOT_PERMITTED")
+  executionBlockReason        String?
+  fundingDisposition          String              @default("UNAVAILABLE")
+  refundableAmountMinor       Int                 @default(0)
+  adjustmentMinor             Int                 @default(0)
+  approvedQuoteId             String?
+  createdAt                   DateTime            @default(now())
+  updatedAt                   DateTime            @updatedAt
+  quotes                      BigiePurchaseQuote[]
+
+  @@index([customerId, status])
+}
+
+model BigiePurchaseQuote {
+  id                          String                   @id @default(uuid())
+  purchaseId                  String
+  purchase                    BigiePurchase            @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  helperId                    String
+  helper                      User                     @relation("BigiePurchaseHelper", fields: [helperId], references: [id], onDelete: Cascade)
+  availableQuantity           Int
+  actualProductAmountMinor    Int
+  expectedDeliveryAmountMinor Int
+  shopName                    String
+  differenceNote              String?
+  status                      BigiePurchaseQuoteStatus @default(PROPOSED)
+  createdAt                   DateTime                 @default(now())
+
+  @@index([purchaseId, createdAt])
+  @@index([helperId])
+}
+
+enum BigieAuthorizationComponent {
+  PRODUCT
+  DELIVERY
+}
+
+enum BigieAuthorizationStatus {
+  REQUIRES_ACTION
+  AUTHORIZED
+  FAILED
+  CANCELLED
+  REFUND_REQUIRED
+}
+
+/// Provider authorization record. Not a wallet, escrow, or payout balance.
+model BigieProviderAuthorization {
+  id                        String                      @id @default(uuid())
+  ownerUserId               String
+  owner                     User                        @relation("BigieAuthorizationOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  bookingId                 String?
+  purchaseId                String?
+  component                 BigieAuthorizationComponent
+  amountMinor               Int
+  currency                  String
+  currencyExponent          Int
+  status                    BigieAuthorizationStatus    @default(REQUIRES_ACTION)
+  provider                  String
+  providerMode              String
+  livemode                  Boolean                     @default(false)
+  idempotencyKey            String
+  providerReference         String?                     @unique
+  authorizedAt              DateTime?
+  failedAt                  DateTime?
+  lastEventCreatedAt        DateTime?
+  refundRequiredAmountMinor Int                         @default(0)
+  reconciliationNote        String?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  events                    BigieProviderEvent[]
+
+  @@unique([ownerUserId, idempotencyKey])
+  @@index([bookingId, component])
+  @@index([purchaseId, component])
+  @@index([status])
+}
+
+model BigieProviderEvent {
+  id                String                      @id
+  authorizationId   String?
+  authorization     BigieProviderAuthorization? @relation(fields: [authorizationId], references: [id], onDelete: Cascade)
+  eventType         String
+  createdAtProvider DateTime
+  applied           Boolean                     @default(false)
+  reconciliation    String?
+  receivedAt        DateTime                    @default(now())
+
+  @@index([authorizationId, createdAtProvider])
 }
 

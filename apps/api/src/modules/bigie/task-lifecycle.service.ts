@@ -53,6 +53,27 @@ async function lockTask(tx: Prisma.TransactionClient, taskId: string): Promise<L
   return rows[0] ?? null;
 }
 
+async function assertTripSettlement(tx: Prisma.TransactionClient, taskId: string) {
+  const booking = await tx.bigieTripBooking.findFirst({ where: { taskId } });
+  if (!booking) return;
+  if (booking.status === "EXPIRED" || booking.status === "CANCELLED" || booking.status === "REJECTED") {
+    throw new AppError("This parcel is not ready to dispatch.", 409, "SETTLEMENT_NOT_READY");
+  }
+  if (booking.settlementStatus !== "PROVIDER_AUTHORIZED" || booking.agreedPriceCents == null) {
+    throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
+  }
+  const authorization = await tx.bigieProviderAuthorization.findFirst({
+    where: { bookingId: booking.id, component: "DELIVERY", status: "AUTHORIZED", livemode: false }
+  });
+  if (
+    !authorization ||
+    authorization.amountMinor !== booking.agreedPriceCents ||
+    authorization.currency.toLowerCase() !== booking.currency.toLowerCase()
+  ) {
+    throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
+  }
+}
+
 async function assertActiveHelper(tx: Prisma.TransactionClient, userId: string) {
   const rows = await tx.$queryRaw<Array<{ status: string }>>`
     SELECT "status"::text AS "status"
@@ -420,6 +441,7 @@ export async function confirmBigiePickupPin(
       const task = await lockTask(tx, taskId);
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (!access?.skipHelperApproval) await assertActiveHelper(tx, helperId);
+      await assertTripSettlement(tx, taskId);
       const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
       if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (row.pickupConfirmedAt) {
@@ -473,6 +495,7 @@ export async function confirmBigieDeliveryPin(
       const task = await lockTask(tx, taskId);
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (!access?.skipHelperApproval) await assertActiveHelper(tx, helperId);
+      await assertTripSettlement(tx, taskId);
       const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
       if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (row.deliveryConfirmedAt) return { task: await helperView(tx, taskId) };

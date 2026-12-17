@@ -10,9 +10,15 @@
  * Accept locks the trip row, then sums reservations, so two concurrent accepts
  * cannot oversell.
  *
- * settlementStatus UNPAID cannot be dispatched. FIXTURE_AUTHORIZED is a
- * test-only marker and does not write a provider charge. A later phase is the
- * integration point that may set an authorized settlement before dispatch.
+ * settlementStatus UNPAID cannot be dispatched. PROVIDER_AUTHORIZED is set
+ * only by a signed provider webhook whose amount and currency match the
+ * agreed delivery amount. FIXTURE_AUTHORIZED remains a test marker and does
+ * not make a parcel dispatchable. Completing a delivery does not mark the
+ * booking financially settled. Delivery earnings are not paid out here.
+ * A future payout uses an approved provider transfer after delivery, not an
+ * internal balance. Unpaid accepted bookings expire at the earlier of
+ * departure and 30 minutes after acceptance, and that expiry releases
+ * capacity. A collected parcel is never expired.
  *
  * International rows can exist for fixtures. Client publish and customer
  * booking stay behind INTERNATIONAL_BOOKING_AVAILABLE, which is false.
@@ -37,6 +43,7 @@ import { issueBigiePins } from "./bigie-pins.js";
 import { confirmBigieDeliveryPin, confirmBigiePickupPin } from "./task-lifecycle.service.js";
 
 const DEPARTURE_SKEW_MS = 2 * 60 * 1000;
+const UNPAID_HOLD_MS = 30 * 60 * 1000;
 const RESERVED = new Set(["ACCEPTED", "COLLECTED", "COMPLETED"]);
 const SIZE_RANK: Record<BigieParcelSize, number> = { SMALL: 1, MEDIUM: 2, LARGE: 3, BULKY: 4 };
 const ON_DEMAND_METHODS = new Set<string>(BIGIE_TRANSPORT_METHODS);
@@ -122,6 +129,48 @@ function weightBand(grams: number): "LIGHT" | "MEDIUM" | "HEAVY" {
 
 function isUnique(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002";
+}
+
+async function assertApprovedTraveller(tx: Prisma.TransactionClient, travellerId: string) {
+  const rows = await tx.$queryRaw<Array<{ status: string }>>`
+    SELECT "status"::text AS "status"
+    FROM "HelperProfile"
+    WHERE "userId" = ${travellerId}
+    FOR UPDATE
+  `;
+  const status = rows[0]?.status;
+  if (status === "SUSPENDED") throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
+  if (status !== "APPROVED") {
+    throw new AppError(
+      "Helper approval is required before a traveller can accept a parcel. Apply through the existing helper application.",
+      403,
+      "HELPER_NOT_APPROVED"
+    );
+  }
+}
+
+async function expireUnpaidBookings(tx: Prisma.TransactionClient, tripId: string, departureAt: Date) {
+  const now = Date.now();
+  const rows = await tx.bigieTripBooking.findMany({
+    where: { tripId, status: "ACCEPTED", settlementStatus: { not: "PROVIDER_AUTHORIZED" } }
+  });
+  for (const row of rows) {
+    const acceptedAt = row.acceptedAt ?? row.createdAt;
+    const deadline = Math.min(acceptedAt.getTime() + UNPAID_HOLD_MS, departureAt.getTime());
+    if (now < deadline) continue;
+    if (row.taskId) {
+      const task = await tx.bigieTask.findUnique({ where: { id: row.taskId }, select: { pickupConfirmedAt: true, status: true } });
+      if (task?.pickupConfirmedAt || task?.status === "IN_PROGRESS") continue;
+      await tx.bigieTask.updateMany({
+        where: { id: row.taskId, status: "OFFER_ACCEPTED", pickupConfirmedAt: null },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Unpaid booking expired" }
+      });
+    }
+    await tx.bigieTripBooking.updateMany({
+      where: { id: row.id, status: "ACCEPTED" },
+      data: { status: "EXPIRED", reservedWeightGrams: 0, reservedParcels: 0 }
+    });
+  }
 }
 
 function validateJourney(input: BigieTripDraftInput): Journey {
@@ -303,6 +352,7 @@ function presentOwner(trip: TripRow) {
       agreedPriceCents: booking.agreedPriceCents,
       currency: booking.currency,
       settlementStatus: booking.settlementStatus,
+      dispatchReady: booking.settlementStatus === "PROVIDER_AUTHORIZED",
       pickupStopId: booking.pickupStopId,
       dropoffStopId: booking.dropoffStopId,
       taskId: booking.taskId,
@@ -333,6 +383,14 @@ async function presentBooking(bookingId: string, viewerId: string) {
         select: { id: true, status: true, pickupConfirmedAt: true, deliveryConfirmedAt: true, confirmedPriceCents: true, serviceability: true }
       })
     : null;
+  const authorization = await prisma.bigieProviderAuthorization.findFirst({
+    where: { bookingId, component: "DELIVERY", status: "AUTHORIZED", livemode: false }
+  });
+  const dispatchReady =
+    booking.settlementStatus === "PROVIDER_AUTHORIZED" &&
+    authorization != null &&
+    authorization.amountMinor === booking.agreedPriceCents &&
+    authorization.currency.toLowerCase() === booking.currency.toLowerCase();
   return {
     id: booking.id,
     tripId: booking.tripId,
@@ -354,7 +412,8 @@ async function presentBooking(bookingId: string, viewerId: string) {
     pickup: booking.pickupStop,
     dropoff: booking.dropoffStop,
     task,
-    financiallySettled: false as const
+    financiallySettled: false as const,
+    dispatchReady
   };
 }
 
@@ -675,6 +734,7 @@ export async function bookTrip(customerId: string, tripId: string, input: BigieT
         await lockTrip(tx, tripId);
         const trip = await tx.bigiePublishedTrip.findUnique({ where: { id: tripId }, include: tripInclude });
         if (!trip) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+        await expireUnpaidBookings(tx, tripId, trip.departureAt);
         assertInternationalClosed(trip);
         if (trip.status !== "PUBLISHED" || trip.departureAt.getTime() <= Date.now()) {
           await tx.bigieTripBooking.updateMany({
@@ -712,7 +772,10 @@ export async function bookTrip(customerId: string, tripId: string, input: BigieT
         const proposed = input.proposedPriceCents ?? asking;
         if (proposed > asking) throw new AppError("An offer cannot be above the asking price.", 422, "PRICE_ABOVE_ASKING");
         const acceptNow = proposed === asking;
-        if (acceptNow) await assertCapacity(tx, trip, input.weightGrams, input.parcelQuantity);
+        if (acceptNow) {
+          await assertApprovedTraveller(tx, trip.travellerId);
+          await assertCapacity(tx, trip, input.weightGrams, input.parcelQuantity);
+        }
         const bookingId = randomUUID();
         let taskId: string | null = null;
         let secrets: { pickupPin: string; deliveryPin: string } | null = null;
@@ -756,7 +819,8 @@ export async function bookTrip(customerId: string, tripId: string, input: BigieT
             agreedPriceCents: acceptNow ? proposed : null,
             currency: trip.currency,
             idempotencyKey: input.idempotencyKey,
-            settlementStatus: "UNPAID"
+            settlementStatus: "UNPAID",
+            acceptedAt: acceptNow ? new Date() : null
           }
         });
         return { bookingId, secrets, created: true };
@@ -783,6 +847,7 @@ export async function acceptTripBooking(actorId: string, bookingId: string) {
       const current = await tx.bigieTripBooking.findUnique({ where: { id: bookingId } });
       const trip = await tx.bigiePublishedTrip.findUnique({ where: { id: found.tripId }, include: tripInclude });
       if (!current || !trip) throw new AppError("Booking not found.", 404, "NOT_FOUND");
+      await expireUnpaidBookings(tx, trip.id, trip.departureAt);
       const isCustomer = current.customerId === actorId;
       const isTraveller = trip.travellerId === actorId;
       if (!isCustomer && !isTraveller) throw new AppError("Booking not found.", 404, "NOT_FOUND");
@@ -798,6 +863,7 @@ export async function acceptTripBooking(actorId: string, bookingId: string) {
       if (current.agreedPriceCents != null && current.agreedPriceCents !== agreed) {
         throw new AppError("The agreed price cannot change.", 409, "PRICE_LOCKED");
       }
+      await assertApprovedTraveller(tx, trip.travellerId);
       await assertCapacity(tx, trip, current.weightGrams, current.parcelQuantity);
       const pickup = trip.stops.find((stop) => stop.id === current.pickupStopId);
       const dropoff = trip.stops.find((stop) => stop.id === current.dropoffStopId);
@@ -823,7 +889,8 @@ export async function acceptTripBooking(actorId: string, bookingId: string) {
           agreedPriceCents: agreed,
           reservedWeightGrams: current.weightGrams,
           reservedParcels: current.parcelQuantity,
-          taskId: issued.taskId
+          taskId: issued.taskId,
+          acceptedAt: new Date()
         }
       });
       if (moved.count !== 1) throw new AppError("That booking was already accepted.", 409, "DUPLICATE_BOOKING");
@@ -891,29 +958,50 @@ export async function authorizeTripSettlementFixture(actorId: string, bookingId:
   if (booking.status !== "ACCEPTED" && booking.status !== "COLLECTED") {
     throw new AppError("That action doesn't match this booking.", 409, "INVALID_STATUS_TRANSITION");
   }
-  await prisma.bigieTripBooking.update({ where: { id: bookingId }, data: { settlementStatus: "FIXTURE_AUTHORIZED" } });
-  return { booking: await presentBooking(bookingId, actorId), financiallySettled: false as const };
+  return {
+    booking: await presentBooking(bookingId, actorId),
+    financiallySettled: false as const,
+    recorded: false as const
+  };
 }
 
 async function requireDispatchable(bookingId: string, travellerId: string) {
-  const booking = await prisma.bigieTripBooking.findUnique({ where: { id: bookingId }, include: { trip: true } });
-  if (!booking || booking.trip.travellerId !== travellerId || !booking.taskId) throw new AppError("Booking not found.", 404, "NOT_FOUND");
-  assertInternationalClosed(booking.trip);
-  if (booking.settlementStatus !== "FIXTURE_AUTHORIZED") {
-    throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
-  }
+  const booking = await prisma.$transaction(async (tx) => {
+    const found = await tx.bigieTripBooking.findUnique({ where: { id: bookingId }, include: { trip: true } });
+    if (!found || found.trip.travellerId !== travellerId || !found.taskId) throw new AppError("Booking not found.", 404, "NOT_FOUND");
+    await lockTrip(tx, found.tripId);
+    await expireUnpaidBookings(tx, found.tripId, found.trip.departureAt);
+    const current = await tx.bigieTripBooking.findUnique({ where: { id: bookingId }, include: { trip: true } });
+    if (!current || current.trip.travellerId !== travellerId || !current.taskId) throw new AppError("Booking not found.", 404, "NOT_FOUND");
+    assertInternationalClosed(current.trip);
+    if (current.status === "EXPIRED") throw new AppError("This unpaid booking has expired.", 409, "BOOKING_EXPIRED");
+    if (current.settlementStatus !== "PROVIDER_AUTHORIZED" || current.agreedPriceCents == null) {
+      throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
+    }
+    const authorization = await tx.bigieProviderAuthorization.findFirst({
+      where: { bookingId, component: "DELIVERY", status: "AUTHORIZED", livemode: false }
+    });
+    if (
+      !authorization ||
+      authorization.amountMinor !== current.agreedPriceCents ||
+      authorization.currency.toLowerCase() !== current.currency.toLowerCase()
+    ) {
+      throw new AppError("This parcel is not ready to dispatch. Settlement is not recorded.", 409, "SETTLEMENT_NOT_READY");
+    }
+    return current;
+  });
   return booking;
 }
 
 export async function confirmTripPickup(travellerId: string, bookingId: string, pin: string) {
   const booking = await requireDispatchable(bookingId, travellerId);
-  const result = await confirmBigiePickupPin(travellerId, booking.taskId!, pin, { skipHelperApproval: true });
+  const result = await confirmBigiePickupPin(travellerId, booking.taskId!, pin);
   return { task: result.task, booking: await presentBooking(bookingId, travellerId) };
 }
 
 export async function confirmTripDelivery(travellerId: string, bookingId: string, pin: string) {
   const booking = await requireDispatchable(bookingId, travellerId);
-  const result = await confirmBigieDeliveryPin(travellerId, booking.taskId!, pin, { skipHelperApproval: true });
+  const result = await confirmBigieDeliveryPin(travellerId, booking.taskId!, pin);
   return { task: result.task, booking: await presentBooking(bookingId, travellerId) };
 }
 
@@ -999,7 +1087,7 @@ export async function listTripsForAdmin() {
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
-      traveller: { select: { id: true, email: true, fullName: true } },
+      traveller: { select: { id: true, email: true, fullName: true, helperProfile: { select: { status: true } } } },
       stops: { orderBy: { sequence: "asc" }, select: { sequence: true, countryCode: true, city: true } },
       bookings: {
         select: { id: true, status: true, taskId: true, settlementStatus: true, reservedWeightGrams: true, reservedParcels: true, agreedPriceCents: true, currency: true }

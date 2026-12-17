@@ -8,6 +8,7 @@ import "./local-regression-isolate.js";
 import { assertLocalRegressionDatabase, closeLocalTestResources } from "./local-regression-guard.js";
 import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ import { BIGIE_TRANSPORT_METHODS, INTERNATIONAL_BOOKING_AVAILABLE, TRIP_TRANSPOR
 
 process.env.NODE_ENV = "test";
 process.env.BIGIE_ENABLED = "true";
+process.env.BIGIE_PROVIDER_WEBHOOK_SECRET = "phase5-test-webhook-secret";
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
@@ -50,7 +52,8 @@ async function main() {
     "phase4-trip-customer-b@example.com",
     "phase4-trip-stranger@example.com",
     "phase4-trip-admin@example.com",
-    "phase4-trip-legacy-helper@example.com"
+    "phase4-trip-legacy-helper@example.com",
+    "phase4-trip-unapproved@example.com"
   ];
   const previousPilot = process.env.BIGIE_PILOT_USER_IDS;
   let key = 0;
@@ -65,7 +68,22 @@ async function main() {
     check("trip transport stays compatible with on-demand methods");
 
     const app = express();
-    app.use(express.json());
+    app.use(
+      express.json({
+        verify: (req, _res, buf) => {
+          (req as { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+        }
+      })
+    );
+    const { handleProviderWebhook } = await import("../src/modules/bigie/provider-authorization.service.js");
+    app.post("/v1/payments/bigie-provider-webhook", async (req, res, next) => {
+      try {
+        const raw = (req as { rawBody?: Buffer }).rawBody ?? Buffer.from("");
+        res.json(await handleProviderWebhook(raw, req.header("x-duts-provider-signature")));
+      } catch (error) {
+        next(error);
+      }
+    });
     app.use("/v1/bigie", bigieRouter);
     app.use("/v1/admin", adminRouter);
     app.use("/v1/commerce", customerCommerceRouter);
@@ -89,6 +107,49 @@ async function main() {
         }
       }
       return { status: response.status, body: parsed };
+    }
+
+    function exactValue(value: unknown, needle: string): boolean {
+      if (typeof value === "string") return value === needle;
+      if (Array.isArray(value)) return value.some((item) => exactValue(item, needle));
+      if (value && typeof value === "object") return Object.values(value).some((item) => exactValue(item, needle));
+      return false;
+    }
+
+    function keyHasPin(value: unknown): boolean {
+      if (!value || typeof value !== "object") return false;
+      if (Array.isArray(value)) return value.some((item) => keyHasPin(item));
+      return Object.entries(value).some(([key, child]) => /pin/i.test(key) || keyHasPin(child));
+    }
+
+    async function authorizeBooking(bookingId: string, header: Record<string, string>) {
+      const created = await call("/v1/bigie/authorizations", {
+        method: "POST",
+        headers: header,
+        body: JSON.stringify({ bookingId, component: "DELIVERY", idempotencyKey: nextKey() })
+      });
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      const authorization = created.body?.authorization as Json;
+      const payload = JSON.stringify({
+        id: `evt-${String(authorization.id)}`,
+        type: "authorization.succeeded",
+        created: Math.floor(Date.now() / 1000),
+        livemode: false,
+        data: {
+          authorizationId: authorization.id,
+          amountMinor: authorization.amountMinor,
+          currency: authorization.currency
+        }
+      });
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = `t=${timestamp},v1=${createHmac("sha256", process.env.BIGIE_PROVIDER_WEBHOOK_SECRET ?? "").update(`${timestamp}.${payload}`).digest("hex")}`;
+      const webhook = await call("/v1/payments/bigie-provider-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-duts-provider-signature": signature },
+        body: payload
+      });
+      assert.equal(webhook.status, 200, JSON.stringify(webhook.body));
+      assert.equal(webhook.body?.applied, true);
     }
 
     function authHeader(userId: string, roles: string[] = ["CLIENT"]) {
@@ -116,6 +177,8 @@ async function main() {
       });
     }
     const traveller = await person(emails[0]!, "Phase4 Traveller");
+    await prisma.helperProfile.create({ data: { userId: traveller.id, status: "APPROVED" } });
+    const unapproved = await person(emails[6]!, "Phase4 Unapproved");
     const customerA = await person(emails[1]!, "Phase4 Customer A");
     const customerB = await person(emails[2]!, "Phase4 Customer B");
     const stranger = await person(emails[3]!, "Phase4 Stranger");
@@ -277,6 +340,27 @@ async function main() {
     const rolesMid = await prisma.user.findUniqueOrThrow({ where: { id: traveller.id }, select: { roles: true } });
     assert.deepEqual(rolesMid.roles, ["CLIENT"]);
     check("publishing a trip does not switch the account role");
+
+    const closedTrip = await (async () => {
+      const header = authHeader(unapproved.id);
+      const created = await call("/v1/bigie/trips", { method: "POST", headers: header, body: JSON.stringify(tripBody()) });
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      const id = String((created.body?.trip as Json).id);
+      const published = await call(`/v1/bigie/trips/${id}/publish`, { method: "POST", headers: header, body: "{}" });
+      assert.equal(published.status, 200, JSON.stringify(published.body));
+      const booked = await call(`/v1/bigie/trips/${id}/bookings`, {
+        method: "POST",
+        headers: customerHeader,
+        body: JSON.stringify(bookingBody(published.body?.trip as Json, "Harare", "Bulawayo"))
+      });
+      assert.equal(booked.status, 403);
+      assert.equal(booked.body?.code, "HELPER_NOT_APPROVED");
+      const roles = await prisma.user.findUniqueOrThrow({ where: { id: unapproved.id }, select: { roles: true } });
+      assert.deepEqual(roles.roles, ["CLIENT"]);
+      return id;
+    })();
+    assert.ok(closedTrip);
+    check("an unapproved traveller can publish but cannot accept a parcel");
 
     const fixture = await prisma.bigiePublishedTrip.create({
       data: {
@@ -490,9 +574,19 @@ async function main() {
     assert.equal(unpaid.body?.code, "SETTLEMENT_NOT_READY");
     const fixturePay = await call(`/v1/bigie/trips/bookings/${collectedId}/settlement-fixture`, { method: "POST", headers: customerHeader, body: "{}" });
     assert.equal(fixturePay.status, 200, JSON.stringify(fixturePay.body));
+    assert.equal(fixturePay.body?.recorded, false);
+    assert.equal((fixturePay.body?.booking as Json).settlementStatus, "UNPAID");
     assert.equal((fixturePay.body?.booking as Json).financiallySettled, false);
+    const fixturePickup = await call(`/v1/bigie/trips/bookings/${collectedId}/pickup-pin`, {
+      method: "POST",
+      headers: travellerHeader,
+      body: JSON.stringify({ pin: collectedSecrets.pickupPin })
+    });
+    assert.equal(fixturePickup.status, 409);
+    assert.equal(fixturePickup.body?.code, "SETTLEMENT_NOT_READY");
     assert.equal(await prisma.payment.count(), paymentsBefore);
     assert.equal(await prisma.commercePaymentAttempt.count(), attemptsBefore);
+    await authorizeBooking(collectedId, customerHeader);
     const picked = await call(`/v1/bigie/trips/bookings/${collectedId}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
@@ -531,19 +625,22 @@ async function main() {
     const taskBId = String(((pinB.body?.booking as Json).task as Json).id);
     const taskView = await call(`/v1/bigie/tasks/${taskAId}`, { headers: customerHeader });
     assert.equal(taskView.status, 200);
-    assert.equal(JSON.stringify(taskView.body).includes(String(secretsA.pickupPin)), false);
-    assert.equal(JSON.stringify(taskView.body).includes(String(secretsA.deliveryPin)), false);
+    assert.equal(keyHasPin(taskView.body), false);
+    assert.equal(exactValue(taskView.body, String(secretsA.pickupPin)), false);
+    assert.equal(exactValue(taskView.body, String(secretsA.deliveryPin)), false);
     const otherTask = await call(`/v1/bigie/tasks/${taskAId}`, { headers: otherHeader });
     assert.equal(otherTask.status, 404);
     const publicTrip = await call(`/v1/bigie/trips/${pinTrip.id}`, { headers: otherHeader });
     assert.equal(JSON.stringify(publicTrip.body).includes("Customer A private parcel"), false);
     assert.equal(JSON.stringify(publicTrip.body).includes(customerA.email), false);
     process.env.BIGIE_PILOT_USER_IDS = traveller.id;
+    await prisma.helperProfile.update({ where: { userId: traveller.id }, data: { status: "PENDING" } });
     const ordinaryPin = await call(`/v1/bigie/tasks/${taskAId}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
       body: JSON.stringify({ pin: secretsA.pickupPin })
     });
+    await prisma.helperProfile.update({ where: { userId: traveller.id }, data: { status: "APPROVED" } });
     if (previousPilot === undefined) delete process.env.BIGIE_PILOT_USER_IDS;
     else process.env.BIGIE_PILOT_USER_IDS = previousPilot;
     assert.equal(ordinaryPin.status, 403);
@@ -556,8 +653,8 @@ async function main() {
     assert.equal(strangerPin.status, 404);
     check("each parcel has its own codes, and other people cannot read them");
 
-    await call(`/v1/bigie/trips/bookings/${String((pinA.body?.booking as Json).id)}/settlement-fixture`, { method: "POST", headers: customerHeader, body: "{}" });
-    await call(`/v1/bigie/trips/bookings/${String((pinB.body?.booking as Json).id)}/settlement-fixture`, { method: "POST", headers: otherHeader, body: "{}" });
+    await authorizeBooking(String((pinA.body?.booking as Json).id), customerHeader);
+    await authorizeBooking(String((pinB.body?.booking as Json).id), otherHeader);
     const pickupA = await call(`/v1/bigie/trips/bookings/${String((pinA.body?.booking as Json).id)}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
@@ -593,7 +690,7 @@ async function main() {
     });
     const stayId = String((stay.body?.booking as Json).id);
     const staySecrets = stay.body?.secrets as Json;
-    await call(`/v1/bigie/trips/bookings/${stayId}/settlement-fixture`, { method: "POST", headers: customerHeader, body: "{}" });
+    await authorizeBooking(stayId, customerHeader);
     const stayPickup = await call(`/v1/bigie/trips/bookings/${stayId}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
@@ -629,7 +726,8 @@ async function main() {
     const adminTrips = adminList.body?.trips as Json[];
     assert.equal(adminTrips.some((trip) => trip.id === routeTrip.id), true);
     assert.equal(adminTrips.some((trip) => trip.id === fixture.id), true);
-    assert.equal(JSON.stringify(adminList.body).includes(String(secretsA.pickupPin)), false);
+    assert.equal(exactValue(adminList.body, String(secretsA.pickupPin)), false);
+    assert.equal(keyHasPin(adminList.body), false);
     const strangerAdmin = await call("/v1/admin/trips", { headers: strangerHeader });
     assert.equal(strangerAdmin.status, 403);
     check("an administrator can inspect trips without booking internationally");

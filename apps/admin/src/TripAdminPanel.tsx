@@ -6,7 +6,6 @@ type TripRow = {
   id: string;
   status: string;
   scope: string;
-  traveller: { id: string; email: string; fullName: string };
   route: {
     originCountryCode: string;
     originCity: string;
@@ -20,6 +19,8 @@ type TripRow = {
   askingPriceCents: number;
   cancellationNote: string | null;
   bookingCounts: Record<string, number>;
+  bookings?: Array<{ settlementStatus: string }>;
+  traveller: { id: string; email: string; fullName: string; helperProfile?: { status: string } | null };
 };
 
 export function TripAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
@@ -46,6 +47,7 @@ export function TripAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
             <th>Status</th>
             <th>Capacity</th>
             <th>Bookings</th>
+            <th>Eligibility</th>
           </tr>
         </thead>
         <tbody>
@@ -66,7 +68,11 @@ export function TripAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
               <td>
                 {trip.weightCapacityGrams} g{trip.parcelCapacity == null ? "" : ` · ${trip.parcelCapacity} parcels`}
               </td>
-              <td>{Object.entries(trip.bookingCounts).map(([status, count]) => `${status} ${count}`).join(", ") || "None"}</td>
+              <td>
+                {Object.entries(trip.bookingCounts).map(([status, count]) => `${status} ${count}`).join(", ") || "None"}
+                <div>{trip.bookings?.map((booking) => booking.settlementStatus).join(", ")}</div>
+              </td>
+              <td>{trip.traveller.helperProfile?.status ?? "Not approved"}</td>
             </tr>
           ))}
         </tbody>

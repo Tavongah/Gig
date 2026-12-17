@@ -59,6 +59,7 @@ export function createApp(io: Server) {
   );
 
   app.use("/v1/payments/webhook", raw({ type: "application/json" }));
+  app.use("/v1/payments/bigie-provider-webhook", raw({ type: "application/json" }));
   app.use("/v1/whatsapp/webhook", raw({ type: "application/json" }));
   // Twilio WhatsApp inbound is application/x-www-form-urlencoded
   app.use("/v1/whatsapp/twilio", express.urlencoded({ extended: false }));

@@ -503,6 +503,14 @@ export function BigieChatScreen({ navigation, route }: Props) {
               </Pressable>
             ))}
           </View>
+          <View className="flex-row gap-2">
+            <Pressable accessibilityRole="button" accessibilityLabel="Buy & Deliver" onPress={() => navigation.navigate("BigieBuy", { mode: "buy", scope: environment })} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2">
+              <Text className="text-center text-xs font-bold text-ink">Buy & Deliver</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="My Deliveries" onPress={() => navigation.navigate("BigieBuy", { mode: "deliveries", scope: environment })} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2">
+              <Text className="text-center text-xs font-bold text-ink">My Deliveries</Text>
+            </Pressable>
+          </View>
           {environment === "international" ? (
             <Text className="text-sm leading-5 text-muted">International trips cannot be booked yet.</Text>
           ) : null}
