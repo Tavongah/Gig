@@ -40,6 +40,7 @@ import { authorizationRouter, purchaseRouter } from "./purchase.routes.js";
 import { readinessRouter } from "./readiness.routes.js";
 import { financeRouter } from "./finance.routes.js";
 import { quoteOffers } from "./finance.service.js";
+import { confirmBigieCash, declareCustomerCash, disputeCash, readCashForActor } from "./cash-delivery.service.js";
 import { tripRouter } from "./trip.routes.js";
 
 export const bigieRouter = Router();
@@ -248,6 +249,50 @@ bigieRouter.post("/tasks/:id/finish", ...requireProvider, async (req, res, next)
 });
 
 const pinSchema = z.object({ pin: z.string().trim().regex(/^\d{4}$/) }).strict();
+
+const cashAmountSchema = z
+  .object({ agreedServiceMinor: z.number().int().nonnegative().optional() })
+  .strict();
+
+const cashDisputeSchema = z
+  .object({ note: z.string().trim().max(500).optional() })
+  .strict();
+
+bigieRouter.get("/tasks/:id/cash", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await readCashForActor(req.auth!.userId, paramId(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/cash-declaration", ...requireCustomer, validateBody(cashAmountSchema), async (req, res, next) => {
+  try {
+    res.json(await declareCustomerCash(req.auth!.userId, paramId(req.params.id), req.body.agreedServiceMinor));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/cash-receipt", ...requireProvider, validateBody(cashAmountSchema), async (req, res, next) => {
+  try {
+    res.json(await confirmBigieCash(req.auth!.userId, paramId(req.params.id), req.body.agreedServiceMinor));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/cash-dispute", ...requireCustomer, validateBody(cashDisputeSchema), async (req, res, next) => {
+  try {
+    res.json(await disputeCash(req.auth!.userId, paramId(req.params.id), req.body.note));
+  } catch (error) {
+    next(error);
+  }
+});
+
+function paramId(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
 
 bigieRouter.post("/tasks/:id/pickup-pin", ...requireProvider, validateBody(pinSchema), async (req, res, next) => {
   try {

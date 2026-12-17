@@ -998,6 +998,9 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
           );
         }
 
+        const { assertNewPaidDeliveryAllowed } = await import("./cash-delivery.service.js");
+        await assertNewPaidDeliveryAllowed(tx, offer.helperId, stored.locationCountry, offer.currency);
+
         const opened = await tx.bigieTask.updateMany({
           where: { id: taskId, customerId, status: "OPEN_FOR_OFFERS", acceptedOfferId: null },
           data: {

@@ -1933,6 +1933,16 @@ export const api = {
       gpsRequired: boolean;
       internationalBookingAvailable: boolean;
       local: { country: string | null; available: boolean; message: string | null };
+      serviceAvailability?: {
+        localSendAndDeliver: boolean;
+        cashToAssignedBigie: boolean;
+        buyAndDeliverRequests: boolean;
+        publishedTripPayment: boolean;
+        internationalSendAndDeliver: boolean;
+        internationalBuyAndDeliver: boolean;
+        internationalPublishedTrips: boolean;
+        electronicBigiePayment: boolean;
+      };
     }>("/bigie/markets", {}, token),
 
   bigieSetBrowsingCountry: (token: string, country: string) =>
@@ -2112,6 +2122,24 @@ export const api = {
   bigieConfirmDelivery: (token: string, taskId: string, pin: string) =>
     request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/delivery-pin`, { method: "POST", body: JSON.stringify({ pin }) }, token),
 
+  bigieCash: (token: string, taskId: string) => request<{ cash: Record<string, unknown> }>(`/bigie/tasks/${taskId}/cash`, {}, token),
+
+  bigieDeclareCash: (token: string, taskId: string) =>
+    request<{ cash: Record<string, unknown> }>(`/bigie/tasks/${taskId}/cash-declaration`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieConfirmCash: (token: string, taskId: string) =>
+    request<{ cash: Record<string, unknown> }>(`/bigie/tasks/${taskId}/cash-receipt`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieDisputeCash: (token: string, taskId: string, note?: string) =>
+    request<{ cash: Record<string, unknown> }>(
+      `/bigie/tasks/${taskId}/cash-dispute`,
+      { method: "POST", body: JSON.stringify(note ? { note } : {}) },
+      token
+    ),
+
+  bigieCashEarnings: (token: string) =>
+    request<{ summary: Record<string, unknown>; earnings: Array<Record<string, unknown>> }>("/bigie/finance/earnings", {}, token),
+
   bigieConfirmCompletion: (token: string, taskId: string) =>
     request<{ task: BigieTaskDto }>(
       `/bigie/tasks/${taskId}/confirm-completion`,
@@ -2239,6 +2267,7 @@ export interface BigieJobDto {
   ageSeconds?: number;
   message?: string;
   confirmedPriceCents?: number | null;
+  deliveryScope?: string | null;
   currency?: string | null;
   myOffer?: BigieOfferDto | null;
   eligibleTransportMethods?: Array<BigieTransportDto["method"]>;
@@ -2361,6 +2390,7 @@ export interface BigieTaskDto {
   pickupConfirmedAt?: string | null;
   deliveryConfirmedAt?: string | null;
   idempotencyKey: string;
+  deliveryScope?: string | null;
   confirmedPriceCents: number | null;
   customerOfferCents?: number | null;
   legacyPricingMessage?: string | null;

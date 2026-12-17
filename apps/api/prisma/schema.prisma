@@ -2323,6 +2323,7 @@ model BigieTask {
   custodyEvents        BigieCustodyEvent[]
   notifications        Notification[]
   purchase             BigiePurchase?
+  cashReceipt          BigieCashReceipt?
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, status])
@@ -2654,6 +2655,7 @@ enum BigieSupportReviewReason {
   PROVIDER_UNABLE_TO_COMPLETE
   PROVIDER_CUSTODY_UNCERTAINTY
   PROVIDER_OTHER
+  CASH_PAYMENT_DISAGREEMENT
 }
 
 enum BigieSupportReviewStatus {
@@ -3220,6 +3222,9 @@ model BigieEarning {
   payoutAvailable    Boolean           @default(false)
   financiallySettled Boolean           @default(false)
   providerReference  String?
+  /// ESTIMATED, CONFIRMED_OBLIGATION, OUTSTANDING, DISPUTED, or SETTLED. Historical rows stay ESTIMATED.
+  obligationStatus   String            @default("ESTIMATED")
+  outstandingMinor   Int               @default(0)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
@@ -3241,5 +3246,57 @@ model BigiePayoutProvider {
   updatedAt        DateTime @updatedAt
 
   @@unique([countryCode, currency, providerCode])
+}
+
+/// Cash the customer pays the assigned Bigie. DUTS is not the recipient.
+/// One row per Send & Deliver task. Historical tasks have no row.
+model BigieCashReceipt {
+  id                 String    @id @default(uuid())
+  taskId             String    @unique
+  task               BigieTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  snapshotId         String    @unique
+  customerId         String
+  helperId           String
+  currency           String
+  agreedServiceMinor Int
+  paymentMethod      String    @default("CASH_TO_ASSIGNED_BIGIE")
+  cashRecipient      String    @default("ASSIGNED_BIGIE")
+  dutsReceivedMinor  Int       @default(0)
+  customerDeclaredAt DateTime?
+  bigieConfirmedAt   DateTime?
+  confirmedAt        DateTime?
+  status             String    @default("AWAITING")
+  disputedAt         DateTime?
+  supportReviewId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([helperId, status])
+  @@index([customerId, status])
+}
+
+/// Config only. enforcementEnabled stays false until a later approval.
+model BigieOutstandingLimit {
+  id                  String                 @id @default(uuid())
+  service             BigieCommissionService
+  currency            String
+  countryCode         String                 @default("")
+  maxOutstandingMinor Int
+  enforcementEnabled  Boolean                @default(false)
+  createdById         String
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@unique([service, currency, countryCode])
+}
+
+/// Evidence that a commission was checked. A row does not move money.
+model BigieCommissionEvidence {
+  id           String   @id @default(uuid())
+  earningId    String   @unique
+  reference    String
+  verified     Boolean  @default(false)
+  recordedById String
+  createdAt    DateTime @default(now())
 }
 

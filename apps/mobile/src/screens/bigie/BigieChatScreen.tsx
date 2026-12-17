@@ -25,6 +25,8 @@ import { BigieBubble } from "../../components/bigie/BigieBubble";
 import { BigieComposer } from "../../components/bigie/BigieComposer";
 import { BigieErrorBanner } from "../../components/bigie/BigieErrorBanner";
 import { BigieOfferCard } from "../../components/bigie/BigieOfferCard";
+import { BigieCashCard, type CashView } from "../../components/bigie/BigieCashCard";
+import { ComingSoonCard } from "../../components/bigie/ComingSoonCard";
 import { BigieProgressCard } from "../../components/bigie/BigieProgressCard";
 import { BigieOptionChips } from "../../components/bigie/BigieOptionChips";
 import { BigieSummaryCard } from "../../components/bigie/BigieSummaryCard";
@@ -80,6 +82,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [taskView, setTaskView] = useState<BigieTaskDto | null>(null);
+  const [cashView, setCashView] = useState<CashView | null>(null);
+  const [cashError, setCashError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<BigieCustomerOfferDto | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
@@ -163,6 +167,22 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setPlaceText("");
     setPlaceGeo(null);
   }, [conversation.step]);
+
+  useEffect(() => {
+    if (!session || !taskView?.id || taskView.confirmedPriceCents == null || taskView.deliveryScope === "INTERNATIONAL") {
+      setCashView(null);
+      return;
+    }
+    let live = true;
+    void api.bigieCash(session.token, taskView.id).then((saved) => {
+      if (live) setCashView(saved.cash as CashView);
+    }).catch(() => {
+      if (live) setCashError("The payment status could not be loaded.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, taskView?.id, taskView?.confirmedPriceCents, taskView?.deliveryScope]);
 
   function hydrate(task: BigieTaskDto) {
     taskIdRef.current = task.id;
@@ -512,9 +532,10 @@ export function BigieChatScreen({ navigation, route }: Props) {
             </Pressable>
           </View>
           {environment === "international" ? (
-            <Text className="text-sm leading-5 text-muted">
-              International trips cannot be booked yet. Traveller review is a manual check and does not open booking or show a verification badge.
-            </Text>
+            <ComingSoonCard
+              title="International Send and Deliver"
+              detail="International delivery, trips, and Buy and Deliver are not open yet. You can still see deliveries you already started. Nothing here takes a payment."
+            />
           ) : null}
         </View>
         {environment === "local" ? (
@@ -629,6 +650,31 @@ export function BigieChatScreen({ navigation, route }: Props) {
           <BigieBubble speaker="SCRIPT" body={BIGIE_OFFERS_WAITING_COPY} />
         ) : null}
         {statusCopy ? <BigieBubble speaker="SCRIPT" body={statusCopy} /> : null}
+        {taskView && taskView.confirmedPriceCents != null && taskView.deliveryScope !== "INTERNATIONAL" ? (
+          <BigieCashCard
+            agreedServiceMinor={taskView.confirmedPriceCents}
+            cash={cashView}
+            role="customer"
+            busy={busy}
+            error={cashError}
+            onDeclare={() => {
+              if (!session || !taskView) return;
+              setCashError(null);
+              void api
+                .bigieDeclareCash(session.token, taskView.id)
+                .then((saved) => setCashView(saved.cash as CashView))
+                .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "The cash confirmation could not be saved."));
+            }}
+            onDispute={() => {
+              if (!session || !taskView) return;
+              setCashError(null);
+              void api
+                .bigieDisputeCash(session.token, taskView.id, "The cash does not match what we agreed.")
+                .then((saved) => setCashView(saved.cash as CashView))
+                .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "The disagreement could not be saved."));
+            }}
+          />
+        ) : null}
         {taskView ? (
           <BigieProgressCard
             task={taskView}

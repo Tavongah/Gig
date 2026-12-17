@@ -332,11 +332,14 @@ export async function markDeliveryCompleted(db: Db, taskId: string) {
   if (!snapshot) return null;
   const earning = await db.bigieEarning.findUnique({ where: { snapshotId: snapshot.id } });
   if (!earning) return null;
-  if (earning.stage === "DELIVERY_COMPLETED" || earning.stage === "PAYOUT_UNAVAILABLE") return earning;
-  return db.bigieEarning.update({
-    where: { id: earning.id },
-    data: { stage: "DELIVERY_COMPLETED", payoutAvailable: false, financiallySettled: false }
-  });
+  if (earning.stage !== "DELIVERY_COMPLETED" && earning.stage !== "PAYOUT_UNAVAILABLE") {
+    await db.bigieEarning.update({
+      where: { id: earning.id },
+      data: { stage: "DELIVERY_COMPLETED", payoutAvailable: false, financiallySettled: false }
+    });
+  }
+  const { reconcileSendDeliverCommission } = await import("./cash-delivery.service.js");
+  return reconcileSendDeliverCommission(db, taskId);
 }
 
 export async function completeEarning(actorId: string, earningId: string) {
@@ -369,7 +372,10 @@ export async function getSnapshotForActor(actorId: string, snapshotId: string) {
 
 export async function listOwnEarnings(helperId: string) {
   const rows = await prisma.bigieEarning.findMany({ where: { helperId }, orderBy: { createdAt: "desc" }, take: 50 });
+  const { cashEarningsSummary } = await import("./cash-delivery.service.js");
+  const summary = await cashEarningsSummary(helperId);
   return {
+    summary,
     earnings: rows.map((row) => ({
       id: row.id,
       currency: row.currency,
@@ -399,10 +405,14 @@ export async function listEarningsForAdmin() {
       id: row.id,
       currency: row.currency,
       netMinor: row.netMinor,
+      commissionMinor: row.commissionMinor,
       stage: row.stage,
-      financiallySettled: row.financiallySettled,
+      obligationStatus: row.obligationStatus,
+      outstandingMinor: row.outstandingMinor,
+      financiallySettled: false,
       payoutAvailable: false,
-      payoutExecuted
+      payoutExecuted,
+      collectedRevenue: false
     }))
   };
 }

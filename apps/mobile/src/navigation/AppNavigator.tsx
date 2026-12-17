@@ -62,6 +62,7 @@ import { HelperJobScreen } from "../screens/bigie/HelperJobScreen";
 import { HelperJobsScreen } from "../screens/bigie/HelperJobsScreen";
 import { HelperOffersScreen } from "../screens/bigie/HelperOffersScreen";
 import { HelperAcceptedScreen } from "../screens/bigie/HelperAcceptedScreen";
+import { HelperCashEarningsScreen } from "../screens/bigie/HelperCashEarningsScreen";
 import type { RootStackParamList } from "./types";
 import { APP_NAME } from "../lib/brand";
 import { DUTS } from "../lib/theme";
@@ -159,6 +160,7 @@ export function AppNavigator() {
       <Stack.Screen name="HelperJob" component={HelperJobScreen} options={{ title: "Helper job" }} />
       <Stack.Screen name="HelperOffers" component={HelperOffersScreen} options={{ title: "My Offers" }} />
       <Stack.Screen name="HelperAccepted" component={HelperAcceptedScreen} options={{ title: "My Accepted Tasks" }} />
+      <Stack.Screen name="HelperCashEarnings" component={HelperCashEarningsScreen} options={{ title: "Cash deliveries" }} />
     </Stack.Navigator>
   );
 }

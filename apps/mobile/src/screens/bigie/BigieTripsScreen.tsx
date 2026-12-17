@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { parseBigieUsdToCents } from "@gigflow/shared";
+import { ComingSoonCard } from "../../components/bigie/ComingSoonCard";
 import { api, type BigieTripDto } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
@@ -11,6 +12,27 @@ type Props = NativeStackScreenProps<RootStackParamList, "BigieTrips">;
 
 function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+function tripTransportLabel(method: string) {
+  const labels: Record<string, string> = {
+    WALKER: "Walking",
+    BICYCLE: "Bicycle",
+    MOTORBIKE: "Motorcycle",
+    BUS: "Bus",
+    CAR: "Car",
+    VAN: "Van",
+    TRUCK: "Truck",
+    AIR: "Air"
+  };
+  return labels[method] ?? "Transport on record";
+}
+
+function tripStatusLabel(status: string) {
+  if (status === "PUBLISHED") return "Published";
+  if (status === "CANCELLED") return "Cancelled";
+  if (status === "COMPLETED") return "Completed";
+  return "On record";
 }
 
 export function BigieTripsScreen({ route }: Props) {
@@ -101,7 +123,10 @@ export function BigieTripsScreen({ route }: Props) {
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
       <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Publish a Trip" : mode === "mine" ? "My Trips" : "Find a Trip"}</Text>
       {international ? (
-        <Text className="text-base leading-6 text-muted">International trips are not available yet. Domestic trips stay on Local.</Text>
+        <ComingSoonCard
+          title={mode === "find" ? "Find an international trip" : "International trips"}
+          detail="International trips are not open yet. No booking or payment is taken on this screen."
+        />
       ) : (
         <View className="gap-2">
           <TextInput value={originCity} onChangeText={setOriginCity} accessibilityLabel="Origin city" placeholder="Origin city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
@@ -120,6 +145,14 @@ export function BigieTripsScreen({ route }: Props) {
               </View>
             </>
           ) : null}
+          {mode !== "publish" ? (
+            <ComingSoonCard
+              title="Paying for a trip"
+              detail="You can look at trips. Booking payment is not open, so this screen does not reserve a parcel or take money."
+            />
+          ) : (
+            <Text className="text-sm leading-6 text-muted">Your per-kilogram or per-parcel price is what travellers offer. Publishing does not charge anyone.</Text>
+          )}
           <Pressable accessibilityRole="button" accessibilityLabel={mode === "publish" ? "Publish trip" : "Show trips"} disabled={busy || !session} onPress={() => void (mode === "publish" ? publish() : load())} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
             <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? "Publish" : "Show trips"}</Text>
           </Pressable>
@@ -130,15 +163,15 @@ export function BigieTripsScreen({ route }: Props) {
         <View key={trip.id} className="rounded-2xl border border-border bg-white p-4">
           <Text className="text-base font-bold text-ink">{trip.originCity} to {trip.destinationCity}</Text>
           <Text className="text-sm leading-5 text-muted">
-            {trip.transportMethod} · {trip.currency} {(trip.askingPriceCents / 100).toFixed(2)} {trip.pricingModel === "PER_KG" ? "per kg" : "per parcel"}
+            {tripTransportLabel(trip.transportMethod)} · {trip.currency} {(trip.askingPriceCents / 100).toFixed(2)} {trip.pricingModel === "PER_KG" ? "per kg" : "per parcel"}
           </Text>
-          <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {trip.status}</Text>
+          <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {tripStatusLabel(trip.status)}</Text>
           {trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
           {trip.bookings?.map((booking) => (
             <Text key={booking.id} className="text-sm leading-5 text-muted">
               {booking.dispatchReady
-                ? "Provider authorization confirmed. Pickup still has to be checked by the server. This booking is not financially settled."
-                : "Payment is required before pickup. No payment is confirmed yet."}
+                ? "This parcel is listed. Pickup still uses the delivery code. DUTS has not taken a payment."
+                : "Paying for this trip is not available yet. No payment has been taken."}
             </Text>
           ))}
         </View>

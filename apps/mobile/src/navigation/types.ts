@@ -73,6 +73,7 @@ export type RootStackParamList = {
   HelperJobs: undefined;
   HelperJob: { taskId: string };
   HelperAccepted: undefined;
+  HelperCashEarnings: undefined;
   HelperOffers: undefined;
   ForgotPassword: undefined;
   ResetPassword: { token?: string } | undefined;

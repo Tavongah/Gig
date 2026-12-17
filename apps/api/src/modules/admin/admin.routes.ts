@@ -660,6 +660,77 @@ adminRouter.get("/payout-readiness", async (_req, res, next) => {
   }
 });
 
+adminRouter.get("/cash-receipts", async (_req, res, next) => {
+  try {
+    const { listCashReceiptsForAdmin } = await import("../bigie/cash-delivery.service.js");
+    res.json(await listCashReceiptsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/commission-obligations", async (_req, res, next) => {
+  try {
+    const { listObligationsForAdmin } = await import("../bigie/cash-delivery.service.js");
+    res.json(await listObligationsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/outstanding-limits", async (_req, res, next) => {
+  try {
+    const { listOutstandingLimitsForAdmin } = await import("../bigie/cash-delivery.service.js");
+    res.json(await listOutstandingLimitsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/outstanding-limits", async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        service: z.literal("SEND_AND_DELIVER"),
+        currency: z.string().trim().min(3).max(3),
+        countryCode: z.string().trim().length(2).optional(),
+        maxOutstandingMinor: z.number().int().nonnegative(),
+        enforcementEnabled: z.boolean().optional()
+      })
+      .strict()
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { recordOutstandingLimit } = await import("../bigie/cash-delivery.service.js");
+    res.status(201).json(await recordOutstandingLimit(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/commission-obligations/:id/settle", async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        reference: z.string().trim().max(120).optional(),
+        verified: z.boolean().optional()
+      })
+      .strict()
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { settleCommissionObligation } = await import("../bigie/cash-delivery.service.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await settleCommissionObligation(req.auth!.userId, id, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.post("/payout-readiness", async (req, res, next) => {
   try {
     const { bigiePayoutProviderSchema } = await import("@gigflow/shared");

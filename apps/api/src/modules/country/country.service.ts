@@ -125,6 +125,16 @@ export async function bigieMarketView(userId: string) {
       country: boardCountry,
       available,
       message: available ? null : UNAVAILABLE
+    },
+    serviceAvailability: {
+      localSendAndDeliver: available,
+      cashToAssignedBigie: available,
+      buyAndDeliverRequests: false,
+      publishedTripPayment: false,
+      internationalSendAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,
+      internationalBuyAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,
+      internationalPublishedTrips: INTERNATIONAL_BOOKING_AVAILABLE,
+      electronicBigiePayment: false
     }
   };
 }

@@ -18,6 +18,7 @@ import {
   type BigieOtherKind,
   type BigieTransportMethod
 } from "@gigflow/shared";
+import { BigieCashCard, type CashView } from "../../components/bigie/BigieCashCard";
 import { BigieSupportStatus } from "../../components/bigie/BigieSupportStatus";
 import { AppButton } from "../../components/AppButton";
 import { DutsCard } from "../../components/DutsCard";
@@ -48,6 +49,8 @@ export function HelperJobScreen({ navigation, route }: Props) {
   const [counter, setCounter] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cashView, setCashView] = useState<CashView | null>(null);
+  const [cashError, setCashError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [coverConfirmed, setCoverConfirmed] = useState(false);
   const me = useQuery({
@@ -83,6 +86,20 @@ export function HelperJobScreen({ navigation, route }: Props) {
       });
     }
   }, [enabled, navigation, ready, session]);
+
+  useEffect(() => {
+    const detail = job.data?.job;
+    if (!session || !detail || detail.confirmedPriceCents == null || detail.disclosure !== "fulfillment") return;
+    let live = true;
+    void api.bigieCash(session.token, route.params.taskId).then((saved) => {
+      if (live) setCashView(saved.cash as CashView);
+    }).catch(() => {
+      if (live) setCashError("The payment status could not be loaded.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [job.data?.job, route.params.taskId, session]);
 
   async function submit(amountCents: number, kind: "MATCH" | "COUNTER") {
     if (!session) return;
@@ -215,6 +232,31 @@ export function HelperJobScreen({ navigation, route }: Props) {
                 <Text className="text-base font-black text-ink">Agreed price {formatMoney(detail.confirmedPriceCents)}</Text>
                 <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>
               </>
+            ) : null}
+            {fulfillment && detail.confirmedPriceCents != null && detail.deliveryScope !== "INTERNATIONAL" ? (
+              <BigieCashCard
+                agreedServiceMinor={detail.confirmedPriceCents}
+                cash={cashView}
+                role="bigie"
+                busy={busy}
+                error={cashError}
+                onDeclare={() => {
+                  if (!session) return;
+                  setCashError(null);
+                  void api
+                    .bigieConfirmCash(session.token, route.params.taskId)
+                    .then((saved) => setCashView(saved.cash as CashView))
+                    .catch((reason: unknown) => setCashError(reason instanceof Error ? reason.message : "The cash confirmation could not be saved."));
+                }}
+                onDispute={() => {
+                  if (!session) return;
+                  setCashError(null);
+                  void api
+                    .bigieDisputeCash(session.token, route.params.taskId, "I did not receive the agreed cash.")
+                    .then((saved) => setCashView(saved.cash as CashView))
+                    .catch((reason: unknown) => setCashError(reason instanceof Error ? reason.message : "The disagreement could not be saved."));
+                }}
+              />
             ) : null}
             <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
             <BigieSupportStatus reviews={detail.supportReviews} />

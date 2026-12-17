@@ -114,6 +114,9 @@ export function HelperJobsScreen({ navigation }: Props) {
         {approved ? (
           <AppButton label="My Accepted Tasks" variant="secondary" onPress={() => navigation.navigate("HelperAccepted")} />
         ) : null}
+        {approved ? (
+          <AppButton label="Cash deliveries" variant="secondary" onPress={() => navigation.navigate("HelperCashEarnings")} />
+        ) : null}
         <ErrorMessage message={list.error instanceof Error ? list.error.message : null} />
         {approved && list.isLoading && jobs.length === 0 ? <ActivityIndicator color={DUTS.purple} /> : null}
         {approved

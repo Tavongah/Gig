@@ -7,6 +7,51 @@ type PolicyRow = { id: string; service: string; status: string; version: number;
 type SnapshotRow = { id: string; service: string; commissionStatus: string; customerTotalMinor: number; financiallySettled: boolean };
 type EarningRow = { id: string; stage: string; netMinor: number; payoutAvailable: boolean; financiallySettled: boolean };
 type ProviderRow = { id: string; countryCode: string; currency: string; providerCode: string; payoutAvailable: boolean; transferCreated: boolean };
+type CashRow = { id: string; status: string; agreedServiceMinor: number; receivedByDuts: boolean; disputeOpen: boolean };
+type ObligationRow = { id: string; obligationStatus: string; outstandingMinor: number; financiallySettled: boolean; collectedRevenue: boolean };
+type LimitRow = { id: string; maxOutstandingMinor: number; enforcementEnabled: boolean; active: boolean };
+
+function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
+  const receipts = useQuery({
+    queryKey: ["admin-cash-receipts"],
+    queryFn: () => apiRequest<{ receipts: CashRow[]; receivedByDuts: boolean }>("/admin/cash-receipts")
+  });
+  const obligations = useQuery({
+    queryKey: ["admin-commission-obligations"],
+    queryFn: () => apiRequest<{ obligations: ObligationRow[] }>("/admin/commission-obligations")
+  });
+  const limits = useQuery({
+    queryKey: ["admin-outstanding-limits"],
+    queryFn: () => apiRequest<{ limits: LimitRow[]; enforcementEnabled: boolean }>("/admin/outstanding-limits")
+  });
+  return (
+    <>
+      <p>Inspection only. Cash received by a Bigie is not cash received by DUTS. This screen cannot mark cash or commission as paid.</p>
+      <p>Limits enforced: {String(limits.data?.enforcementEnabled ?? false)}</p>
+      <ul>
+        {(receipts.data?.receipts ?? []).map((row) => (
+          <li key={row.id}>
+            {row.status} · agreed {row.agreedServiceMinor} · disputed {String(row.disputeOpen)} · DUTS received {String(row.receivedByDuts)}
+          </li>
+        ))}
+      </ul>
+      <ul>
+        {(obligations.data?.obligations ?? []).map((row) => (
+          <li key={row.id}>
+            {row.obligationStatus} · outstanding {row.outstandingMinor} · settled {String(row.financiallySettled)} · collected {String(row.collectedRevenue)}
+          </li>
+        ))}
+      </ul>
+      <ul>
+        {(limits.data?.limits ?? []).map((row) => (
+          <li key={row.id}>
+            max {row.maxOutstandingMinor} · enforcement {String(row.enforcementEnabled)} · active {String(row.active)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const queryClient = useQueryClient();
@@ -88,6 +133,8 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
           </li>
         ))}
       </ul>
+      <h3>Cash confirmations</h3>
+      <CashLists apiRequest={apiRequest} />
       <h3>Payout readiness</h3>
       <p>Transfers created: {String(providers.data?.transferCreated ?? false)}</p>
       <ul>
