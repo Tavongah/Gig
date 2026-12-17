@@ -35,7 +35,7 @@ services:
       - key: CORS_ORIGINS
         value: https://gigflow-admin.onrender.com,http://localhost:8081,http://localhost:5173,http://localhost:19006
       - key: LOG_VERIFICATION_TO_CONSOLE
-        value: "true"
+        value: "false"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_PUBLISHABLE_KEY
