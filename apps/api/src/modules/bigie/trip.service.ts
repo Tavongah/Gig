@@ -823,6 +823,21 @@ export async function bookTrip(customerId: string, tripId: string, input: BigieT
             acceptedAt: acceptNow ? new Date() : null
           }
         });
+        if (acceptNow) {
+          const { recordAgreedSnapshot } = await import("./finance.service.js");
+          await recordAgreedSnapshot(tx, {
+            service: trip.scope === "INTERNATIONAL" ? "INTERNATIONAL_PUBLISHED_TRIP" : "DOMESTIC_PUBLISHED_TRIP",
+            customerId,
+            helperId: trip.travellerId,
+            currency: trip.currency,
+            agreedServiceMinor: proposed,
+            taskId,
+            bookingId,
+            countryCode: trip.originCountryCode,
+            originCountryCode: trip.originCountryCode,
+            destinationCountryCode: trip.destinationCountryCode
+          });
+        }
         return { bookingId, secrets, created: true };
       },
       { timeout: 15000 }
@@ -894,6 +909,19 @@ export async function acceptTripBooking(actorId: string, bookingId: string) {
         }
       });
       if (moved.count !== 1) throw new AppError("That booking was already accepted.", 409, "DUPLICATE_BOOKING");
+      const { recordAgreedSnapshot } = await import("./finance.service.js");
+      await recordAgreedSnapshot(tx, {
+        service: trip.scope === "INTERNATIONAL" ? "INTERNATIONAL_PUBLISHED_TRIP" : "DOMESTIC_PUBLISHED_TRIP",
+        customerId: current.customerId,
+        helperId: trip.travellerId,
+        currency: trip.currency,
+        agreedServiceMinor: agreed,
+        taskId: issued.taskId,
+        bookingId: current.id,
+        countryCode: trip.originCountryCode,
+        originCountryCode: trip.originCountryCode,
+        destinationCountryCode: trip.destinationCountryCode
+      });
       return { bookingId: current.id, secrets: isCustomer ? issued.secrets : null, viewerId: actorId };
     },
     { timeout: 15000 }

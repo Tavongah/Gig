@@ -599,6 +599,82 @@ adminRouter.get("/safety-incidents", async (_req, res, next) => {
   }
 });
 
+adminRouter.get("/commission-policies", async (_req, res, next) => {
+  try {
+    const { listPoliciesForAdmin } = await import("../bigie/finance.service.js");
+    res.json(await listPoliciesForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/commission-policies", async (req, res, next) => {
+  try {
+    const { bigieCommissionPolicySchema } = await import("@gigflow/shared");
+    const parsed = bigieCommissionPolicySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { createDraftPolicy } = await import("../bigie/finance.service.js");
+    res.status(201).json(await createDraftPolicy(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/commission-policies/:id/activate", async (req, res, next) => {
+  try {
+    const { activatePolicy } = await import("../bigie/finance.service.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await activatePolicy(req.auth!.userId, id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/financial-snapshots", async (_req, res, next) => {
+  try {
+    const { listSnapshotsForAdmin } = await import("../bigie/finance.service.js");
+    res.json(await listSnapshotsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/bigie-earnings", async (_req, res, next) => {
+  try {
+    const { listEarningsForAdmin } = await import("../bigie/finance.service.js");
+    res.json(await listEarningsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/payout-readiness", async (_req, res, next) => {
+  try {
+    const { listPayoutProvidersForAdmin } = await import("../bigie/finance.service.js");
+    res.json(await listPayoutProvidersForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/payout-readiness", async (req, res, next) => {
+  try {
+    const { bigiePayoutProviderSchema } = await import("@gigflow/shared");
+    const parsed = bigiePayoutProviderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { recordPayoutProvider } = await import("../bigie/finance.service.js");
+    res.json(await recordPayoutProvider(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/provider-events", async (_req, res, next) => {
   try {
     const { listInconsistentEventsForAdmin } = await import("../bigie/provider-authorization.service.js");

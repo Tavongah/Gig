@@ -2195,6 +2195,15 @@ export interface BigieCustomerOfferDto {
   pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
   submittedAt: string;
   helperName: string;
+  pricing?: {
+    available: boolean;
+    commissionMinor?: number;
+    earningsMinor?: number;
+    customerTotalMinor?: number;
+    payoutAvailable: boolean;
+    estimate: boolean;
+    withdrawable?: boolean;
+  } | null;
 }
 
 export interface BigieOfferDto {

@@ -89,8 +89,14 @@ async function main() {
   });
   const { coverWithBicycle } = await import("./cover-fixture.js");
   await coverWithBicycle(prisma, lat, lng, "ecocash");
-  const breadQuery = `Ecobread${suffix}`;
-  const eggQuery = `Ecoeggs${suffix}`;
+  const breadQuery = `kiv${suffix}a`;
+  const eggQuery = `kiv${suffix}b`;
+  await prisma.catalogProduct.createMany({
+    data: [
+      { name: breadQuery, normalizedName: breadQuery, category: "Grocery", status: "APPROVED" },
+      { name: eggQuery, normalizedName: eggQuery, category: "Grocery", status: "APPROVED" }
+    ]
+  });
   await upsertProductForMerchant(merchant.id, {
     name: breadQuery,
     priceCents: 100,
@@ -570,6 +576,8 @@ async function main() {
   );
 
   console.log("EcoCash commerce payment tests passed.");
+  await prisma.product.deleteMany({ where: { name: { in: [breadQuery, eggQuery] } } });
+  await prisma.catalogProduct.deleteMany({ where: { normalizedName: { in: [breadQuery, eggQuery] } } });
   await prisma.$disconnect();
   io.close();
   httpServer.close();

@@ -10,6 +10,7 @@ export function BigieOfferCard({
   submittedAt,
   transportMethod,
   pricePosition,
+  pricing,
   onAccept
 }: {
   helperName: string;
@@ -18,6 +19,14 @@ export function BigieOfferCard({
   submittedAt: string;
   transportMethod?: string | null;
   pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
+  pricing?: {
+    available: boolean;
+    commissionMinor?: number;
+    earningsMinor?: number;
+    customerTotalMinor?: number;
+    payoutAvailable: boolean;
+    estimate: boolean;
+  } | null;
   onAccept?: () => void;
 }) {
   const when = new Date(submittedAt);
@@ -41,6 +50,13 @@ export function BigieOfferCard({
       </Text>
       {method ? <Text className="text-sm text-ink">{method}</Text> : null}
       {comparison ? <Text className="text-sm text-ink">{comparison}</Text> : null}
+      <Text className="text-sm text-ink">Customer total {pricing?.customerTotalMinor != null ? formatMoney(pricing.customerTotalMinor) : price}</Text>
+      <Text className="text-sm text-muted">
+        {pricing?.available && pricing.commissionMinor != null && pricing.earningsMinor != null
+          ? `Estimated commission ${formatMoney(pricing.commissionMinor)}. Estimated earnings ${formatMoney(pricing.earningsMinor)}. This is not money available to withdraw.`
+          : "Commission quote unavailable. No earnings amount is shown."}
+      </Text>
+      <Text className="text-sm text-muted">Payout {pricing?.payoutAvailable ? "ready" : "unavailable"}.</Text>
       <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
       <Text className="text-sm text-muted">{statusLabel(status)}</Text>
       {submitted ? <Text className="text-sm text-muted">Submitted {submitted}</Text> : null}

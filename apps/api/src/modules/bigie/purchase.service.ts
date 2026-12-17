@@ -69,7 +69,7 @@ function present(row: PurchaseRow) {
 async function loadOwned(purchaseId: string, customerId: string) {
   const row = await prisma.bigiePurchase.findUnique({
     where: { id: purchaseId },
-    include: { quotes: { orderBy: { createdAt: "asc" } }, task: { select: { id: true, status: true, serviceability: true } } }
+    include: { quotes: { orderBy: { createdAt: "asc" } }, task: { select: { id: true, status: true, serviceability: true, locationCountry: true } } }
   });
   if (!row || row.customerId !== customerId) throw new AppError("Purchase not found.", 404, "NOT_FOUND");
   return row;
@@ -246,7 +246,18 @@ export async function approveQuote(customerId: string, purchaseId: string, quote
     approvedProductAmountMinor: quote.actualProductAmountMinor,
     agreedDeliveryAmountMinor: quote.expectedDeliveryAmountMinor
   });
-  return { purchase: present(await loadOwned(purchaseId, customerId)) };
+  const approvedPurchase = await loadOwned(purchaseId, customerId);
+  const { recordAgreedSnapshot } = await import("./finance.service.js");
+  await recordAgreedSnapshot(prisma, {
+    service: "BUY_AND_DELIVER",
+    customerId,
+    currency: approvedPurchase.currency,
+    agreedServiceMinor: quote.expectedDeliveryAmountMinor,
+    productAmountMinor: quote.actualProductAmountMinor,
+    purchaseId,
+    countryCode: approvedPurchase.task.locationCountry
+  });
+  return { purchase: present(approvedPurchase) };
 }
 
 export async function rejectPriceChange(actorId: string, purchaseId: string) {

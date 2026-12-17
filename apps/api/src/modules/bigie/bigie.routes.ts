@@ -38,6 +38,8 @@ import { openProviderSupportReview } from "./support-review.service.js";
 import { bigieMarketView, describeInternationalRoute, setBrowsingCountry } from "../country/country.service.js";
 import { authorizationRouter, purchaseRouter } from "./purchase.routes.js";
 import { readinessRouter } from "./readiness.routes.js";
+import { financeRouter } from "./finance.routes.js";
+import { quoteOffers } from "./finance.service.js";
 import { tripRouter } from "./trip.routes.js";
 
 export const bigieRouter = Router();
@@ -57,6 +59,7 @@ bigieRouter.use((_req, res, next) => {
 
 bigieRouter.use("/trips", tripRouter);
 bigieRouter.use("/readiness", readinessRouter);
+bigieRouter.use("/finance", financeRouter);
 bigieRouter.use("/purchases", purchaseRouter);
 bigieRouter.use("/authorizations", authorizationRouter);
 
@@ -129,7 +132,20 @@ bigieRouter.get("/tasks", ...requireCustomer, async (req, res, next) => {
 bigieRouter.get("/tasks/:id", ...requireCustomer, async (req, res, next) => {
   try {
     const task = await getOwnBigieTask(req.auth!.userId, String(req.params.id));
-    res.json({ task });
+    const offers = task.offers ?? [];
+    let quotes: Awaited<ReturnType<typeof quoteOffers>> = [];
+    try {
+      if (offers.length) quotes = await quoteOffers(offers, task.location?.country ?? null);
+    } catch {
+      quotes = [];
+    }
+    const quoted = new Map(quotes.map((quote) => [quote.offerId, quote]));
+    res.json({
+      task: {
+        ...task,
+        offers: offers.map((offer) => ({ ...offer, pricing: quoted.get(offer.id) ?? null }))
+      }
+    });
   } catch (error) {
     next(error);
   }

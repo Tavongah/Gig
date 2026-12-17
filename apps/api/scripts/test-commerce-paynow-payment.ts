@@ -116,19 +116,27 @@ async function main() {
     category: "TUCK_SHOP"
   });
   const productToken = `${suffix}${Math.floor(Math.random() * 100_000)}`;
-  const breadQuery = `PnBread${productToken}`;
-  const eggQuery = `PnEggs${productToken}`;
+  // Names must not contain catalog aliases such as bread or eggs. Those expand
+  // to every accumulated catalog row and the payment step never appears.
+  const breadQuery = `kiv${productToken}a`;
+  const eggQuery = `kiv${productToken}b`;
+  await prisma.catalogProduct.createMany({
+    data: [
+      { name: breadQuery, normalizedName: breadQuery, category: "Grocery", status: "APPROVED" },
+      { name: eggQuery, normalizedName: eggQuery, category: "Grocery", status: "APPROVED" }
+    ]
+  });
   await upsertProductForMerchant(merchant.id, {
     name: breadQuery,
     priceCents: 100,
     available: true,
-    searchAliases: [breadQuery, "bread"]
+    searchAliases: [breadQuery]
   });
   await upsertProductForMerchant(merchant.id, {
     name: eggQuery,
     priceCents: 250,
     available: true,
-    searchAliases: [eggQuery, "eggs"]
+    searchAliases: [eggQuery]
   });
   await prisma.merchant.updateMany({
     where: { id: { not: merchant.id } },
@@ -569,6 +577,8 @@ async function main() {
   listener.close();
   io.close();
   httpServer.close();
+  await prisma.product.deleteMany({ where: { name: { in: [breadQuery, eggQuery] } } });
+  await prisma.catalogProduct.deleteMany({ where: { normalizedName: { in: [breadQuery, eggQuery] } } });
   await prisma.merchant.update({
     where: { id: merchant.id },
     data: { acceptsOrders: true }
@@ -581,6 +591,8 @@ main().catch(async (err) => {
   console.error(err);
   try {
     const { prisma } = await import("../src/config/prisma.js");
+    await prisma.product.deleteMany({ where: { name: { startsWith: "kiv" } } });
+    await prisma.catalogProduct.deleteMany({ where: { name: { startsWith: "kiv" }, category: "Grocery" } });
     await prisma.$disconnect();
   } catch {
     /* ignore */

@@ -3127,3 +3127,119 @@ model BigieSafetyIncident {
   @@index([taskId])
 }
 
+enum BigieCommissionBasis {
+  PERCENTAGE
+  FIXED
+  PERCENTAGE_WITH_MINIMUM
+}
+
+enum BigieCommissionService {
+  MARKETPLACE_DELIVERY
+  SEND_AND_DELIVER
+  DOMESTIC_PUBLISHED_TRIP
+  INTERNATIONAL_PUBLISHED_TRIP
+  BUY_AND_DELIVER
+  MERCHANT_PRODUCT
+}
+
+enum BigieCommissionPolicyStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum BigieEarningStage {
+  ESTIMATED
+  DELIVERY_COMPLETED
+  PAYOUT_UNAVAILABLE
+}
+
+/// Draft until an administrator activates it. Activation does not charge anyone.
+model BigieCommissionPolicy {
+  id                     String                      @id @default(uuid())
+  service                BigieCommissionService
+  basis                  BigieCommissionBasis
+  countryCode            String?
+  originCountryCode      String?
+  destinationCountryCode String?
+  currency               String
+  percentageBps          Int                         @default(0)
+  fixedMinor             Int                         @default(0)
+  minimumMinor           Int?
+  maximumMinor           Int?
+  version                Int
+  status                 BigieCommissionPolicyStatus @default(DRAFT)
+  effectiveFrom          DateTime
+  createdById            String
+  activatedById          String?
+  activatedAt            DateTime?
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+
+  @@index([service, currency, status])
+}
+
+/// Frozen when a delivery price is agreed. Later policy edits do not rewrite it.
+model BigieFinancialSnapshot {
+  id                    String                 @id @default(uuid())
+  service               BigieCommissionService
+  customerId            String
+  helperId              String?
+  taskId                String?                @unique
+  bookingId             String?                @unique
+  purchaseId            String?                @unique
+  currency              String
+  customerDeliveryMinor Int
+  agreedServiceMinor    Int
+  productAmountMinor    Int                    @default(0)
+  policyId              String?
+  policyVersion         Int?
+  commissionMinor       Int?
+  grossEarningsMinor    Int?
+  providerFeeMinor      Int?
+  taxMinor              Int?
+  customerTotalMinor    Int
+  commissionStatus      String
+  estimate              Boolean                @default(true)
+  createdAt             DateTime               @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([helperId, createdAt])
+}
+
+model BigieEarning {
+  id                 String            @id @default(uuid())
+  snapshotId         String            @unique
+  helperId           String
+  customerId         String
+  currency           String
+  grossMinor         Int
+  commissionMinor    Int
+  netMinor           Int
+  stage              BigieEarningStage @default(ESTIMATED)
+  payoutAvailable    Boolean           @default(false)
+  financiallySettled Boolean           @default(false)
+  providerReference  String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([helperId, createdAt])
+  @@index([customerId, createdAt])
+}
+
+/// Readiness only. A row does not create a transfer.
+model BigiePayoutProvider {
+  id               String   @id @default(uuid())
+  countryCode      String
+  currency         String
+  providerCode     String
+  providerApproved Boolean  @default(false)
+  operational      Boolean  @default(false)
+  note             String?
+  createdById      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([countryCode, currency, providerCode])
+}
+

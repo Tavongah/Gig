@@ -1039,6 +1039,16 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
           taskId,
           offerId: offer.id
         });
+        const { recordAgreedSnapshot } = await import("./finance.service.js");
+        await recordAgreedSnapshot(tx, {
+          service: "SEND_AND_DELIVER",
+          customerId,
+          helperId: offer.helperId,
+          currency: offer.currency,
+          agreedServiceMinor: offer.amountCents,
+          taskId,
+          countryCode: stored.locationCountry
+        });
         return { task: await presentOwnedBigieTask(customerId, taskId, tx), acceptedHelperId: offer.helperId };
       },
       { timeout: 15000 }

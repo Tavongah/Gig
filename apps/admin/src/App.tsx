@@ -6,6 +6,7 @@ import { CrossBorderPanel } from "./CrossBorderPanel";
 import { CountryMarketsPanel } from "./CountryMarketsPanel";
 import { PurchaseAdminPanel } from "./PurchaseAdminPanel";
 import { ReadinessAdminPanel } from "./ReadinessAdminPanel";
+import { FinanceAdminPanel } from "./FinanceAdminPanel";
 import { TripAdminPanel } from "./TripAdminPanel";
 import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
 import {
@@ -78,7 +79,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "trips" | "purchases" | "readiness" | "cross-border" | "operations";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -556,6 +557,7 @@ export function App() {
               ["Trips", "trips"],
               ["Purchases", "purchases"],
               ["Readiness", "readiness"],
+              ["Finance", "finance"],
               ["Cross-Border Orders", "cross-border"],
               ["Operations", "operations"],
               ["Local Help", "gigs"]
@@ -763,6 +765,7 @@ export function App() {
         {activeTab === "trips" ? <TripAdminPanel apiRequest={apiRequest} /> : null}
         {activeTab === "purchases" ? <PurchaseAdminPanel apiRequest={apiRequest} /> : null}
         {activeTab === "readiness" ? <ReadinessAdminPanel apiRequest={apiRequest} /> : null}
+        {activeTab === "finance" ? <FinanceAdminPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
 

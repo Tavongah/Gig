@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+type ApiRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
+
+type PolicyRow = { id: string; service: string; status: string; version: number; currency: string; percentageBps: number; liveChargeEnabled: boolean };
+type SnapshotRow = { id: string; service: string; commissionStatus: string; customerTotalMinor: number; financiallySettled: boolean };
+type EarningRow = { id: string; stage: string; netMinor: number; payoutAvailable: boolean; financiallySettled: boolean };
+type ProviderRow = { id: string; countryCode: string; currency: string; providerCode: string; payoutAvailable: boolean; transferCreated: boolean };
+
+export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
+  const queryClient = useQueryClient();
+  const [service, setService] = useState("SEND_AND_DELIVER");
+  const [percentageBps, setPercentageBps] = useState("1500");
+  const policies = useQuery({
+    queryKey: ["admin-commission-policies"],
+    queryFn: () => apiRequest<{ policies: PolicyRow[] }>("/admin/commission-policies")
+  });
+  const snapshots = useQuery({
+    queryKey: ["admin-financial-snapshots"],
+    queryFn: () => apiRequest<{ snapshots: SnapshotRow[] }>("/admin/financial-snapshots")
+  });
+  const earnings = useQuery({
+    queryKey: ["admin-bigie-earnings"],
+    queryFn: () => apiRequest<{ earnings: EarningRow[] }>("/admin/bigie-earnings")
+  });
+  const providers = useQuery({
+    queryKey: ["admin-payout-readiness"],
+    queryFn: () => apiRequest<{ providers: ProviderRow[]; transferCreated: boolean }>("/admin/payout-readiness")
+  });
+  const createDraft = useMutation({
+    mutationFn: () =>
+      apiRequest("/admin/commission-policies", {
+        method: "POST",
+        body: JSON.stringify({
+          service,
+          basis: "PERCENTAGE",
+          currency: "usd",
+          percentageBps: Number(percentageBps),
+          version: (policies.data?.policies.length ?? 0) + 1,
+          effectiveFrom: new Date().toISOString()
+        })
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin-commission-policies"] })
+  });
+
+  return (
+    <section>
+      <h2>Pricing and earnings</h2>
+      <p>Draft policies and inspection only. This screen cannot mark a payment or payout successful, and it cannot turn on a live charge.</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          createDraft.mutate();
+        }}
+      >
+        <label>
+          Service
+          <input value={service} onChange={(event) => setService(event.target.value)} />
+        </label>
+        <label>
+          Percentage basis points
+          <input value={percentageBps} onChange={(event) => setPercentageBps(event.target.value)} />
+        </label>
+        <button type="submit">Save draft policy</button>
+      </form>
+      <h3>Policies</h3>
+      <ul>
+        {(policies.data?.policies ?? []).map((row) => (
+          <li key={row.id}>
+            {row.service} · v{row.version} · {row.status} · {row.percentageBps} bps {row.currency} · live charge {String(row.liveChargeEnabled)}
+          </li>
+        ))}
+      </ul>
+      <h3>Snapshots</h3>
+      <ul>
+        {(snapshots.data?.snapshots ?? []).map((row) => (
+          <li key={row.id}>
+            {row.service} · {row.commissionStatus} · total {row.customerTotalMinor} · settled {String(row.financiallySettled)}
+          </li>
+        ))}
+      </ul>
+      <h3>Earnings</h3>
+      <ul>
+        {(earnings.data?.earnings ?? []).map((row) => (
+          <li key={row.id}>
+            {row.stage} · net {row.netMinor} · payout available {String(row.payoutAvailable)} · settled {String(row.financiallySettled)}
+          </li>
+        ))}
+      </ul>
+      <h3>Payout readiness</h3>
+      <p>Transfers created: {String(providers.data?.transferCreated ?? false)}</p>
+      <ul>
+        {(providers.data?.providers ?? []).map((row) => (
+          <li key={row.id}>
+            {row.countryCode} {row.currency} {row.providerCode} · available {String(row.payoutAvailable)} · transfer {String(row.transferCreated)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

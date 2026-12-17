@@ -259,6 +259,8 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
       }
       await writeTaskAudit(tx, { actorId: customerId, action: "bigie.task.complete", taskId, status: "COMPLETED" });
       await completeTripParcel(tx, taskId);
+      const { markDeliveryCompleted } = await import("./finance.service.js");
+      await markDeliveryCompleted(tx, taskId);
       return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
     },
     { timeout: 15000 }

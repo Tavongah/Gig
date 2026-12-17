@@ -660,6 +660,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
               submittedAt={offer.submittedAt}
               transportMethod={offer.transportMethod}
               pricePosition={offer.pricePosition}
+              pricing={offer.pricing}
               onAccept={offer.status === "PROPOSED" && taskView.status === "OPEN_FOR_OFFERS" ? () => setAccepting(offer) : undefined}
             />
           </View>
