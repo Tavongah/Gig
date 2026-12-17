@@ -42,6 +42,11 @@ jobs:
       NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
+      - name: Keep production verification codes out of responses
+        run: |
+          grep -q 'env.NODE_ENV !== "production"' apps/api/src/modules/auth/verification.service.ts
+          grep -q 'env.NODE_ENV !== "production"' apps/api/src/lib/email.ts
+          grep -q 'production phone verification redaction is missing' deploy/digitalocean/scripts/deploy.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 20
