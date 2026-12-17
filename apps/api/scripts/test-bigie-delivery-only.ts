@@ -330,14 +330,22 @@ async function main() {
       headers: customerHeader,
       body: "{}"
     });
-    assert.equal(manualConfirm.status, 409);
-    assert.ok(manualConfirm.body?.code === "LOCATION_CONFIRM_REQUIRED" || manualConfirm.body?.code === "NO_BIGIE_AVAILABLE");
+    assert.equal(manualConfirm.status, 200, `${manualConfirm.body?.code ?? ""} ${manualConfirm.body?.error ?? ""}`);
+    assert.equal((manualConfirm.body?.task as Json).status, "OPEN_FOR_OFFERS");
+    assert.equal((manualConfirm.body?.task as Json).serviceability, "MANUAL");
+    assert.equal(JSON.stringify(manualConfirm.body?.task).includes("pickupPin"), false);
+    const manualSecrets = manualConfirm.body?.secrets as Json;
+    assert.equal(typeof manualSecrets.pickupPin, "string");
+    assert.equal(typeof manualSecrets.deliveryPin, "string");
     const manualRow = await prisma.bigieTask.findUniqueOrThrow({ where: { id: manualId } });
-    assert.equal(manualRow.status, "DRAFT");
+    assert.equal(manualRow.status, "OPEN_FOR_OFFERS");
     assert.equal(manualRow.category, "PICKUP");
     assert.equal(manualRow.locationLabel, "Mbare musika stall");
     assert.equal(manualRow.locationLat, null);
-    check("a manual address is saved and is not rejected as a non-delivery category");
+    assert.equal(manualRow.destinationLat, null);
+    const manualBoard = await call("/v1/bigie/helpers/jobs?limit=50", { headers: helperHeader });
+    assert.equal(((manualBoard.body?.jobs as Json[]) ?? []).some((job) => job.id === manualId), false);
+    check("a manual address is saved and is not rejected because coordinates are missing");
 
     const counter = await call(`/v1/bigie/tasks/${customerTaskId}/offers`, {
       method: "POST",

@@ -25,6 +25,7 @@ import { bigieTaskPlace, presentOwnedBigieTask } from "./bigie.service.js";
 import { requireApprovedHelper, requireHelperHistoricalRead } from "./helper.service.js";
 import { operationalMethods, assertVehicleEligibleForOffer } from "./eligibility.service.js";
 import { loadCustodySummary } from "./custody.service.js";
+import { walkingUnsuitable } from "./serviceability.js";
 
 /**
  * One row per helper per task. A still-PROPOSED offer on an OPEN task can be revised.
@@ -214,6 +215,12 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
     itemCategory: task.itemCategory,
     eligibleTransportMethods,
     customerOfferCents: task.customerOfferCents,
+    serviceability: task.serviceability,
+    timingMode: task.timingMode,
+    scheduledStart: task.scheduledStart?.toISOString() ?? null,
+    scheduledEnd: task.scheduledEnd?.toISOString() ?? null,
+    parcelQuantity: task.parcelQuantity,
+    fragile: task.fragile,
     myOffer: myOffer ? presentOffer(myOffer) : null
   };
 }
@@ -296,6 +303,14 @@ function presentKnown(
     handoverConfirmationMethod: custody?.handoverConfirmationMethod,
     acceptedVehicleId: task.acceptedVehicleId,
     acceptedVehicleNote: task.acceptedVehicleNote,
+    serviceability: task.serviceability,
+    timingMode: task.timingMode,
+    scheduledStart: task.scheduledStart?.toISOString() ?? null,
+    scheduledEnd: task.scheduledEnd?.toISOString() ?? null,
+    parcelQuantity: task.parcelQuantity,
+    fragile: task.fragile,
+    pickupConfirmation: task.pickupPin ? (task.pickupConfirmedAt ? "confirmed" : "required") : "not_required",
+    deliveryConfirmation: task.deliveryPin ? (task.deliveryConfirmedAt ? "confirmed" : "required") : "not_required",
     custodyEvents: custody?.events,
     ...(supportReviews?.length ? { supportReviews } : {})
   };
@@ -343,7 +358,12 @@ function jobForHelper(task: BigieTask, helperId: string, myOffer: OfferSnapshot 
   return presentKnown(task, phase);
 }
 
-function openWhere(helperId: string, cursor: Cursor | null, board: string): Prisma.BigieTaskWhereInput {
+function openWhere(
+  helperId: string,
+  cursor: Cursor | null,
+  board: string,
+  serviceability: "board" | "manual" = "board"
+): Prisma.BigieTaskWhereInput {
   return {
     AND: [
       { status: "OPEN_FOR_OFFERS" },
@@ -352,6 +372,9 @@ function openWhere(helperId: string, cursor: Cursor | null, board: string): Pris
       { locationCountry: board },
       { OR: [{ deliveryScope: null }, { deliveryScope: "LOCAL" }] },
       { OR: [{ destinationCountry: null }, { destinationCountry: board }] },
+      serviceability === "manual"
+        ? { serviceability: "MANUAL" }
+        : { OR: [{ serviceability: null }, { serviceability: "COORDINATE" }] },
       ...(cursor
         ? [
             {
@@ -432,10 +455,11 @@ async function writeOfferAudit(
   });
 }
 
-export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown }) {
+export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown; coverage?: unknown }) {
   await requireApprovedHelper(userId);
   const board = await boardCountryFor(userId);
   if (!board) return { jobs: [], nextCursor: null };
+  const manual = query.coverage === "manual";
   const approved = await operationalMethods(userId);
   const helper = await loadHelperForNewOffers(userId);
   const limit = parseLimit(query.limit);
@@ -446,7 +470,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
 
   for (let hop = 0; hop < 6 && jobs.length < limit; hop += 1) {
     const batch = await prisma.bigieTask.findMany({
-      where: openWhere(userId, scan, board),
+      where: openWhere(userId, scan, board, manual ? "manual" : "board"),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1
     });
@@ -455,7 +479,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
       scan = { createdAt: task.createdAt, id: task.id };
       if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
-      if (!helper || !helperCanSeeNewTask(helper, task)) continue;
+      if (!manual && (!helper || !helperCanSeeNewTask(helper, task))) continue;
       if (jobs.length === limit) {
         hasMore = true;
         break;
@@ -492,9 +516,11 @@ export async function getHelperJob(userId: string, taskId: string) {
     if (!board || !localTaskMatchesBoard(task, board)) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const eligible = methodsForHelper(task, await operationalMethods(userId));
     if (eligible.length === 0) throw new AppError("Request not found.", 404, "NOT_FOUND");
-    const helper = await loadHelperForNewOffers(userId);
-    if (!helper || !helperCanSeeNewTask(helper, task)) {
-      throw new AppError("Request not found.", 404, "NOT_FOUND");
+    if (task.serviceability !== "MANUAL") {
+      const helper = await loadHelperForNewOffers(userId);
+      if (!helper || !helperCanSeeNewTask(helper, task)) {
+        throw new AppError("Request not found.", 404, "NOT_FOUND");
+      }
     }
     const offer = await prisma.bigieOffer.findUnique({
       where: { taskId_helperId: { taskId: task.id, helperId: userId } },
@@ -625,6 +651,20 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (!eligible.includes(method)) {
         throw new AppError("That transport method is not approved for this request.", 409, "TRANSPORT_UNSUITABLE");
       }
+      if (
+        walkingUnsuitable({
+          method,
+          weightBand: task.weightBand,
+          pickupCity: task.locationCity,
+          destinationCity: task.destinationCity
+        })
+      ) {
+        throw new AppError("Walking can't cover this parcel or this journey.", 409, "WALKING_NOT_SUITABLE");
+      }
+      const manual = task.serviceability === "MANUAL";
+      if (manual && input.coverageConfirmed !== true) {
+        throw new AppError("Confirm that you can cover the pickup and the destination.", 409, "COVERAGE_CONFIRMATION_REQUIRED");
+      }
       const offerCoverage = await helperFulfillmentBlock(
         {
           helperId,
@@ -637,7 +677,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           destinationLatitude: task.destinationLat,
           destinationLongitude: task.destinationLng,
           assigning: false,
-          method
+          method,
+          manual
         },
         tx
       );
@@ -893,6 +934,16 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
         if (!methodsForHelper(stored, [offer.transportMethod]).includes(offer.transportMethod)) {
           throw new AppError("That transport method does not fit this request.", 409, "TRANSPORT_UNSUITABLE");
         }
+        if (
+          walkingUnsuitable({
+            method: offer.transportMethod,
+            weightBand: stored.weightBand,
+            pickupCity: stored.locationCity,
+            destinationCity: stored.destinationCity
+          })
+        ) {
+          throw new AppError("Walking can't cover this parcel or this journey.", 409, "WALKING_NOT_SUITABLE");
+        }
         const vehicle = await assertVehicleEligibleForOffer(tx, {
           userId: offer.helperId,
           method: offer.transportMethod,
@@ -909,11 +960,36 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
             longitude: stored.locationLng,
             destinationLatitude: stored.destinationLat,
             destinationLongitude: stored.destinationLng,
-            assigning: true,
-            method: offer.transportMethod
+            assigning: !(
+              stored.timingMode === "SCHEDULED" &&
+              stored.scheduledStart != null &&
+              stored.scheduledStart.getTime() > Date.now()
+            ),
+            method: offer.transportMethod,
+            manual: stored.serviceability === "MANUAL"
           },
           tx
         );
+        if (
+          stored.timingMode === "SCHEDULED" &&
+          stored.scheduledStart &&
+          stored.scheduledEnd
+        ) {
+          const clash = await tx.bigieTask.findFirst({
+            where: {
+              acceptedHelperId: offer.helperId,
+              id: { not: taskId },
+              status: { in: ["OFFER_ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_CONFIRMATION"] },
+              timingMode: "SCHEDULED",
+              scheduledStart: { lt: stored.scheduledEnd },
+              scheduledEnd: { gt: stored.scheduledStart }
+            },
+            select: { id: true }
+          });
+          if (clash) {
+            throw new AppError("That Bigie already has a delivery in this pickup window.", 409, "SCHEDULE_CONFLICT");
+          }
+        }
         if (acceptCoverage) {
           throw new AppError(
             acceptCoverage,

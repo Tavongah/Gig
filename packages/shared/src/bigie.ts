@@ -531,6 +531,12 @@ export const bigiePatchSchema = z
     preferredMethod: z.enum(BIGIE_TRANSPORT_METHODS).nullable().optional(),
     recommendTransport: z.boolean().nullable().optional(),
     customerOfferCents: z.number().int().min(BIGIE_MIN_OFFER_CENTS).max(BIGIE_MAX_OFFER_CENTS).optional(),
+    timingMode: z.enum(["ASAP", "SCHEDULED"]).optional(),
+    scheduledStart: z.string().datetime().nullable().optional(),
+    scheduledEnd: z.string().datetime().nullable().optional(),
+    parcelQuantity: z.number().int().min(1).max(99).nullable().optional(),
+    declaredValueCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
+    fragile: z.boolean().nullable().optional(),
     transcript: z.array(bigieTranscriptInputSchema).max(30).optional()
   })
   .strict();
@@ -642,7 +648,8 @@ export const bigieOfferCreateSchema = z
     transportMethod: z.enum(BIGIE_TRANSPORT_METHODS).optional(),
     selectedVehicleId: z.string().uuid().optional(),
     kind: z.enum(["MATCH", "COUNTER"]).optional(),
-    expectedRevision: z.number().int().positive().max(1_000_000).optional()
+    expectedRevision: z.number().int().positive().max(1_000_000).optional(),
+    coverageConfirmed: z.boolean().optional()
   })
   .strict();
 

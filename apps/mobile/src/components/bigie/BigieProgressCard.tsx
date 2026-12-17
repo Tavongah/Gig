@@ -66,6 +66,16 @@ export function BigieProgressCard({
       {task.confirmedPriceCents != null || awaiting || completed ? (
         <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>
       ) : null}
+      {task.timingMode === "SCHEDULED" && task.scheduledStart && task.scheduledEnd ? (
+        <Text className="text-sm leading-5 text-muted">
+          Pickup window {new Date(task.scheduledStart).toLocaleString()} to {new Date(task.scheduledEnd).toLocaleString()}
+        </Text>
+      ) : null}
+      {task.serviceability === "MANUAL" ? (
+        <Text className="text-sm leading-5 text-muted">A Bigie confirms they can cover both places before taking this delivery.</Text>
+      ) : null}
+      {task.pickupConfirmedAt ? <Text className="text-sm leading-5 text-muted">Pickup confirmed</Text> : null}
+      {task.deliveryConfirmedAt ? <Text className="text-sm leading-5 text-muted">Delivery confirmed</Text> : null}
       {reviewRecorded ? <Text className="text-sm leading-5 text-muted">{BIGIE_REVIEW_RECORDED_COPY}</Text> : null}
       {needsSupport && !reviewRecorded ? <Text className="text-sm leading-5 text-muted">{BIGIE_SUPPORT_REVIEW_COPY}</Text> : null}
       <BigieSupportStatus reviews={task.supportReviews} />

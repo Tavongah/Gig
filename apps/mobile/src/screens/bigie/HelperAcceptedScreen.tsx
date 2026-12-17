@@ -53,6 +53,7 @@ export function HelperAcceptedScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<null | { id: string; action: "start" | "finish" }>(null);
   const [providerNote, setProviderNote] = useState("");
+  const [pins, setPins] = useState<Record<string, string>>({});
   const me = useQuery({
     queryKey: ["bigie-helper-me", session?.user.id],
     enabled: Boolean(session && enabled),
@@ -173,6 +174,57 @@ export function HelperAcceptedScreen({ navigation }: Props) {
                     </>
                   ) : null}
                   {task.preferredTime ? <Text className="text-sm text-muted">{task.preferredTime}</Text> : null}
+                  {task.timingMode === "SCHEDULED" ? <Text className="text-sm text-muted">Scheduled pickup</Text> : null}
+                  {task.pickupConfirmation === "confirmed" ? <Text className="text-sm text-muted">Pickup confirmed</Text> : null}
+                  {task.deliveryConfirmation === "confirmed" ? <Text className="text-sm text-muted">Delivery confirmed</Text> : null}
+                  {approved && (task.pickupConfirmation === "required" || task.deliveryConfirmation === "required") ? (
+                    <FormInput
+                      label="Pickup or delivery code"
+                      value={pins[task.id] ?? ""}
+                      onChangeText={(value) => setPins((current) => ({ ...current, [task.id]: value }))}
+                      keyboardType="number-pad"
+                    />
+                  ) : null}
+                  {approved && task.pickupConfirmation === "required" ? (
+                    <AppButton
+                      label="Confirm pickup"
+                      onPress={() => {
+                        if (!session) return;
+                        setBusyId(task.id);
+                        setError(null);
+                        void api
+                          .bigieConfirmPickup(session.token, task.id, pins[task.id] ?? "")
+                          .then(async () => {
+                            setPins((current) => ({ ...current, [task.id]: "" }));
+                            await list.refetch();
+                          })
+                          .catch((err: unknown) => setError(err instanceof Error ? err.message : "That pickup code was not accepted."))
+                          .finally(() => setBusyId(null));
+                      }}
+                      loading={busy}
+                      disabled={busyId != null}
+                    />
+                  ) : null}
+                  {approved && task.deliveryConfirmation === "required" ? (
+                    <AppButton
+                      label="Confirm delivery"
+                      onPress={() => {
+                        if (!session) return;
+                        setBusyId(task.id);
+                        setError(null);
+                        void api
+                          .bigieConfirmDelivery(session.token, task.id, pins[task.id] ?? "")
+                          .then(async () => {
+                            setPins((current) => ({ ...current, [task.id]: "" }));
+                            await list.refetch();
+                          })
+                          .catch((err: unknown) => setError(err instanceof Error ? err.message : "That delivery code was not accepted."))
+                          .finally(() => setBusyId(null));
+                      }}
+                      loading={busy}
+                      disabled={busyId != null}
+                    />
+                  ) : null}
                   <BigieSupportStatus reviews={task.supportReviews} />
                   {task.status === "IN_PROGRESS" || task.status === "AWAITING_CUSTOMER_CONFIRMATION" ? (
                     <View className="gap-2">
@@ -220,7 +272,7 @@ export function HelperAcceptedScreen({ navigation }: Props) {
                       <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
                     </View>
                   ) : null}
-                  {approved && task.status === "OFFER_ACCEPTED" ? (
+                  {approved && task.status === "OFFER_ACCEPTED" && task.pickupConfirmation !== "required" ? (
                     <AppButton label="Start Task" onPress={() => void run(task.id, "start")} loading={busy} disabled={busyId != null} />
                   ) : null}
                   {approved && task.status === "IN_PROGRESS" && bigieHasOpenCancelAfterStart(task.supportReviews) ? (
@@ -229,7 +281,7 @@ export function HelperAcceptedScreen({ navigation }: Props) {
                   {approved && task.status === "IN_PROGRESS" && bigieHasOpenCancelAfterStart(task.supportReviews) ? (
                     <Text className="text-sm leading-5 text-muted">{BIGIE_CANCEL_PROGRESS_POLICY_COPY}</Text>
                   ) : null}
-                  {approved && task.status === "IN_PROGRESS" ? (
+                  {approved && task.status === "IN_PROGRESS" && task.deliveryConfirmation !== "required" ? (
                     <AppButton
                       label="Report Task Finished"
                       onPress={() => void run(task.id, "finish")}

@@ -28,6 +28,26 @@ const ACTIVE_TASK: BigieTaskStatus[] = [
   BigieTaskStatus.AWAITING_CUSTOMER_CONFIRMATION
 ];
 
+/** A future scheduled acceptance does not take the Bigie's immediate availability. */
+function immediateBigieOccupancy(userIds: string[]): Prisma.BigieTaskWhereInput {
+  const now = new Date();
+  return {
+    acceptedHelperId: { in: userIds },
+    OR: [
+      { status: { in: [BigieTaskStatus.IN_PROGRESS, BigieTaskStatus.AWAITING_CUSTOMER_CONFIRMATION] } },
+      {
+        status: BigieTaskStatus.OFFER_ACCEPTED,
+        OR: [
+          { timingMode: null },
+          { timingMode: { not: "SCHEDULED" } },
+          { scheduledStart: null },
+          { scheduledStart: { lte: now } }
+        ]
+      }
+    ]
+  };
+}
+
 const BUSY_GIG: GigStatus[] = [
   GigStatus.WORKER_SELECTED,
   GigStatus.WORKER_ASSIGNED,
@@ -207,7 +227,7 @@ export async function listEligibleBigies(
     pool === "courier"
       ? Promise.resolve([] as Array<{ acceptedHelperId: string | null }>)
       : db.bigieTask.findMany({
-          where: { acceptedHelperId: { in: ids }, status: { in: ACTIVE_TASK } },
+          where: immediateBigieOccupancy(ids),
           select: { acceptedHelperId: true }
         }),
     pool === "bigie"
@@ -321,11 +341,20 @@ export async function helperFulfillmentBlock(
     assigning?: boolean;
     method?: string | null;
     pickup?: boolean;
+    /** A written address has no coordinates. The Bigie must already have confirmed coverage. */
+    manual?: boolean;
   },
   db: Db = prisma
 ): Promise<string | null> {
   if (input.pickup) return null;
   if (input.helperId === input.customerId) return NO_BIGIE_AVAILABLE_COPY;
+  if (input.manual) {
+    const bigies = await listEligibleBigies(db, input.customerId, "bigie");
+    const helper = bigies.find((row) => row.userId === input.helperId);
+    if (!helper) return NO_BIGIE_AVAILABLE_COPY;
+    if (input.assigning && !helper.free) return NO_BIGIE_AVAILABLE_COPY;
+    return null;
+  }
   const stops = journeyStops({
     latitude: finite(input.latitude),
     longitude: finite(input.longitude),
@@ -412,7 +441,7 @@ export async function activeWorkUserIds(userIds: string[], db: Db = prisma, exce
       select: { assignedWorkerId: true }
     }),
     db.bigieTask.findMany({
-      where: { acceptedHelperId: { in: userIds }, status: { in: ACTIVE_TASK } },
+      where: immediateBigieOccupancy(userIds),
       select: { acceptedHelperId: true }
     })
   ]);

@@ -21,7 +21,16 @@ import { confirmBigieTask, createBigieDraft, getOwnBigieTask, listOwnBigieTasks,
 import { applyForHelper, getMyHelperProfile } from "./helper.service.js";
 import { applyForTransport } from "./transport.service.js";
 import { acceptBigieOffer, getHelperJob, listAcceptedHelperTasks, listHelperJobs, listMyOffers, submitBigieOffer } from "./offer.service.js";
-import { cancelBigieTask, confirmBigieCompletion, disagreeBigieCompletion, finishBigieTask, startBigieTask } from "./task-lifecycle.service.js";
+import {
+  cancelBigieTask,
+  confirmBigieCompletion,
+  confirmBigieDeliveryPin,
+  confirmBigiePickupPin,
+  disagreeBigieCompletion,
+  finishBigieTask,
+  regenerateBigiePins,
+  startBigieTask
+} from "./task-lifecycle.service.js";
 import { listMyVehicles, registerVehicle } from "./vehicle.service.js";
 import { listMyDocuments, streamDocument, uploadTransportDocument } from "./document.service.js";
 import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js";
@@ -94,8 +103,8 @@ bigieRouter.patch("/tasks/:id", ...requireCustomer, validateBody(bigiePatchSchem
 
 bigieRouter.post("/tasks/:id/confirm", ...requireCustomer, requireBigieRateLimit("task_confirm"), async (req, res, next) => {
   try {
-    const task = await confirmBigieTask(req.auth!.userId, String(req.params.id));
-    res.json({ task });
+    const confirmed = await confirmBigieTask(req.auth!.userId, String(req.params.id));
+    res.json(confirmed);
   } catch (error) {
     next(error);
   }
@@ -159,7 +168,11 @@ bigieRouter.get("/helpers/accepted", ...requireProvider, async (req, res, next) 
 
 bigieRouter.get("/helpers/jobs", ...requireProvider, async (req, res, next) => {
   try {
-    const jobs = await listHelperJobs(req.auth!.userId, { limit: req.query.limit, cursor: req.query.cursor });
+    const jobs = await listHelperJobs(req.auth!.userId, {
+      limit: req.query.limit,
+      cursor: req.query.cursor,
+      coverage: req.query.coverage
+    });
     res.json(jobs);
   } catch (error) {
     next(error);
@@ -206,6 +219,35 @@ bigieRouter.post("/tasks/:id/finish", ...requireProvider, async (req, res, next)
   try {
     const task = await finishBigieTask(req.auth!.userId, String(req.params.id));
     res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+const pinSchema = z.object({ pin: z.string().trim().regex(/^\d{4}$/) }).strict();
+
+bigieRouter.post("/tasks/:id/pickup-pin", ...requireProvider, validateBody(pinSchema), async (req, res, next) => {
+  try {
+    const task = await confirmBigiePickupPin(req.auth!.userId, String(req.params.id), req.body.pin);
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/delivery-pin", ...requireProvider, validateBody(pinSchema), async (req, res, next) => {
+  try {
+    const task = await confirmBigieDeliveryPin(req.auth!.userId, String(req.params.id), req.body.pin);
+    res.json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/pins/regenerate", ...requireCustomer, async (req, res, next) => {
+  try {
+    const secrets = await regenerateBigiePins(req.auth!.userId, String(req.params.id));
+    res.json(secrets);
   } catch (error) {
     next(error);
   }

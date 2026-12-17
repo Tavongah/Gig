@@ -2,10 +2,14 @@ import { Prisma, type BigieSupportReview } from "@prisma/client";
 import {
   BIGIE_CANCEL_CONFIRM_FREEZE_COPY,
   BIGIE_CANCEL_FINISH_FREEZE_COPY,
-  BIGIE_REVIEW_RECORDED_COPY
+  BIGIE_REVIEW_RECORDED_COPY,
+  DELIVERY_PIN_LOCK_MINUTES,
+  DELIVERY_PIN_MAX_ATTEMPTS
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { getDeliveryPinLockMinutes, getDeliveryPinMaxAttempts } from "../../lib/production-guards.js";
+import { bigiePinMatches, issueBigiePins } from "./bigie-pins.js";
 import { presentOwnedBigieTask } from "./bigie.service.js";
 import { presentAcceptedHelperTask } from "./offer.service.js";
 import { ensureOpenSupportReview, presentCustomerSupportReview } from "./support-review.service.js";
@@ -115,6 +119,13 @@ export async function startBigieTask(helperId: string, taskId: string) {
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
       await assertActiveHelper(tx, helperId);
       if (task.status === "IN_PROGRESS") return { task: await helperView(tx, taskId) };
+      const pins = await tx.bigieTask.findUnique({
+        where: { id: taskId },
+        select: { pickupPin: true, pickupConfirmedAt: true }
+      });
+      if (pins?.pickupPin && !pins.pickupConfirmedAt) {
+        throw new AppError("Enter the pickup code from the customer.", 409, "PICKUP_PIN_REQUIRED");
+      }
       if (task.status !== "OFFER_ACCEPTED") mismatch();
 
       const moved = await tx.bigieTask.updateMany({
@@ -142,6 +153,13 @@ export async function finishBigieTask(helperId: string, taskId: string) {
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
       await assertActiveHelper(tx, helperId);
       if (task.status === "AWAITING_CUSTOMER_CONFIRMATION") return { task: await helperView(tx, taskId) };
+      const pins = await tx.bigieTask.findUnique({
+        where: { id: taskId },
+        select: { deliveryPin: true, deliveryConfirmedAt: true }
+      });
+      if (pins?.deliveryPin && !pins.deliveryConfirmedAt) {
+        throw new AppError("Enter the delivery code from the recipient.", 409, "DELIVERY_PIN_REQUIRED");
+      }
       if (task.status !== "IN_PROGRESS") mismatch();
       await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_FINISH_FREEZE_COPY);
 
@@ -174,6 +192,13 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
       const task = await lockTask(tx, taskId);
       if (!task || task.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (task.status === "COMPLETED") return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
+      const pins = await tx.bigieTask.findUnique({
+        where: { id: taskId },
+        select: { deliveryPin: true, deliveryConfirmedAt: true }
+      });
+      if (pins?.deliveryPin && !pins.deliveryConfirmedAt) {
+        throw new AppError("Delivery confirmation is still required.", 409, "DELIVERY_CONFIRMATION_REQUIRED");
+      }
       if (task.status !== "AWAITING_CUSTOMER_CONFIRMATION") mismatch();
       await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_CONFIRM_FREEZE_COPY);
 
@@ -314,4 +339,167 @@ export async function cancelBigieTask(customerId: string, taskId: string, reason
     },
     { timeout: 15000 }
   );
+}
+
+function assertPinUnlocked(lockedUntil: Date | null, kind: "pickup" | "delivery") {
+  if (lockedUntil && lockedUntil.getTime() > Date.now()) {
+    throw new AppError(
+      `Too many failed ${kind} verification attempts. Try again later.`,
+      429,
+      kind === "pickup" ? "PICKUP_PIN_LOCKED" : "DELIVERY_PIN_LOCKED"
+    );
+  }
+}
+
+async function notePinFailure(
+  tx: Prisma.TransactionClient,
+  taskId: string,
+  kind: "pickup" | "delivery",
+  currentFails: number
+) {
+  const maxAttempts = getDeliveryPinMaxAttempts(DELIVERY_PIN_MAX_ATTEMPTS);
+  const lockMinutes = getDeliveryPinLockMinutes(DELIVERY_PIN_LOCK_MINUTES);
+  const nextFails = currentFails + 1;
+  const locked = nextFails >= maxAttempts;
+  const lockedUntil = locked ? new Date(Date.now() + lockMinutes * 60_000) : null;
+  await tx.bigieTask.update({
+    where: { id: taskId },
+    data:
+      kind === "pickup"
+        ? { pickupPinFailCount: nextFails, ...(locked ? { pickupPinLockedUntil: lockedUntil } : {}) }
+        : { deliveryPinFailCount: nextFails, ...(locked ? { deliveryPinLockedUntil: lockedUntil } : {}) }
+  });
+  if (locked) {
+    return {
+      message: `Too many failed ${kind} verification attempts. Verification is temporarily locked.`,
+      status: 429,
+      code: kind === "pickup" ? "PICKUP_PIN_LOCKED" : "DELIVERY_PIN_LOCKED"
+    };
+  }
+  return {
+    message: "That code is not correct.",
+    status: 400,
+    code: kind === "pickup" ? "PICKUP_PIN_INVALID" : "DELIVERY_PIN_INVALID"
+  };
+}
+
+export async function confirmBigiePickupPin(helperId: string, taskId: string, pin: string) {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const task = await lockTask(tx, taskId);
+      if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+      await assertActiveHelper(tx, helperId);
+      const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
+      if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
+      if (row.pickupConfirmedAt) return { task: await helperView(tx, taskId) };
+      if (task.status !== "OFFER_ACCEPTED") mismatch();
+      if (!row.pickupPin) throw new AppError("This request does not use a pickup code.", 409, "PIN_NOT_ISSUED");
+      assertPinUnlocked(row.pickupPinLockedUntil, "pickup");
+      if (!bigiePinMatches(row.pickupPin, pin, taskId)) {
+        return { failure: await notePinFailure(tx, taskId, "pickup", row.pickupPinFailCount) };
+      }
+      const moved = await tx.bigieTask.updateMany({
+        where: { id: taskId, acceptedHelperId: helperId, status: "OFFER_ACCEPTED", pickupConfirmedAt: null },
+        data: {
+          status: "IN_PROGRESS",
+          startedAt: new Date(),
+          pickupConfirmedAt: new Date(),
+          pickupPinFailCount: 0,
+          pickupPinLockedUntil: null
+        }
+      });
+      if (moved.count !== 1) {
+        const current = await tx.bigieTask.findUnique({ where: { id: taskId } });
+        if (current?.pickupConfirmedAt && current.acceptedHelperId === helperId) {
+          return { task: await helperView(tx, taskId) };
+        }
+        mismatch();
+      }
+      await writeTaskAudit(tx, { actorId: helperId, action: "bigie.task.pickup_confirm", taskId, status: "IN_PROGRESS" });
+      return { task: await helperView(tx, taskId) };
+    },
+    { timeout: 15000 }
+  );
+  if ("failure" in result && result.failure) {
+    throw new AppError(result.failure.message, result.failure.status, result.failure.code);
+  }
+  return result;
+}
+
+export async function confirmBigieDeliveryPin(helperId: string, taskId: string, pin: string) {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const task = await lockTask(tx, taskId);
+      if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+      await assertActiveHelper(tx, helperId);
+      const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
+      if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
+      if (row.deliveryConfirmedAt) return { task: await helperView(tx, taskId) };
+      if (task.status !== "IN_PROGRESS") mismatch();
+      await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_FINISH_FREEZE_COPY);
+      if (row.pickupPin && !row.pickupConfirmedAt) {
+        throw new AppError("Confirm pickup before delivery.", 409, "PICKUP_CONFIRMATION_REQUIRED");
+      }
+      if (!row.deliveryPin) throw new AppError("This request does not use a delivery code.", 409, "PIN_NOT_ISSUED");
+      assertPinUnlocked(row.deliveryPinLockedUntil, "delivery");
+      if (!bigiePinMatches(row.deliveryPin, pin, taskId)) {
+        return { failure: await notePinFailure(tx, taskId, "delivery", row.deliveryPinFailCount) };
+      }
+      const moved = await tx.bigieTask.updateMany({
+        where: { id: taskId, acceptedHelperId: helperId, status: "IN_PROGRESS", deliveryConfirmedAt: null },
+        data: {
+          status: "AWAITING_CUSTOMER_CONFIRMATION",
+          helperFinishedAt: new Date(),
+          deliveryConfirmedAt: new Date(),
+          deliveryPinFailCount: 0,
+          deliveryPinLockedUntil: null
+        }
+      });
+      if (moved.count !== 1) {
+        const current = await tx.bigieTask.findUnique({ where: { id: taskId } });
+        if (current?.deliveryConfirmedAt && current.acceptedHelperId === helperId) {
+          return { task: await helperView(tx, taskId) };
+        }
+        mismatch();
+      }
+      await writeTaskAudit(tx, {
+        actorId: helperId,
+        action: "bigie.task.delivery_confirm",
+        taskId,
+        status: "AWAITING_CUSTOMER_CONFIRMATION"
+      });
+      return { task: await helperView(tx, taskId) };
+    },
+    { timeout: 15000 }
+  );
+  if ("failure" in result && result.failure) {
+    throw new AppError(result.failure.message, result.failure.status, result.failure.code);
+  }
+  return result;
+}
+
+export async function regenerateBigiePins(customerId: string, taskId: string) {
+  return prisma.$transaction(async (tx) => {
+    const task = await lockTask(tx, taskId);
+    if (!task || task.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
+    if (!row?.pickupPin || !row.deliveryPin) {
+      throw new AppError("This request does not use delivery codes.", 409, "PIN_NOT_ISSUED");
+    }
+    if (row.pickupConfirmedAt) throw new AppError("Pickup is already confirmed.", 409, "PICKUP_ALREADY_CONFIRMED");
+    if (task.status !== "OPEN_FOR_OFFERS" && task.status !== "OFFER_ACCEPTED") mismatch();
+    const pins = issueBigiePins(taskId);
+    await tx.bigieTask.update({
+      where: { id: taskId },
+      data: {
+        pickupPin: pins.pickupHash,
+        deliveryPin: pins.deliveryHash,
+        pickupPinFailCount: 0,
+        deliveryPinFailCount: 0,
+        pickupPinLockedUntil: null,
+        deliveryPinLockedUntil: null
+      }
+    });
+    return { secrets: { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin } };
+  });
 }

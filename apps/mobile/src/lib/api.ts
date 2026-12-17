@@ -1962,7 +1962,11 @@ export const api = {
     request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(patch) }, token),
 
   bigieConfirmTask: (token: string, taskId: string) =>
-    request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}/confirm`, { method: "POST", body: JSON.stringify({}) }, token),
+    request<{ task: BigieTaskDto; secrets: { pickupPin: string; deliveryPin: string } | null }>(
+      `/bigie/tasks/${taskId}/confirm`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
 
   bigieListTasks: (token: string) => request<{ tasks: BigieTaskDto[] }>("/bigie/tasks", {}, token),
 
@@ -1973,12 +1977,17 @@ export const api = {
 
   bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null }>("/bigie/helpers/me", {}, token),
 
-  bigieHelperJobs: (token: string, cursor?: string | null) =>
-    request<{ jobs: BigieJobDto[]; nextCursor: string | null }>(
-      `/bigie/helpers/jobs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+  bigieHelperJobs: (token: string, cursor?: string | null, coverage?: "manual") => {
+    const params = new URLSearchParams();
+    if (cursor) params.set("cursor", cursor);
+    if (coverage) params.set("coverage", coverage);
+    const query = params.toString();
+    return request<{ jobs: BigieJobDto[]; nextCursor: string | null }>(
+      `/bigie/helpers/jobs${query ? `?${query}` : ""}`,
       {},
       token
-    ),
+    );
+  },
 
   bigieHelperJob: (token: string, taskId: string) =>
     request<{ job: BigieJobDto }>(`/bigie/helpers/jobs/${taskId}`, {}, token),
@@ -1988,7 +1997,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2000,7 +2009,8 @@ export const api = {
           ...(transportMethod ? { transportMethod } : {}),
           ...(extra?.kind ? { kind: extra.kind } : {}),
           ...(extra?.expectedRevision != null ? { expectedRevision: extra.expectedRevision } : {}),
-          ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {})
+          ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {}),
+          ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {})
         })
       },
       token
@@ -2071,6 +2081,12 @@ export const api = {
 
   bigieFinishTask: (token: string, taskId: string) =>
     request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/finish`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieConfirmPickup: (token: string, taskId: string, pin: string) =>
+    request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/pickup-pin`, { method: "POST", body: JSON.stringify({ pin }) }, token),
+
+  bigieConfirmDelivery: (token: string, taskId: string, pin: string) =>
+    request<{ task: BigieJobDto }>(`/bigie/tasks/${taskId}/delivery-pin`, { method: "POST", body: JSON.stringify({ pin }) }, token),
 
   bigieConfirmCompletion: (token: string, taskId: string) =>
     request<{ task: BigieTaskDto }>(
@@ -2211,6 +2227,14 @@ export interface BigieJobDto {
   handoverConfirmationMethod?: string;
   acceptedVehicleNote?: string;
   supportReviews?: Array<{ id: string; reason: string; status: "OPEN" | "RESOLVED" }>;
+  serviceability?: string | null;
+  timingMode?: string | null;
+  scheduledStart?: string | null;
+  scheduledEnd?: string | null;
+  parcelQuantity?: number | null;
+  fragile?: boolean | null;
+  pickupConfirmation?: "not_required" | "required" | "confirmed";
+  deliveryConfirmation?: "not_required" | "required" | "confirmed";
 }
 
 export type BigieSupportLifecycleDto = {
@@ -2258,6 +2282,15 @@ export interface BigieTaskDto {
     lng?: number | null;
   } | null;
   destination: BigieTaskDto["location"];
+  serviceability?: string | null;
+  timingMode?: string | null;
+  scheduledStart?: string | null;
+  scheduledEnd?: string | null;
+  parcelQuantity?: number | null;
+  declaredValueCents?: number | null;
+  fragile?: boolean | null;
+  pickupConfirmedAt?: string | null;
+  deliveryConfirmedAt?: string | null;
   idempotencyKey: string;
   confirmedPriceCents: number | null;
   customerOfferCents?: number | null;

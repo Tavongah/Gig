@@ -20,8 +20,10 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
+import { issueBigiePins } from "./bigie-pins.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
+import { classifyServiceability, scheduleFields } from "./serviceability.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
 import { loadCustodySummary } from "./custody.service.js";
 
@@ -116,6 +118,15 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     location: placeFrom(task, "location"),
     destination: placeFrom(task, "destination"),
     deliveryScope: task.deliveryScope,
+    serviceability: task.serviceability,
+    timingMode: task.timingMode,
+    scheduledStart: task.scheduledStart?.toISOString() ?? null,
+    scheduledEnd: task.scheduledEnd?.toISOString() ?? null,
+    parcelQuantity: task.parcelQuantity,
+    declaredValueCents: task.declaredValueCents,
+    fragile: task.fragile,
+    pickupConfirmedAt: task.pickupConfirmedAt?.toISOString() ?? null,
+    deliveryConfirmedAt: task.deliveryConfirmedAt?.toISOString() ?? null,
     idempotencyKey: task.idempotencyKey,
     confirmedPriceCents: task.confirmedPriceCents ?? null,
     acceptedOfferId: task.acceptedOfferId ?? null,
@@ -316,6 +327,28 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
       if (cents == null) throw new AppError("Enter how much you would like to pay.", 400, "INVALID_AMOUNT");
       data.customerOfferCents = cents;
     }
+    if (patch.parcelQuantity !== undefined) data.parcelQuantity = patch.parcelQuantity;
+    if (patch.declaredValueCents !== undefined) data.declaredValueCents = patch.declaredValueCents;
+    if (patch.fragile !== undefined) data.fragile = patch.fragile;
+    if (patch.timingMode !== undefined || patch.scheduledStart !== undefined || patch.scheduledEnd !== undefined) {
+      const mode = (patch.timingMode ?? task.timingMode) === "SCHEDULED" ? "SCHEDULED" : "ASAP";
+      if (mode === "ASAP") {
+        data.timingMode = "ASAP";
+        data.scheduledStart = null;
+        data.scheduledEnd = null;
+      } else {
+        const startValue = patch.scheduledStart !== undefined ? patch.scheduledStart : task.scheduledStart;
+        const endValue = patch.scheduledEnd !== undefined ? patch.scheduledEnd : task.scheduledEnd;
+        const start = startValue ? new Date(startValue) : null;
+        const end = endValue ? new Date(endValue) : null;
+        if ((startValue && (!start || Number.isNaN(start.getTime()))) || (endValue && (!end || Number.isNaN(end.getTime())))) {
+          throw new AppError("Choose a pickup window with a start and an end.", 400, "SCHEDULE_INVALID");
+        }
+        data.timingMode = "SCHEDULED";
+        data.scheduledStart = start;
+        data.scheduledEnd = end;
+      }
+    }
     if (patch.location !== undefined) Object.assign(data, placeColumns("location", patch.location));
     if (patch.destination !== undefined) Object.assign(data, placeColumns("destination", patch.destination));
 
@@ -358,7 +391,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         where: { id: task.id, customerId },
         include: taskInclude
       });
-      return presentBigieTask(current, true);
+      return { task: presentBigieTask(current, true), secrets: null };
     }
     if (task.status !== "DRAFT") {
       throw new AppError("This request can no longer be confirmed.", 409, "INVALID_STATUS_TRANSITION");
@@ -398,23 +431,36 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
     }
 
+    if (task.timingMode === "SCHEDULED") {
+      const window = scheduleFields({
+        timingMode: task.timingMode,
+        scheduledStart: task.scheduledStart,
+        scheduledEnd: task.scheduledEnd
+      });
+      if ("error" in window) throw new AppError(window.error, 400, "SCHEDULE_INVALID");
+    }
+
     const location = placeFrom(task, "location");
     const destination = placeFrom(task, "destination");
-    const coverage = await fulfillmentBlock(
-      {
-        deliveryLabel: [location?.label, location?.city, destination?.label, destination?.city].filter(Boolean).join(", "),
-        latitude: location?.lat,
-        longitude: location?.lng,
-        destinationLatitude: destination?.lat,
-        destinationLongitude: destination?.lng,
-        excludeUserId: customerId,
-        pool: "bigie"
-      },
-      tx
-    );
-    if (coverage) {
-      throw new AppError(coverage, 409, coverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED");
+    const serviceability = classifyServiceability(location, destination);
+    if (serviceability !== "MANUAL") {
+      const coverage = await fulfillmentBlock(
+        {
+          deliveryLabel: [location?.label, location?.city, destination?.label, destination?.city].filter(Boolean).join(", "),
+          latitude: location?.lat,
+          longitude: location?.lng,
+          destinationLatitude: destination?.lat,
+          destinationLongitude: destination?.lng,
+          excludeUserId: customerId,
+          pool: "bigie"
+        },
+        tx
+      );
+      if (coverage) {
+        throw new AppError(coverage, 409, coverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED");
+      }
     }
+    const pins = issueBigiePins(task.id);
 
     const existingEntries = await tx.bigieTranscriptEntry.count({ where: { taskId: task.id } });
     if (existingEntries + 1 > bigieMaxTranscriptEntries()) {
@@ -427,6 +473,9 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         status: "OPEN_FOR_OFFERS",
         confirmedAt: new Date(),
         deliveryScope: "LOCAL",
+        serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
+        pickupPin: pins.pickupHash,
+        deliveryPin: pins.deliveryHash,
         goodsMovement: bigieLooksLikeGoodsMovement({
           category: task.category,
           itemCategory: task.itemCategory,
@@ -443,7 +492,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         where: { id: task.id, customerId },
         include: taskInclude
       });
-      if (current?.status === "OPEN_FOR_OFFERS") return presentBigieTask(current, true);
+      if (current?.status === "OPEN_FOR_OFFERS") return { task: presentBigieTask(current, true), secrets: null };
       throw new AppError("This request can no longer be confirmed.", 409, "INVALID_STATUS_TRANSITION");
     }
 
@@ -461,7 +510,10 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       where: { id: task.id, customerId },
       include: taskInclude
     });
-    return presentBigieTask(updated, true);
+    return {
+      task: presentBigieTask(updated, true),
+      secrets: { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin }
+    };
   });
 }
 

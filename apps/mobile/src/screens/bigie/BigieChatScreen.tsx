@@ -42,6 +42,13 @@ function newKey(): string {
   return `bigie-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+function harareInstant(date: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const parsed = new Date(`${date}T${time}:00+02:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
 function placeForConversation(place: BigieTaskDto["location"]): BigiePlaceInput | null {
   if (!place?.label) return null;
   return {
@@ -86,6 +93,14 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [originDraft, setOriginDraft] = useState("");
   const [destinationDraft, setDestinationDraft] = useState("");
   const [routeMessage, setRouteMessage] = useState<string | null>(null);
+  const [timingMode, setTimingMode] = useState<"ASAP" | "SCHEDULED">("ASAP");
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleStart, setScheduleStart] = useState("");
+  const [scheduleEnd, setScheduleEnd] = useState("");
+  const [parcelQuantity, setParcelQuantity] = useState("");
+  const [declaredValue, setDeclaredValue] = useState("");
+  const [fragile, setFragile] = useState(false);
+  const [secrets, setSecrets] = useState<{ pickupPin: string; deliveryPin: string } | null>(null);
   const taskIdRef = useRef<string | null>(route.params?.taskId ?? null);
   const pendingRef = useRef<{ optionKey?: string | null; text?: string | null; place?: BigieConversation["fields"]["location"] } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -197,6 +212,14 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setTaskView(null);
     setAccepting(null);
     setError(null);
+    setSecrets(null);
+    setTimingMode("ASAP");
+    setScheduleDate("");
+    setScheduleStart("");
+    setScheduleEnd("");
+    setParcelQuantity("");
+    setDeclaredValue("");
+    setFragile(false);
     pendingRef.current = null;
   }
 
@@ -283,6 +306,22 @@ export function BigieChatScreen({ navigation, route }: Props) {
         setTaskId(id);
       }
       const fields = conversation.fields;
+      const scheduledStartAt = timingMode === "SCHEDULED" ? harareInstant(scheduleDate, scheduleStart) : null;
+      const scheduledEndAt = timingMode === "SCHEDULED" ? harareInstant(scheduleDate, scheduleEnd) : null;
+      if (timingMode === "SCHEDULED" && (!scheduledStartAt || !scheduledEndAt)) {
+        setError("Enter the pickup date as YYYY-MM-DD and both times as HH:MM.");
+        return;
+      }
+      const quantity = parcelQuantity.trim() ? Number(parcelQuantity) : null;
+      if (quantity != null && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
+        setError("Quantity needs to be a whole number from 1 to 99.");
+        return;
+      }
+      const declared = declaredValue.trim() ? Math.round(Number(declaredValue) * 100) : null;
+      if (declared != null && (!Number.isInteger(declared) || declared < 0)) {
+        setError("Declared value needs to be a number.");
+        return;
+      }
       await api.bigiePatchTask(session.token, id, {
         category: fields.category,
         otherKind: fields.otherKind,
@@ -302,11 +341,18 @@ export function BigieChatScreen({ navigation, route }: Props) {
         weightBand: fields.weightBand,
         handlingNotes: fields.handlingNotes,
         preferredMethod: fields.preferredMethod,
-        recommendTransport: fields.recommendTransport
+        recommendTransport: fields.recommendTransport,
+        timingMode,
+        scheduledStart: scheduledStartAt,
+        scheduledEnd: scheduledEndAt,
+        ...(quantity != null ? { parcelQuantity: quantity } : {}),
+        ...(declared != null ? { declaredValueCents: declared } : {}),
+        fragile
       });
       const saved = await api.bigieConfirmTask(session.token, id);
       setConfirmed(saved.task.status !== "DRAFT");
       setTaskView(saved.task);
+      setSecrets(saved.secrets);
       setConversation((current) => ({
         ...current,
         step: "summary",
@@ -499,6 +545,40 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {conversation.entries.map((entry, index) => (
           <BigieBubble key={`${entry.speaker}-${index}-${entry.body.slice(0, 12)}`} speaker={entry.speaker} body={entry.body} />
         ))}
+        {showSummary && !confirmed ? (
+          <DutsCard className="mb-3 gap-3 p-4">
+            <Text className="text-base font-black text-ink">Parcel and timing</Text>
+            <Text className="text-sm leading-5 text-muted">A small parcel can stay as it is. Add these only when they matter.</Text>
+            <View className="flex-row gap-2">
+              <Pressable accessibilityRole="button" onPress={() => setTimingMode("ASAP")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border">
+                <Text className="text-base font-bold text-ink">{timingMode === "ASAP" ? "As soon as possible" : "As soon as possible"}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setTimingMode("SCHEDULED")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border">
+                <Text className="text-base font-bold text-ink">Schedule</Text>
+              </Pressable>
+            </View>
+            {timingMode === "SCHEDULED" ? (
+              <View className="gap-2">
+                <TextInput value={scheduleDate} onChangeText={setScheduleDate} placeholder="Date YYYY-MM-DD" accessibilityLabel="Pickup date" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+                <TextInput value={scheduleStart} onChangeText={setScheduleStart} placeholder="Start HH:MM" accessibilityLabel="Pickup window start" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+                <TextInput value={scheduleEnd} onChangeText={setScheduleEnd} placeholder="End HH:MM" accessibilityLabel="Pickup window end" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+                <Text className="text-sm leading-5 text-muted">Times use the Zimbabwe clock.</Text>
+              </View>
+            ) : null}
+            <TextInput value={parcelQuantity} onChangeText={setParcelQuantity} placeholder="Quantity, if more than one" accessibilityLabel="Parcel quantity" keyboardType="number-pad" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+            <TextInput value={declaredValue} onChangeText={setDeclaredValue} placeholder="Declared value in USD, optional" accessibilityLabel="Declared value" keyboardType="decimal-pad" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+            <Pressable accessibilityRole="button" onPress={() => setFragile((current) => !current)} className="min-h-[44px] justify-center">
+              <Text className="text-base text-ink">{fragile ? "Fragile: yes" : "Fragile: no"}</Text>
+            </Pressable>
+          </DutsCard>
+        ) : null}
+        {secrets ? (
+          <DutsCard className="mb-3 gap-2 p-4">
+            <Text className="text-base font-black text-ink">Pickup code {secrets.pickupPin}</Text>
+            <Text className="text-base font-black text-ink">Delivery code {secrets.deliveryPin}</Text>
+            <Text className="text-sm leading-5 text-muted">Give the pickup code to your Bigie and the delivery code to the person receiving the parcel. These codes are shown once.</Text>
+          </DutsCard>
+        ) : null}
         {showSummary ? (
           <BigieSummaryCard
             fields={conversation.fields}

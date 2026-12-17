@@ -31,6 +31,7 @@ export function HelperJobsScreen({ navigation }: Props) {
   const canRefreshLocation = profile?.workerProfile?.courierApprovalStatus === "APPROVED";
   const { ready, enabled } = useBigieFlag();
   const [cursor, setCursor] = useState<string | null>(null);
+  const [coverage, setCoverage] = useState<"board" | "manual">("board");
   const [jobs, setJobs] = useState<BigieJobDto[]>([]);
   const me = useQuery({
     queryKey: ["bigie-helper-me", session?.user.id],
@@ -39,9 +40,9 @@ export function HelperJobsScreen({ navigation }: Props) {
   });
   const approved = me.data?.profile?.status === "APPROVED";
   const list = useQuery({
-    queryKey: ["bigie-helper-jobs", session?.user.id, cursor],
+    queryKey: ["bigie-helper-jobs", session?.user.id, cursor, coverage],
     enabled: Boolean(session && enabled && approved),
-    queryFn: () => api.bigieHelperJobs(session!.token, cursor)
+    queryFn: () => api.bigieHelperJobs(session!.token, cursor, coverage === "manual" ? "manual" : undefined)
   });
 
   useEffect(() => {
@@ -96,6 +97,17 @@ export function HelperJobsScreen({ navigation }: Props) {
       <View className="gap-4">
         <Text className="text-2xl font-black text-ink">Helper Jobs</Text>
         <Text className="text-sm leading-5 text-muted">Open requests show the area and city only. Send one price from the job.</Text>
+        {approved ? (
+          <AppButton
+            label={coverage === "manual" ? "Show map requests" : "Addresses without a map pin"}
+            variant="secondary"
+            onPress={() => {
+              setJobs([]);
+              setCursor(null);
+              setCoverage((current) => (current === "manual" ? "board" : "manual"));
+            }}
+          />
+        ) : null}
         {locationNote ? <Text className="text-sm leading-5 text-warning">{locationNote}</Text> : null}
         <AppButton label="My Transport Methods" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />
         {approved ? <AppButton label="My Offers" variant="secondary" onPress={() => navigation.navigate("HelperOffers")} /> : null}
@@ -134,6 +146,10 @@ export function HelperJobsScreen({ navigation }: Props) {
                     {job.customerOfferCents != null ? (
                       <Text className="text-base font-black text-ink">The customer is offering {formatMoney(job.customerOfferCents)}.</Text>
                     ) : null}
+                    {job.serviceability === "MANUAL" ? (
+                      <Text className="text-sm text-muted">Confirm you can cover both places before you offer.</Text>
+                    ) : null}
+                    {job.timingMode === "SCHEDULED" ? <Text className="text-sm text-muted">Scheduled pickup</Text> : null}
                     {job.preferredTime ? <Text className="text-sm text-muted">{job.preferredTime}</Text> : null}
                     {typeof job.ageSeconds === "number" ? <Text className="text-sm text-muted">{bigieAgeLabel(job.ageSeconds)}</Text> : null}
                   </DutsCard>

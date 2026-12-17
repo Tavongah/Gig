@@ -49,6 +49,7 @@ export function HelperJobScreen({ navigation, route }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [coverConfirmed, setCoverConfirmed] = useState(false);
   const me = useQuery({
     queryKey: ["bigie-helper-me", session?.user.id],
     enabled: Boolean(session && enabled),
@@ -113,10 +114,16 @@ export function HelperJobScreen({ navigation, route }: Props) {
         setBusy(false);
         return;
       }
+      if (job.data?.job?.serviceability === "MANUAL" && !coverConfirmed) {
+        setError("Confirm that you can cover the pickup and the destination.");
+        setBusy(false);
+        return;
+      }
       const result = await api.bigieSubmitOffer(session.token, route.params.taskId, amountCents, selected, {
         kind,
         expectedRevision: job.data?.job?.myOffer?.status === "PROPOSED" ? job.data.job.myOffer.revision : undefined,
-        selectedVehicleId: vehicleId
+        selectedVehicleId: vehicleId,
+        coverageConfirmed: job.data?.job?.serviceability === "MANUAL" ? coverConfirmed : undefined
       });
       setSent(
         result.created
@@ -231,6 +238,13 @@ export function HelperJobScreen({ navigation, route }: Props) {
           <View className="gap-3">
             <Text className="text-base font-black text-ink">The customer is offering {formatMoney(detail.customerOfferCents)}.</Text>
             <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
+            {detail.serviceability === "MANUAL" ? (
+              <Pressable accessibilityRole="button" onPress={() => setCoverConfirmed((current) => !current)} className="min-h-[44px] justify-center">
+                <Text className="text-base text-ink">
+                  {coverConfirmed ? "I can cover the pickup and the destination" : "Tap to confirm you can cover both places"}
+                </Text>
+              </Pressable>
+            ) : null}
             {detailMethods(detail.eligibleTransportMethods).length > 1 ? (
               <View className="gap-2">
                 <Text className="text-sm font-semibold text-ink">Transport method</Text>

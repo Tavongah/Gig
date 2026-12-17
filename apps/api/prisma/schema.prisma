@@ -2287,6 +2287,25 @@ model BigieTask {
   goodsMovement              Boolean?
   /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
   deliveryScope              String?
+  /// COORDINATE or MANUAL. Null on historical rows, which keep coordinate coverage.
+  serviceability             String?
+  /// ASAP or SCHEDULED. Null on historical rows, which keep preferredTime text.
+  timingMode                 String?
+  scheduledStart             DateTime?
+  scheduledEnd               DateTime?
+  parcelQuantity             Int?
+  declaredValueCents         Int?
+  fragile                    Boolean?
+  /// SHA-256 of the task id and the pickup code. Null on historical rows. Not backfilled.
+  pickupPin                  String?
+  /// SHA-256 of the task id and the delivery code. Null on historical rows. Not backfilled.
+  deliveryPin                String?
+  pickupPinFailCount         Int             @default(0)
+  deliveryPinFailCount       Int             @default(0)
+  pickupPinLockedUntil       DateTime?
+  deliveryPinLockedUntil     DateTime?
+  pickupConfirmedAt          DateTime?
+  deliveryConfirmedAt        DateTime?
   createdAt                  DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
   transcript           BigieTranscriptEntry[]
