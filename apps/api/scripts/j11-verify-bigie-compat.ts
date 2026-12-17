@@ -42,11 +42,12 @@ if (!customer || !providerA || !providerB || !providerC) {
 process.env.BIGIE_PILOT_USER_IDS = [customer.id, providerA.id, providerB.id, providerC.id].join(",");
 
 let chat = createBigieConversation();
-chat = applyBigieInput(chat, { optionKey: "ERRAND" }).conversation;
+chat = applyBigieInput(chat, { optionKey: "PICKUP" }).conversation;
 chat = applyBigieInput(chat, { text: "Collect a sealed parcel in Avondale" }).conversation;
 chat = applyBigieInput(chat, {
   place: { label: "Avondale Post Office", area: "Avondale", city: "Harare", country: "ZW" }
 }).conversation;
+chat = applyBigieInput(chat, { optionKey: "handoff_no" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "asap" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "instructions_none" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "contact_no" }).conversation;
@@ -116,7 +117,8 @@ async function main() {
     const patch = await call(`/v1/bigie/tasks/${probeTaskId}`, {
       method: "PATCH",
       body: JSON.stringify({
-        category: "ERRAND",
+        category: "PICKUP",
+        handoff: false,
         description: "Collect a sealed parcel from the counter.",
         publicDescription: "Collect a sealed parcel in Avondale.",
         privateInstructions: "Gate code stays private",

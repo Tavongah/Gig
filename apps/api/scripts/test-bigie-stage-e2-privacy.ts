@@ -72,7 +72,7 @@ function leaked(value: unknown, token: string) {
 
 function checkConversation() {
   let state = createBigieConversation();
-  state = applyBigieInput(state, { optionKey: "ERRAND" }).conversation;
+  state = applyBigieInput(state, { optionKey: "PICKUP" }).conversation;
   assert.equal(state.entries.at(-1)?.body, BIGIE_PUBLIC_SUMMARY_PROMPT);
   const street = applyBigieInput(state, { text: "Collect the box from 14 Samora Machel Avenue today" });
   assert.equal(street.accepted, false);
@@ -81,6 +81,7 @@ function checkConversation() {
   state = applyBigieInput(state, { text: PUBLIC }).conversation;
   assert.equal(state.fields.publicDescription, PUBLIC);
   state = applyBigieInput(state, { text: "Avondale Post Office" }).conversation;
+  state = applyBigieInput(state, { optionKey: "handoff_no" }).conversation;
   state = applyBigieInput(state, { optionKey: "asap" }).conversation;
   assert.equal(state.entries.at(-1)?.body, BIGIE_PRIVATE_NOTE_PROMPT);
   const phoned = applyBigieInput(state, { text: "Gate code 441, call +263771112233" });

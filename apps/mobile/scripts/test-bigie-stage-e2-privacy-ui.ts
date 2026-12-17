@@ -25,7 +25,7 @@ for (const code of ["CASH", "MEDICINE", "ALCOHOL", "DOCUMENTS", "CHILDCARE", "EN
 }
 assert.ok(shared.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"));
 assert.ok(shared.includes("customerOfferCents"));
-assert.ok(shared.includes("How much would you like to pay?"));
+assert.ok(shared.includes("What's your proposed delivery price?"));
 assert.equal(shared.includes("transportMode"), false);
 
 const chat = read("screens/bigie/BigieChatScreen.tsx");

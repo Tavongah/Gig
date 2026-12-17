@@ -64,9 +64,10 @@ assert.equal(bigieOfferPricePosition(500, null), null);
 assert.equal(detectBigieRefusal("Please drive me to town")?.code, "VEHICLE");
 
 let chat = createBigieConversation();
-chat = applyBigieInput(chat, { optionKey: "ERRAND" }).conversation;
+chat = applyBigieInput(chat, { optionKey: "PICKUP" }).conversation;
 chat = applyBigieInput(chat, { text: "Collect a sealed parcel in Avondale" }).conversation;
 chat = applyBigieInput(chat, { place: { label: "Avondale Post Office", area: "Avondale", city: "Harare", country: "ZW" } }).conversation;
+chat = applyBigieInput(chat, { optionKey: "handoff_no" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "asap" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "instructions_none" }).conversation;
 chat = applyBigieInput(chat, { optionKey: "contact_no" }).conversation;
@@ -333,7 +334,8 @@ async function main() {
         customerId: customer.id,
         idempotencyKey: "bigie-stage-g-draft",
         status: "DRAFT",
-        category: "ERRAND",
+        category: "PICKUP",
+        handoff: false,
         description: "Collect a sealed parcel from the counter.",
         publicDescription: "Collect a sealed parcel in Avondale.",
         preferredTime: "As soon as possible",

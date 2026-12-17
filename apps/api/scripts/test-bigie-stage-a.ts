@@ -17,6 +17,7 @@ import { config } from "dotenv";
 import type { AddressInfo } from "node:net";
 import {
   BIGIE_CATEGORY_OPTIONS,
+  BIGIE_DELIVERY_ONLY_COPY,
   BIGIE_OPENING,
   BIGIE_SUMMARY_INTRO,
   applyBigieInput,
@@ -84,23 +85,24 @@ check("public customers skip empty allowlist; pilot empty still denies", () => {
   }
 });
 
-check("opening and five options", () => {
+check("opening offers send and deliver only", () => {
   const conversation = createBigieConversation();
   assert.equal(conversation.entries[0]?.body, BIGIE_OPENING);
   assert.deepEqual(
     BIGIE_CATEGORY_OPTIONS.map((option) => option.label),
-    ["Run an errand", "Pick something up", "Drop something off", "Help me with a task", "Something else"]
+    ["Send & Deliver"]
   );
 });
 
-check("script collects an errand and can edit without restarting", () => {
+check("script collects a delivery and can edit without restarting", () => {
   let state = createBigieConversation();
   const unknown = applyBigieInput(state, { text: "hello there" });
   assert.equal(unknown.accepted, false);
   assert.equal(unknown.conversation.step, "category");
 
-  state = applyBigieInput(state, { optionKey: "ERRAND" }).conversation;
+  state = applyBigieInput(state, { optionKey: "PICKUP" }).conversation;
   assert.equal(state.step, "description");
+  assert.equal(state.fields.category, "PICKUP");
 
   const banned = applyBigieInput(state, { text: "Buy bread from the supermarket please" });
   assert.equal(banned.accepted, false);
@@ -118,6 +120,8 @@ check("script collects an errand and can edit without restarting", () => {
   assert.equal(back.conversation.fields.description, "Collect a sealed parcel from the counter for Tendai.");
 
   state = applyBigieInput(state, { text: "Avondale Post Office" }).conversation;
+  assert.equal(state.step, "handoff");
+  state = applyBigieInput(state, { optionKey: "handoff_no" }).conversation;
   assert.equal(state.step, "time");
   state = applyBigieInput(state, { optionKey: "asap" }).conversation;
   assert.equal(state.step, "instructions");
@@ -155,12 +159,15 @@ check("script collects an errand and can edit without restarting", () => {
   assert.equal(restarted.conversation.fields.category, null);
 });
 
-check("something else and pickup destination", () => {
-  const other = applyBigieInput(applyBigieInput(createBigieConversation(), { optionKey: "OTHER" }).conversation, {
-    optionKey: "QUEUE"
-  });
-  assert.equal(other.conversation.step, "description");
-  assert.equal(other.conversation.fields.otherKind, "QUEUE");
+check("unsupported categories are refused and pickup destination still works", () => {
+  for (const optionKey of ["ERRAND", "TASK", "OTHER", "QUEUE", "WALKING_ERRAND", "SMALL_TASK"]) {
+    const refused = applyBigieInput(createBigieConversation(), { optionKey });
+    assert.equal(refused.accepted, false, optionKey);
+    assert.equal(refused.unrecognized, false, optionKey);
+    assert.equal(refused.conversation.step, "category", optionKey);
+    assert.equal(refused.conversation.fields.category, null, optionKey);
+    assert.equal(refused.conversation.entries.at(-1)?.body, BIGIE_DELIVERY_ONLY_COPY, optionKey);
+  }
 
   let pickup = applyBigieInput(createBigieConversation(), { optionKey: "PICKUP" }).conversation;
   pickup = applyBigieInput(pickup, { text: "Collect a sealed parcel from the counter." }).conversation;
@@ -283,7 +290,8 @@ async function main() {
 
   const place = { label: "Avondale Post Office", city: "Harare", country: "ZW", lat: -17.804, lng: 31.036 };
   const allowed = {
-    category: "ERRAND",
+    category: "PICKUP",
+    handoff: false,
     description: "Collect a sealed parcel from the counter for Tendai.",
     instructions: "Ask for Tendai at the gate.",
     preferredTime: "As soon as possible",

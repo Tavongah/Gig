@@ -440,7 +440,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
                       : prompt.step === "contact_number"
                         ? "Contact number"
                         : prompt.step === "price"
-                          ? "Your price"
+                          ? "Proposed delivery price"
                           : "Time"
                 }
                 placeholder={prompt.placeholder}
@@ -452,7 +452,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
               <View className="gap-3">
                 <AddressAutocomplete
                   token={session.token}
-                  label={prompt.step === "destination" ? "Drop-off place" : "Place"}
+                  label={prompt.step === "destination" ? "Delivery location" : "Pickup location"}
                   value={placeText}
                   onChangeText={setPlaceText}
                   selectedLocation={placeGeo}

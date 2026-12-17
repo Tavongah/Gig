@@ -59,14 +59,17 @@ export {
 } from "./bigie-transport.js";
 export type { BigieItemCategory, BigieParcelSize, BigieTransportMethod, BigieWeightBand } from "./bigie-transport.js";
 
-export const BIGIE_OPENING = "Hey hey! 👋 I'm Bigie. What can I help you get done today?";
+export const BIGIE_OPENING = "Hey hey! 👋 I'm Bigie. I can take a Send & Deliver request.";
 export const BIGIE_SUMMARY_INTRO =
-  "Here's your request. You can change the amount before you confirm. Approved providers can accept your price or make another offer.";
-export const BIGIE_CONFIRMED_COPY = "Your request is ready. Approved providers can accept your price or make another offer.";
+  "Here's your delivery request. You can change the proposed delivery price before you confirm. Approved Bigies can accept your price or make another offer.";
+export const BIGIE_CONFIRMED_COPY = "Your delivery request is ready. Approved Bigies can accept your price or make another offer.";
 export const BIGIE_UNRECOGNIZED = "Please choose one of the options. I can't turn that into a request.";
 export const BIGIE_NEED_DETAIL = "Add a little more detail so a helper knows what to do.";
 export const BIGIE_OFFERS_WAITING_COPY = "Here are your offers. Choose the provider that works best for you.";
-export const BIGIE_PRICE_PROMPT = "How much would you like to pay?";
+export const BIGIE_PRICE_PROMPT = "What's your proposed delivery price?";
+/** Shown when a new request uses a category Bigie no longer accepts. Historical rows are not rewritten. */
+export const BIGIE_DELIVERY_ONLY_COPY =
+  "Bigie now accepts Send & Deliver requests only. Add a pickup location, a delivery location when the parcel needs one, and the parcel or item details. General tasks, errands, queues, and other requests are no longer available.";
 export const BIGIE_PRICE_INVALID = "Enter a dollar amount like 5.00. Zero, negative, and amounts we can't read are not saved.";
 export const BIGIE_OFFER_CHANGED_COPY = "This offer has changed. Please review the updated price before accepting.";
 export const BIGIE_LEGACY_PRICE_COPY =
@@ -199,19 +202,41 @@ export type BigieCategory = (typeof BIGIE_CATEGORIES)[number];
 export const BIGIE_OTHER_KINDS = ["QUEUE", "WALKING_ERRAND", "SMALL_TASK"] as const;
 export type BigieOtherKind = (typeof BIGIE_OTHER_KINDS)[number];
 
-export const BIGIE_CATEGORY_OPTIONS = [
-  { key: "ERRAND", label: "Run an errand" },
-  { key: "PICKUP", label: "Pick something up" },
-  { key: "DROPOFF", label: "Drop something off" },
-  { key: "TASK", label: "Help me with a task" },
-  { key: "OTHER", label: "Something else" }
-] as const;
+/** Labels stored on existing rows. New requests do not offer these choices. */
+export const BIGIE_STORED_CATEGORY_LABELS: Record<BigieCategory, string> = {
+  ERRAND: "Run an errand",
+  PICKUP: "Pick something up",
+  DROPOFF: "Drop something off",
+  TASK: "Help me with a task",
+  OTHER: "Something else"
+};
 
-export const BIGIE_OTHER_OPTIONS = [
-  { key: "QUEUE", label: "Wait in a queue" },
-  { key: "WALKING_ERRAND", label: "A walking errand" },
-  { key: "SMALL_TASK", label: "A small defined task" }
-] as const;
+export const BIGIE_STORED_OTHER_LABELS: Record<BigieOtherKind, string> = {
+  QUEUE: "Wait in a queue",
+  WALKING_ERRAND: "A walking errand",
+  SMALL_TASK: "A small defined task"
+};
+
+/** The only customer-facing request type for a new Bigie request. Pickup and delivery still use the existing handoff flow. */
+export const BIGIE_CATEGORY_OPTIONS = [{ key: "PICKUP", label: "Send & Deliver" }] as const;
+
+export const BIGIE_OTHER_OPTIONS = (Object.keys(BIGIE_STORED_OTHER_LABELS) as BigieOtherKind[]).map((key) => ({
+  key,
+  label: BIGIE_STORED_OTHER_LABELS[key]
+}));
+
+export function isBigieNewDeliveryCategory(category: string | null | undefined): category is "PICKUP" | "DROPOFF" {
+  return category === "PICKUP" || category === "DROPOFF";
+}
+
+/** Shared rejection for a new non-delivery category. Empty values are incomplete, not a category refusal. */
+export function bigieDeliveryOnlyRejection(input: { category?: string | null; otherKind?: string | null }): string | null {
+  if (typeof input.otherKind === "string" && input.otherKind.trim()) return BIGIE_DELIVERY_ONLY_COPY;
+  if (typeof input.category === "string" && input.category.trim() && !isBigieNewDeliveryCategory(input.category)) {
+    return BIGIE_DELIVERY_ONLY_COPY;
+  }
+  return null;
+}
 
 export const BIGIE_TIME_OPTIONS = [
   { key: "asap", label: "As soon as possible" },
@@ -769,7 +794,7 @@ export function bigieHelperPublicName(fullName: string | null | undefined): stri
 
 export type BigieConfirmResult =
   | { ok: true; value: BigieConfirmInput }
-  | { ok: false; code: "BIGIE_NOT_ALLOWED" | "BIGIE_INCOMPLETE"; message: string };
+  | { ok: false; code: "BIGIE_NOT_ALLOWED" | "BIGIE_INCOMPLETE" | "BIGIE_DELIVERY_ONLY"; message: string };
 
 function stringsFromUnknown(value: unknown): string[] {
   if (!value || typeof value !== "object") return [];
@@ -799,6 +824,14 @@ function stringsFromUnknown(value: unknown): string[] {
 export function validateBigieConfirm(input: unknown): BigieConfirmResult {
   const refusal = firstBigieRefusal(stringsFromUnknown(input));
   if (refusal) return { ok: false, code: "BIGIE_NOT_ALLOWED", message: refusal.message };
+  if (input && typeof input === "object") {
+    const record = input as { category?: unknown; otherKind?: unknown };
+    const blocked = bigieDeliveryOnlyRejection({
+      category: typeof record.category === "string" ? record.category : null,
+      otherKind: typeof record.otherKind === "string" ? record.otherKind : null
+    });
+    if (blocked) return { ok: false, code: "BIGIE_DELIVERY_ONLY", message: blocked };
+  }
   const parsed = bigieConfirmSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -912,19 +945,23 @@ export function bigieNeedsDestination(fields: Pick<BigieCollected, "category" | 
 
 export function bigieCategoryLabel(category: BigieCategory | null, otherKind: BigieOtherKind | null): string {
   if (category === "OTHER") {
-    return BIGIE_OTHER_OPTIONS.find((option) => option.key === otherKind)?.label ?? "Something else";
+    return (otherKind ? BIGIE_STORED_OTHER_LABELS[otherKind] : null) ?? "Something else";
   }
-  return BIGIE_CATEGORY_OPTIONS.find((option) => option.key === category)?.label ?? "Request";
+  return (category ? BIGIE_STORED_CATEGORY_LABELS[category] : null) ?? "Request";
 }
 
 export function bigieSummaryRows(fields: BigieCollected): Array<{ key: string; label: string; value: string }> {
   const rows = [
-    { key: "category", label: "Category", value: bigieCategoryLabel(fields.category, fields.otherKind) },
+    {
+      key: "category",
+      label: "Delivery request",
+      value: isBigieNewDeliveryCategory(fields.category) ? "Send & Deliver" : bigieCategoryLabel(fields.category, fields.otherKind)
+    },
     { key: "description", label: "Public summary", value: fields.publicDescription?.trim() ? fields.publicDescription : fields.description ?? "" },
-    { key: "location", label: "Place", value: fields.location?.label ?? "" },
+    { key: "location", label: "Pickup location", value: fields.location?.label ?? "" },
     {
       key: "destination",
-      label: "Drop-off",
+      label: "Delivery location",
       value: bigieNeedsDestination(fields) ? fields.destination?.label ?? "" : "Not needed"
     },
     { key: "time", label: "Time", value: fields.preferredTime ?? "" },
@@ -938,7 +975,7 @@ export function bigieSummaryRows(fields: BigieCollected): Array<{ key: string; l
       label: "Contact number",
       value: fields.contactShareConsent === true && fields.contactNumber ? fields.contactNumber : "Not shared"
     },
-    { key: "item", label: "Item", value: BIGIE_ITEM_CATEGORY_OPTIONS.find((option) => option.key === fields.itemCategory)?.label ?? "" },
+    { key: "item", label: "Parcel or item details", value: BIGIE_ITEM_CATEGORY_OPTIONS.find((option) => option.key === fields.itemCategory)?.label ?? "" },
     {
       key: "size",
       label: "Size",
@@ -963,7 +1000,7 @@ export function bigieSummaryRows(fields: BigieCollected): Array<{ key: string; l
     },
     {
       key: "price",
-      label: "Your price",
+      label: "Proposed delivery price",
       value: fields.customerOfferCents != null ? formatBigieUsd(fields.customerOfferCents) : ""
     }
   ];
@@ -987,13 +1024,12 @@ function questionFor(step: BigieStep, fields: BigieCollected): string {
     case "description":
       return BIGIE_PUBLIC_SUMMARY_PROMPT;
     case "location":
-      if (fields.category === "PICKUP") return "Where should it be picked up?";
-      if (fields.category === "DROPOFF") return "Where should we collect it from?";
+      if (fields.category === "PICKUP" || fields.category === "DROPOFF") return "What's the pickup location?";
       return "Where should this happen?";
     case "handoff":
-      return "Does this need to be dropped off somewhere else?";
+      return "Does this parcel need a delivery location?";
     case "destination":
-      return "Where should it be dropped off?";
+      return "What's the delivery location?";
     case "time":
       return "When should this happen?";
     case "time_custom":
@@ -1028,7 +1064,7 @@ function optionsFor(step: BigieStep, fields: BigieCollected): BigieOption[] {
     case "category":
       return [...BIGIE_CATEGORY_OPTIONS];
     case "other_kind":
-      return [...BIGIE_OTHER_OPTIONS];
+      return [];
     case "handoff":
       return [...BIGIE_HANDOFF_OPTIONS];
     case "time":
@@ -1274,6 +1310,18 @@ export function applyBigieInput(
     const options = optionsFor(state.step, state.fields);
     const chosen = (optionKey ? options.find((option) => option.key === optionKey) : null) ?? (text ? matchOption(text, options) : null);
     if (!chosen) {
+      const blocked = blockedNewRequestChoice(state.step, optionKey, text);
+      if (blocked) {
+        const customer = customerLine(state.step, text || optionKey || "…", optionKey);
+        const reply = scriptLine(state.step, blocked);
+        return rejected(state, [customer, reply], null, false);
+      }
+      if (state.step === "category") {
+        const deliveryKey = legacyDeliveryChoice(optionKey, text);
+        if (deliveryKey) {
+          return applyChoice(state, { key: deliveryKey, label: deliveryKey === "DROPOFF" ? "Drop something off" : "Send & Deliver" });
+        }
+      }
       const customer = customerLine(state.step, text || optionKey || "…", optionKey);
       const reply = scriptLine(state.step, BIGIE_UNRECOGNIZED);
       return rejected(state, [customer, reply], null, true);
@@ -1417,6 +1465,31 @@ export function applyBigieInput(
   const customer = customerLine(state.step, text || optionKey || "…", optionKey);
   const reply = scriptLine(state.step, BIGIE_UNRECOGNIZED);
   return rejected(state, [customer, reply], null, true);
+}
+
+const BLOCKED_REQUEST_LABELS: Record<string, string> = {
+  "run an errand": "ERRAND",
+  "help me with a task": "TASK",
+  "something else": "OTHER",
+  "wait in a queue": "QUEUE",
+  "a walking errand": "WALKING_ERRAND",
+  "a small defined task": "SMALL_TASK"
+};
+
+function blockedNewRequestChoice(step: BigieStep, optionKey: string | null, text: string): string | null {
+  if (step !== "category" && step !== "other_kind") return null;
+  if (step === "other_kind") return BIGIE_DELIVERY_ONLY_COPY;
+  const labelKey = BLOCKED_REQUEST_LABELS[text.trim().toLowerCase()];
+  const candidate = optionKey || labelKey || "";
+  if (!candidate) return null;
+  return bigieDeliveryOnlyRejection({ category: candidate, otherKind: labelKey && labelKey !== "ERRAND" && labelKey !== "TASK" && labelKey !== "OTHER" ? labelKey : null });
+}
+
+function legacyDeliveryChoice(optionKey: string | null, text: string): "PICKUP" | "DROPOFF" | null {
+  const norm = text.trim().toLowerCase();
+  if (optionKey === "DROPOFF" || norm === "drop something off") return "DROPOFF";
+  if (optionKey === "PICKUP" || norm === "pick something up") return "PICKUP";
+  return null;
 }
 
 function applyChoice(state: BigieConversation, chosen: BigieOption): BigieApplyResult {

@@ -2,6 +2,8 @@ import { Prisma, type BigieTask, type BigieTaskStatus } from "@prisma/client";
 import {
   refusalInBigiePatch,
   validateBigieConfirm,
+  bigieDeliveryOnlyRejection,
+  BIGIE_DELIVERY_ONLY_COPY,
   bigieHelperPublicName,
   bigieOfferPricePosition,
   parseBigieContactNumber,
@@ -254,6 +256,8 @@ function placeColumns(kind: "location" | "destination", place: BigiePlaceInput |
 export async function updateBigieDraft(customerId: string, taskId: string, patch: BigiePatchInput) {
   const refusal = refusalInBigiePatch(patch);
   if (refusal) throw new AppError(refusal.message, 400, "BIGIE_NOT_ALLOWED");
+  const blocked = bigieDeliveryOnlyRejection({ category: patch.category, otherKind: patch.otherKind });
+  if (blocked) throw new AppError(BIGIE_DELIVERY_ONLY_COPY, 400, "BIGIE_DELIVERY_ONLY");
 
   return prisma.$transaction(async (tx) => {
     const task = await tx.bigieTask.findFirst({ where: { id: taskId, customerId } });

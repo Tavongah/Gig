@@ -580,6 +580,9 @@ export function estimateResponseMinutes(distanceMiles: number): number {
 
 export {
   BIGIE_CATEGORY_OPTIONS,
+  BIGIE_DELIVERY_ONLY_COPY,
+  BIGIE_STORED_CATEGORY_LABELS,
+  BIGIE_STORED_OTHER_LABELS,
   BIGIE_CONFIRMED_COPY,
   BIGIE_MAX_OFFER_CENTS,
   BIGIE_AWAITING_CONFIRM_COPY,
@@ -648,6 +651,8 @@ export {
   applyBigieInput,
   bigieCancelSchema,
   bigieCategoryLabel,
+  bigieDeliveryOnlyRejection,
+  isBigieNewDeliveryCategory,
   bigieCompletionDisagreementSchema,
   bigieConfirmSchema,
   bigieConversationFromTask,

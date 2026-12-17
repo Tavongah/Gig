@@ -27,11 +27,17 @@ const workerTabs = read("navigation/WorkerTabs.tsx");
 const appNav = read("navigation/AppNavigator.tsx");
 const guestNav = read("navigation/GuestAppNavigator.tsx");
 
-assert.ok(script.includes('export const BIGIE_OPENING = "Hey hey! 👋 I\'m Bigie. What can I help you get done today?"'));
-for (const label of ["Run an errand", "Pick something up", "Drop something off", "Help me with a task", "Something else"]) {
-  assert.ok(script.includes(`label: "${label}"`), `missing option ${label}`);
+assert.ok(script.includes('export const BIGIE_OPENING = "Hey hey! 👋 I\'m Bigie. I can take a Send & Deliver request."'));
+assert.ok(script.includes('{ key: "PICKUP", label: "Send & Deliver" }'));
+for (const label of ["Run an errand", "Help me with a task", "Something else", "Wait in a queue", "A walking errand", "A small defined task"]) {
+  assert.equal(script.includes(`label: "${label}"`), false, `new-request chip still offers ${label}`);
 }
-assert.equal(script.match(/label: "(Run an errand|Pick something up|Drop something off|Help me with a task|Something else)"/g)?.length, 5);
+assert.ok(script.includes('ERRAND: "Run an errand"'));
+assert.ok(script.includes('TASK: "Help me with a task"'));
+assert.ok(script.includes('OTHER: "Something else"'));
+assert.ok(script.includes('QUEUE: "Wait in a queue"'));
+assert.ok(script.includes('WALKING_ERRAND: "A walking errand"'));
+assert.ok(script.includes('SMALL_TASK: "A small defined task"'));
 
 assert.ok(chat.includes("createBigieConversation"), "chat starts from the shared script");
 assert.ok(chat.includes("BigieBubble"), "chat uses Bigie bubbles");

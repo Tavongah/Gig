@@ -67,7 +67,7 @@ assert.equal(detectBigieRefusal("Please drive me to town")?.code, "VEHICLE");
 assert.equal(detectBigieRefusal("I need a ride to the airport")?.code, "VEHICLE");
 assert.equal(detectBigieRefusal("Collect a sealed parcel from the counter.") ?? null, null);
 let passenger = createBigieConversation();
-passenger = applyBigieInput(passenger, { optionKey: "ERRAND" }).conversation;
+passenger = applyBigieInput(passenger, { optionKey: "PICKUP" }).conversation;
 const refusedRide = applyBigieInput(passenger, { text: "Drive me to the shops this afternoon please" });
 assert.equal(refusedRide.accepted, false);
 assert.equal(refusedRide.persist, null);
@@ -546,7 +546,8 @@ async function main() {
         customerId: customer.id,
         idempotencyKey: "bigie-stage-f-unsuitable",
         status: "DRAFT",
-        category: "ERRAND",
+        category: "PICKUP",
+        handoff: false,
         description: "Collect a sealed parcel from the counter.",
         publicDescription: "Collect a sealed parcel from Avondale.",
         preferredTime: "As soon as possible",
