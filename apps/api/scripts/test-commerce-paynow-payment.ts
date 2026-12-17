@@ -27,8 +27,11 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
 }
 
+let restoreIsolatedPaynowFixtures: (() => Promise<void>) | undefined;
+
 async function main() {
   process.env.WHATSAPP_PROVIDER = "mock";
+  process.env.WHATSAPP_DISABLE_AI = "true";
   process.env.COMMERCE_PAYMENT_METHOD = "CASH";
   process.env.COMMERCE_PAYMENT_PROVIDER = "paynow";
   process.env.PAYNOW_MODE = "local";
@@ -114,29 +117,64 @@ async function main() {
     longitude: lng,
     category: "TUCK_SHOP"
   });
+  const productToken = `kiv${suffix}${Math.floor(Math.random() * 100000)}`;
+  const firstItem = `${productToken}a`;
+  const secondItem = `${productToken}b`;
+  await prisma.catalogProduct.createMany({
+    data: [
+      { name: firstItem, normalizedName: firstItem, category: "Grocery", status: "APPROVED" },
+      { name: secondItem, normalizedName: secondItem, category: "Grocery", status: "APPROVED" }
+    ]
+  });
   await upsertProductForMerchant(merchant.id, {
-    name: "Lobels Bread White",
+    name: firstItem,
     priceCents: 100,
     available: true,
-    searchAliases: ["bread"]
+    searchAliases: [firstItem]
   });
   await upsertProductForMerchant(merchant.id, {
-    name: "Eggs 6 Pack",
+    name: secondItem,
     priceCents: 250,
     available: true,
-    searchAliases: ["eggs"]
+    searchAliases: [secondItem]
   });
+  const openMerchantIds = (
+    await prisma.merchant.findMany({
+      where: { acceptsOrders: true, NOT: { id: merchant.id } },
+      select: { id: true }
+    })
+  ).map((row) => row.id);
   await prisma.merchant.updateMany({
     where: { id: { not: merchant.id } },
     data: { acceptsOrders: false }
   });
+  restoreIsolatedPaynowFixtures = async () => {
+    await prisma.product.deleteMany({ where: { name: { in: [firstItem, secondItem] } } });
+    await prisma.catalogProduct.deleteMany({ where: { normalizedName: { in: [firstItem, secondItem] } } });
+    if (openMerchantIds.length > 0) {
+      await prisma.merchant.updateMany({
+        where: { id: { in: openMerchantIds } },
+        data: { acceptsOrders: true }
+      });
+    }
+    await prisma.merchant.update({
+      where: { id: merchant.id },
+      data: { acceptsOrders: false, isActive: false }
+    });
+  };
 
-  async function shopToPaymentChoice() {
+  let customerSeq = 0;
+  function nextCustomerPhone(): string {
+    customerSeq += 1;
+    return `+26379${String((Number(suffix) + customerSeq) % 10_000_000).padStart(7, "0")}`;
+  }
+
+  async function shopToPaymentChoice(fromPhone = customerPhone) {
     mock.clear();
     await handleCustomerWhatsAppMessage(
       {
         providerMessageId: `pn-loc-${Date.now()}-${Math.random()}`,
-        from: customerPhone,
+        from: fromPhone,
         location: { latitude: lat + 0.001, longitude: lng + 0.001, name: "Home" },
         profileName: "Paynow Customer"
       },
@@ -145,15 +183,15 @@ async function main() {
     await handleCustomerWhatsAppMessage(
       {
         providerMessageId: `pn-shop-${Date.now()}-${Math.random()}`,
-        from: customerPhone,
-        text: "1 bread and eggs"
+        from: fromPhone,
+        text: `1 ${firstItem} and ${secondItem}`
       },
       io
     );
     await handleCustomerWhatsAppMessage(
       {
         providerMessageId: `pn-confirm-${Date.now()}-${Math.random()}`,
-        from: customerPhone,
+        from: fromPhone,
         buttonId: "confirm_order"
       },
       io
@@ -212,15 +250,12 @@ async function main() {
   );
 
   console.log("2) OneMoney selection creates Paynow payment attempt…");
-  await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-so-${Date.now()}`, from: customerPhone, text: "start over" },
-    io
-  );
-  await shopToPaymentChoice();
+  const oneMoneyPhone = nextCustomerPhone();
+  await shopToPaymentChoice(oneMoneyPhone);
   assert(isSelectOneMoneyIntent("onemoney"), "onemoney intent");
   assert(classifyShoppingIntent("OneMoney").kind === "SELECT_ONEMONEY", "SELECT_ONEMONEY");
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-om-${Date.now()}`, from: customerPhone, text: "2" },
+    { providerMessageId: `pn-om-${Date.now()}`, from: oneMoneyPhone, text: "onemoney" },
     io
   );
   assert(
@@ -228,7 +263,7 @@ async function main() {
     "ask OneMoney phone"
   );
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-om-ph-${Date.now()}`, from: customerPhone, text: "0772987654" },
+    { providerMessageId: `pn-om-ph-${Date.now()}`, from: oneMoneyPhone, text: "0772987654" },
     io
   );
   const omOrder = await prisma.commerceOrder.findFirst({
@@ -276,15 +311,12 @@ async function main() {
 
   console.log("6–9) FAILED / EXPIRED / CANCELLED do not notify merchant…");
   async function freshPending(method: "ECOCASH" | "ONEMONEY") {
-    await handleCustomerWhatsAppMessage(
-      { providerMessageId: `pn-so-${Date.now()}-${Math.random()}`, from: customerPhone, text: "start over" },
-      io
-    );
-    await shopToPaymentChoice();
+    const phone = nextCustomerPhone();
+    await shopToPaymentChoice(phone);
     await handleCustomerWhatsAppMessage(
       {
         providerMessageId: `pn-sel-${Date.now()}`,
-        from: customerPhone,
+        from: phone,
         buttonId: method === "ONEMONEY" ? "pay_onemoney" : "pay_ecocash"
       },
       io
@@ -292,19 +324,20 @@ async function main() {
     await handleCustomerWhatsAppMessage(
       {
         providerMessageId: `pn-ph-${Date.now()}`,
-        from: customerPhone,
+        from: phone,
         text: "0772111222"
       },
       io
     );
-    return prisma.commerceOrder.findFirst({
+    const order = await prisma.commerceOrder.findFirst({
       where: { merchantId: merchant.id, paymentStatus: "PAYMENT_PENDING" },
       orderBy: { createdAt: "desc" },
       include: { paymentAttempts: { orderBy: { createdAt: "desc" } } }
     });
+    return { order, phone };
   }
 
-  const failOrder = await freshPending("ECOCASH");
+  const failOrder = (await freshPending("ECOCASH")).order;
   assert(failOrder?.paymentAttempts[0]?.providerPaymentId, "fail attempt");
   const merchantBeforeFail = mock.sent.filter((m) => m.to === merchantPhone).length;
   await applyProviderPaymentResult({
@@ -318,7 +351,7 @@ async function main() {
     "FAILED no merchant notify"
   );
 
-  const expOrder = await freshPending("ECOCASH");
+  const expOrder = (await freshPending("ECOCASH")).order;
   const merchantBeforeExp = mock.sent.filter((m) => m.to === merchantPhone).length;
   await applyProviderPaymentResult({
     providerPaymentId: expOrder!.paymentAttempts[0]!.providerPaymentId!,
@@ -331,7 +364,8 @@ async function main() {
     "EXPIRED no merchant notify"
   );
 
-  const canOrder = await freshPending("ONEMONEY");
+  const canPending = await freshPending("ONEMONEY");
+  const canOrder = canPending.order;
   const merchantBeforeCan = mock.sent.filter((m) => m.to === merchantPhone).length;
   await applyProviderPaymentResult({
     providerPaymentId: canOrder!.paymentAttempts[0]!.providerPaymentId!,
@@ -351,11 +385,11 @@ async function main() {
     where: { commerceOrderId: canOrder!.id }
   });
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-retry-${Date.now()}`, from: customerPhone, text: "RETRY" },
+    { providerMessageId: `pn-retry-${Date.now()}`, from: canPending.phone, text: "RETRY" },
     io
   );
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-retry-ph-${Date.now()}`, from: customerPhone, text: "0772333444" },
+    { providerMessageId: `pn-retry-ph-${Date.now()}`, from: canPending.phone, text: "0772333444" },
     io
   );
   const afterRetry = await prisma.commercePaymentAttempt.count({
@@ -366,7 +400,7 @@ async function main() {
   console.log("11) CASH fallback works…");
   assert(isSelectCashIntent("cash"), "cash intent");
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-cash-${Date.now()}`, from: customerPhone, text: "CASH" },
+    { providerMessageId: `pn-cash-${Date.now()}`, from: canPending.phone, text: "CASH" },
     io
   );
   const cashOrder = await prisma.commerceOrder.findUniqueOrThrow({ where: { id: canOrder!.id } });
@@ -385,10 +419,11 @@ async function main() {
 
   console.log("13) I paid cannot mark PAID…");
   assert(isClaimPaidIntent("I paid already"), "claim intent");
-  const pendingAgain = await freshPending("ECOCASH");
+  const claimPending = await freshPending("ECOCASH");
+  const pendingAgain = claimPending.order;
   mock.clear();
   await handleCustomerWhatsAppMessage(
-    { providerMessageId: `pn-claim-${Date.now()}`, from: customerPhone, text: "I paid already" },
+    { providerMessageId: `pn-claim-${Date.now()}`, from: claimPending.phone, text: "I paid already" },
     io
   );
   const stillPending = await prisma.commerceOrder.findUniqueOrThrow({
@@ -507,12 +542,13 @@ async function main() {
     commerceOrderId: (
       await (async () => {
         // use cash-switched order is PAID? use a new pending order without pending attempts
-        const o = await freshPending("ONEMONEY");
+        const o = (await freshPending("ONEMONEY")).order;
+        assert(o, "direct initiate order");
         await prisma.commercePaymentAttempt.updateMany({
-          where: { commerceOrderId: o!.id, status: "PENDING" },
+          where: { commerceOrderId: o.id, status: "PENDING" },
           data: { status: "CANCELLED", failureReason: "test_clear" }
         });
-        return o!;
+        return o;
       })()
     ).id,
     payerPhoneRaw: "0772555666",
@@ -525,17 +561,16 @@ async function main() {
   listener.close();
   io.close();
   httpServer.close();
-  await prisma.merchant.updateMany({
-    where: { acceptsOrders: false },
-    data: { acceptsOrders: true }
-  });
+  await restoreIsolatedPaynowFixtures?.();
+  restoreIsolatedPaynowFixtures = undefined;
   await prisma.$disconnect();
   console.log(`OK — Paynow commerce payment tests passed (APP_ENV was ${getAppEnv()}).`);
 }
 
 main().catch(async (err) => {
-  console.error(err);
+  console.error(err instanceof Error ? err.message : "paynow test failed");
   try {
+    await restoreIsolatedPaynowFixtures?.();
     const { prisma } = await import("../src/config/prisma.js");
     await prisma.$disconnect();
   } catch {
