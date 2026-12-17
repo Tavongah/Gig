@@ -5,14 +5,7 @@ import { BIGIE_ITEM_CATEGORIES, BIGIE_PARCEL_SIZES, BIGIE_TRANSPORT_METHODS } fr
  * Published-trip transport is the on-demand list plus methods a traveller can declare.
  * Declaring a method does not approve it for every route, and it does not set a vehicle limit.
  */
-export const TRIP_TRANSPORT_METHODS = [
-  ...BIGIE_TRANSPORT_METHODS,
-  "BICYCLE",
-  "BUS",
-  "VAN",
-  "TRUCK",
-  "AIR"
-] as const;
+export const TRIP_TRANSPORT_METHODS = [...BIGIE_TRANSPORT_METHODS, "TRAIN", "AIR"] as const;
 
 export type TripTransportMethod = (typeof TRIP_TRANSPORT_METHODS)[number];
 

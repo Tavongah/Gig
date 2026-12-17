@@ -1,5 +1,6 @@
 import { BigieTransportMethod, BigieTransportStatus, Prisma } from "@prisma/client";
 import { bigieMotorizedEnabled, isBigieTransportMethod } from "@gigflow/shared";
+import { isMotorizedMethod } from "./eligibility.service.js";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import {
@@ -96,9 +97,9 @@ export async function listMyTransport(userId: string) {
 
 export async function applyForTransport(userId: string, methodRaw: string) {
   if (!isBigieTransportMethod(methodRaw)) {
-    throw new AppError("Choose Walker, Motorbike rider, Car driver, Tricycle rider, or Bakkie driver.", 400, "VALIDATION_ERROR");
+    throw new AppError("Choose a transport method DUTS already supports.", 400, "VALIDATION_ERROR");
   }
-  if (methodRaw !== "WALKER" && !bigieMotorizedEnabled(process.env)) {
+  if (isMotorizedMethod(methodRaw) && !bigieMotorizedEnabled(process.env)) {
     throw new AppError("Motorized Bigie transport is not available yet.", 403, "MOTORIZED_DISABLED");
   }
   const method = methodRaw;

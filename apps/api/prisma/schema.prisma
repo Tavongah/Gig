@@ -2580,6 +2580,10 @@ enum BigieTransportMethod {
   CAR
   TRICYCLE
   BAKKIE
+  BICYCLE
+  BUS
+  VAN
+  TRUCK
 }
 
 enum BigieTransportStatus {

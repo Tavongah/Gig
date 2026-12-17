@@ -391,13 +391,17 @@ async function main() {
     assert.equal(((approvedBody.bigie as Json).provider as Json).state, "APPROVED");
     assert.equal((approvedBody.shopping as Json).state, "APPROVED");
     const transports = (approvedBody.bigie as Json).transports as Array<{ method: string; state: string }>;
-    assert.equal(transports.length, 5);
+    assert.equal(transports.length, 9);
     const transportMap = Object.fromEntries(transports.map((row) => [row.method, row.state]));
     assert.equal(transportMap.WALKER, "APPROVED");
     assert.equal(transportMap.MOTORBIKE, "SUSPENDED");
     assert.equal(transportMap.CAR, "PENDING");
     assert.equal(transportMap.TRICYCLE, "REJECTED");
     assert.equal(transportMap.BAKKIE, "APPROVED");
+    assert.equal(transportMap.BICYCLE, "NOT_APPLIED");
+    assert.equal(transportMap.BUS, "NOT_APPLIED");
+    assert.equal(transportMap.VAN, "NOT_APPLIED");
+    assert.equal(transportMap.TRUCK, "NOT_APPLIED");
     assert.equal((approvedBody.shopping as Json).state, "APPROVED");
     const rejectedBody = await providerState(rejectedHelper.id);
     assert.equal(((rejectedBody.bigie as Json).provider as Json).state, "REJECTED");

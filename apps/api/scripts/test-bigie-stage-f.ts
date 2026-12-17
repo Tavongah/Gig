@@ -62,7 +62,11 @@ assert.equal(bigieTransportFits({ ...fit, parcelSize: "BULKY", method: "CAR" }),
 assert.equal(bigieTransportFits({ ...fit, parcelSize: "LARGE", method: "TRICYCLE" }), true);
 assert.equal(bigieTransportFits({ ...fit, parcelSize: "BULKY", itemCategory: "FURNITURE", method: "TRICYCLE" }), false);
 assert.equal(bigieTransportFits({ ...fit, parcelSize: "BULKY", method: "BAKKIE" }), true);
-assert.deepEqual(bigieSuitableTransportMethods({ parcelSize: null, sizeDeclared: true, weightBand: "LIGHT", itemCategory: "PACKAGE" }), ["BAKKIE"]);
+assert.deepEqual(bigieSuitableTransportMethods({ parcelSize: null, sizeDeclared: true, weightBand: "LIGHT", itemCategory: "PACKAGE" }), [
+  "BAKKIE",
+  "VAN",
+  "TRUCK"
+]);
 assert.equal(detectBigieRefusal("Please drive me to town")?.code, "VEHICLE");
 assert.equal(detectBigieRefusal("I need a ride to the airport")?.code, "VEHICLE");
 assert.equal(detectBigieRefusal("Collect a sealed parcel from the counter.") ?? null, null);

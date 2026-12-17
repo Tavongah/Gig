@@ -194,7 +194,7 @@ function validateJourney(input: BigieTripDraftInput): Journey {
   }
   const currency = normalizeCurrencyCode(input.currency);
   if (!currency) throw new AppError("Choose a valid currency.", 422, "CURRENCY_UNAVAILABLE");
-  if (!ON_DEMAND_METHODS.has(input.transportMethod) && !["BICYCLE", "BUS", "VAN", "TRUCK", "AIR"].includes(input.transportMethod)) {
+  if (!ON_DEMAND_METHODS.has(input.transportMethod) && !["TRAIN", "AIR"].includes(input.transportMethod)) {
     throw new AppError("Choose a transport method.", 422, "TRANSPORT_UNAVAILABLE");
   }
   const stops = input.stops.map((stop, sequence) => {

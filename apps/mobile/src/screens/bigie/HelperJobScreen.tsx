@@ -13,6 +13,7 @@ import {
   BIGIE_SUPPORT_NO_REFUND_COPY,
   bigieCategoryLabel,
   bigieTransportLabel,
+  isBigieTransportMethod,
   formatMoney,
   type BigieCategory,
   type BigieOtherKind,
@@ -35,9 +36,7 @@ import { useSessionStore } from "../../stores/session.store";
 type Props = NativeStackScreenProps<RootStackParamList, "HelperJob">;
 
 function detailMethods(value: string[] | undefined): BigieTransportMethod[] {
-  return (value ?? []).filter((method): method is BigieTransportMethod =>
-    method === "WALKER" || method === "MOTORBIKE" || method === "CAR" || method === "TRICYCLE" || method === "BAKKIE"
-  );
+  return (value ?? []).filter((method): method is BigieTransportMethod => isBigieTransportMethod(method));
 }
 
 export function HelperJobScreen({ navigation, route }: Props) {

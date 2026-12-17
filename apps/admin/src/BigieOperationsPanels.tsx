@@ -481,6 +481,10 @@ export function BigieTransportReviewsPanel({ apiRequest }: { apiRequest: ApiRequ
             <option value="CAR">Car</option>
             <option value="TRICYCLE">Tricycle</option>
             <option value="BAKKIE">Bakkie</option>
+            <option value="BICYCLE">Bicycle</option>
+            <option value="BUS">Bus or kombi</option>
+            <option value="VAN">Van</option>
+            <option value="TRUCK">Truck</option>
           </select>
         </label>
         <label>

@@ -18,6 +18,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { isPersonalTransportMethod } from "./eligibility.service.js";
 
 export { NO_BIGIE_AVAILABLE_COPY };
 import { isAccountTombstone } from "../gigs/courier-authority.js";
@@ -134,7 +135,9 @@ export async function listEligibleBigies(
     const profiles = await db.bigieTransportProfile.findMany({
       where: {
         status: BigieTransportStatus.APPROVED,
-        ...(motorized ? {} : { method: BigieTransportMethod.WALKER }),
+        ...(motorized
+          ? {}
+          : { method: { in: [BigieTransportMethod.WALKER, BigieTransportMethod.BICYCLE, BigieTransportMethod.BUS] } }),
         helperProfile: { status: HelperStatus.APPROVED },
         user: { accountStatus: { not: "SUSPENDED" } },
         ...(excludeUserId ? { userId: { not: excludeUserId } } : {})
@@ -158,7 +161,7 @@ export async function listEligibleBigies(
 
     for (const row of profiles) {
       if (isAccountTombstone(row.user)) continue;
-      if (!motorized && row.method !== BigieTransportMethod.WALKER) continue;
+      if (!motorized && !isPersonalTransportMethod(row.method)) continue;
       const slot = ensure(row.userId);
       slot.methods.add(row.method);
       const currentLat = finite(row.user.workerProfile?.currentLatitude);
@@ -304,6 +307,11 @@ export async function fulfillmentBlock(
     /** Bigie tasks stay on approved helpers. Commerce delivery can also use an eligible courier. */
     pool?: CoveragePool;
     method?: string | null;
+    /**
+     * Bigie Send & Deliver: non-walking methods only need to be near the pickup.
+     * Shop checkout leaves this off, so a local courier still has to cover the customer too.
+     */
+    pickupDiscovery?: boolean;
   },
   db: Db = prisma
 ): Promise<string | null> {
@@ -315,7 +323,8 @@ export async function fulfillmentBlock(
   const bigies = await listEligibleBigies(db, input.excludeUserId, input.pool ?? "either");
   const nearby = countEligibleJourneys(bigies, stops, limits.serviceRadiusKm, limits.walkingMaxKm, {
     method: input.method,
-    locationMaxAgeMs: limits.locationMaxAgeMs
+    locationMaxAgeMs: limits.locationMaxAgeMs,
+    pickupDiscovery: input.pickupDiscovery
   });
   const decision = fulfillmentAllowed({
     deliveryLabel: input.deliveryLabel,
@@ -370,7 +379,8 @@ export async function helperFulfillmentBlock(
   if (input.assigning && !helper.free) return NO_BIGIE_AVAILABLE_COPY;
   const covers = bigieCoversJourney({ ...helper, free: true }, stops, limits.serviceRadiusKm, limits.walkingMaxKm, {
     method: input.method,
-    locationMaxAgeMs: limits.locationMaxAgeMs
+    locationMaxAgeMs: limits.locationMaxAgeMs,
+    pickupDiscovery: true
   });
   return covers ? null : NO_BIGIE_AVAILABLE_COPY;
 }
@@ -420,7 +430,7 @@ export function personCoversDeliveryStops(
     stops,
     limits.serviceRadiusKm,
     limits.walkingMaxKm,
-    { locationMaxAgeMs: limits.locationMaxAgeMs }
+    { locationMaxAgeMs: limits.locationMaxAgeMs, pickupDiscovery: true }
   );
 }
 

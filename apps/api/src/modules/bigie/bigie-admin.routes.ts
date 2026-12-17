@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { z } from "zod";
-import { parseBigieEnabled } from "@gigflow/shared";
+import { BIGIE_TRANSPORT_METHODS, parseBigieEnabled } from "@gigflow/shared";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
@@ -67,7 +67,7 @@ bigieAdminRouter.use(requireAuth, requireRole(UserRole.ADMIN));
 
 const helperStatuses = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
 const transportStatuses = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
-const transportMethods = ["WALKER", "MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE"] as const;
+const transportMethods = BIGIE_TRANSPORT_METHODS;
 const taskStatuses = [
   "DRAFT",
   "OPEN_FOR_OFFERS",

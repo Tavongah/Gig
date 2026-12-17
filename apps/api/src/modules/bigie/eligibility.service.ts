@@ -9,10 +9,27 @@ import { bigieMotorizedEnabled } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 
-const MOTORIZED = new Set<BigieTransportMethod>(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE"]);
+const MOTORIZED = new Set<BigieTransportMethod>(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE", "VAN", "TRUCK"]);
+
+/** Walking, bicycle, and public transport do not need a vehicle or the motorized switch. */
+export function isPersonalTransportMethod(method: string | null | undefined): boolean {
+  return method === "WALKER" || method === "BICYCLE" || method === "BUS";
+}
 
 export function isMotorizedMethod(method: string | null | undefined): boolean {
-  return method === "MOTORBIKE" || method === "CAR" || method === "TRICYCLE" || method === "BAKKIE";
+  return (
+    method === "MOTORBIKE" ||
+    method === "CAR" ||
+    method === "TRICYCLE" ||
+    method === "BAKKIE" ||
+    method === "VAN" ||
+    method === "TRUCK"
+  );
+}
+
+function personalVehicleMessage(method: string): string {
+  if (method === "WALKER") return "Walker does not use motor vehicle records.";
+  return "This way of travelling does not use a vehicle record.";
 }
 
 function notExpired(expiresAt: Date | null): boolean {
@@ -40,7 +57,7 @@ export async function operationalMethods(
   });
   const eligible: BigieTransportMethod[] = [];
   for (const profile of profiles) {
-    if (profile.method === BigieTransportMethod.WALKER) {
+    if (isPersonalTransportMethod(profile.method)) {
       eligible.push(profile.method);
       continue;
     }
@@ -63,7 +80,7 @@ export function vehicleOperational(
   requireVerifiedDocs: boolean
 ): boolean {
   if (vehicle.status !== BigieTransportStatus.APPROVED) return false;
-  if (vehicle.method === BigieTransportMethod.WALKER) return false;
+  if (isPersonalTransportMethod(vehicle.method)) return false;
   const registration = vehicle.documents.find(
     (doc) => doc.kind === "REGISTRATION" && usableDoc(doc.reviewStatus, doc.expiresAt, requireVerifiedDocs)
   );
@@ -80,11 +97,11 @@ export async function assertVehicleEligibleForOffer(
   db: Prisma.TransactionClient | typeof prisma,
   input: { userId: string; method: BigieTransportMethod; vehicleId: string | null | undefined }
 ): Promise<{ vehicleId: string | null; vehicleNote: string | null }> {
-  if (input.method === BigieTransportMethod.WALKER) {
+  if (isPersonalTransportMethod(input.method)) {
     if (input.vehicleId) {
-      throw new AppError("Walker does not use motor vehicle records.", 422, "WALKER_NO_VEHICLE");
+      throw new AppError(personalVehicleMessage(input.method), 422, "WALKER_NO_VEHICLE");
     }
-    return { vehicleId: null, vehicleNote: "WALKER" };
+    return { vehicleId: null, vehicleNote: input.method };
   }
   if (!input.vehicleId) {
     throw new AppError("Choose the approved vehicle you will use.", 409, "VEHICLE_REQUIRED");

@@ -22,25 +22,24 @@ Fraud checks, a suspension, and a closed shop still apply.
 
 Customers may browse shops whether or not a Bigie can deliver right now. Shop discovery stays on its own radius (shopping areas match within 40 km). Do not shrink discovery to the Bigie service radius.
 
-Before a new delivery is confirmed, one eligible person must be able to finish the whole journey:
+Before a new Bigie delivery is confirmed, one eligible person must be able to carry the parcel the whole way:
 
 - a current or sufficiently recent location
-- the shop or pickup
-- the customer delivery location
+- the pickup, within that person's discovery radius
 - their transport method
-- the configured service radius, or the walking cap when they are walking
-- the total path through those stops
 - they are approved, free, and not already on an active job
 
-The same person has to cover both stops. A Bigie next to the customer who cannot reach the shop is not enough, and a Bigie next to the shop who cannot reach the customer is not enough. One person is enough. There is no headcount and no city allowlist.
+Walking still has to keep every stop and the path inside the 3 km walking cap. Bicycle, public transport, and other suitable methods only have to be within the service radius of the pickup. The destination is not limited by that radius, and there is no extra nationwide distance cap. A person near only the destination cannot start the pickup. One person is enough. There is no headcount and no city allowlist.
+
+Shop checkout is separate. A local courier still has to cover both the shop and the customer inside the service radius. That check does not turn a shop courier into a nationwide carrier.
 
 If the customer is collecting from the merchant, do not require a Bigie. Saving a merchant pickup or an existing order does not rewrite history.
 
 ## Distance
 
-`BIGIE_SERVICE_RADIUS_KM` defaults to 15 km. That is the cap for bicycle, public transport, and motorized methods. It is not the walking distance.
+`BIGIE_SERVICE_RADIUS_KM` defaults to 15 km. For a Bigie delivery, that is how far bicycle, public transport, and motorized methods must be from the pickup. It is not a cap on the rest of the journey, and it is not the walking distance.
 
-Walking stays at 3 km (`BIGIE_WALKING_MAX_KM`). A walker is not treated as able to cover 15 km. These are env settings, not per-city constants. The Harare and Gweru package fee table is unchanged.
+Walking stays at 3 km (`BIGIE_WALKING_MAX_KM`). A walker is not treated as able to cover 15 km. These are env settings, not per-city constants. The Harare and Gweru package fee table is unchanged. Shop areas still match within 40 km.
 
 A live location older than `BIGIE_LOCATION_MAX_AGE_MINUTES` (default 90) does not count. A pin with no clock still counts as current.
 

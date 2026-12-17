@@ -680,7 +680,7 @@ export const bigieCustodyReportSchema = z
 
 export const bigieVehicleRegisterSchema = z
   .object({
-    method: z.enum(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE"]),
+    method: z.enum(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE", "VAN", "TRUCK"]),
     plate: z.string().trim().min(4).max(16),
     makeModelNote: z.string().trim().max(80).optional()
   })
@@ -688,7 +688,7 @@ export const bigieVehicleRegisterSchema = z
 
 export const bigieDocumentUploadSchema = z
   .object({
-    method: z.enum(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE"]),
+    method: z.enum(["MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE", "VAN", "TRUCK"]),
     kind: z.enum(["LICENCE", "REGISTRATION", "INSURANCE", "SUITABILITY_PHOTO"]),
     vehicleId: z.string().uuid().optional(),
     file: z.string().min(1),

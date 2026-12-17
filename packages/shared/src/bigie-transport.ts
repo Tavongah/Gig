@@ -7,7 +7,17 @@
  * Capacity rules are approximate. Unknown-size and bulky handling need stronger production safeguards.
  */
 
-export const BIGIE_TRANSPORT_METHODS = ["WALKER", "MOTORBIKE", "CAR", "TRICYCLE", "BAKKIE"] as const;
+export const BIGIE_TRANSPORT_METHODS = [
+  "WALKER",
+  "MOTORBIKE",
+  "CAR",
+  "TRICYCLE",
+  "BAKKIE",
+  "BICYCLE",
+  "BUS",
+  "VAN",
+  "TRUCK"
+] as const;
 export type BigieTransportMethod = (typeof BIGIE_TRANSPORT_METHODS)[number];
 
 export const BIGIE_PARCEL_SIZES = ["SMALL", "MEDIUM", "LARGE", "BULKY"] as const;
@@ -52,6 +62,15 @@ export const BIGIE_TRANSPORT_CUSTOMER_OPTIONS = [
   { key: "CAR", label: "Car driver", detail: "Small, medium, or large parcels. Not bulky.", icon: "🚗" },
   { key: "TRICYCLE", label: "Tricycle rider", detail: "Small, medium, or large parcels. Not bulky furniture or appliances.", icon: "🛺" },
   { key: "BAKKIE", label: "Bakkie driver", detail: "Any parcel size, including bulky. Parcel logistics only.", icon: "🛻" },
+  { key: "BICYCLE", label: "Bicycle", detail: "Small or medium parcels. No vehicle record is required.", icon: "🚲" },
+  {
+    key: "BUS",
+    label: "Bus or kombi",
+    detail: "Small, medium, or large parcels on public transport. No vehicle record is required.",
+    icon: "🚌"
+  },
+  { key: "VAN", label: "Van driver", detail: "Any parcel size, including bulky. An approved vehicle is required.", icon: "🚐" },
+  { key: "TRUCK", label: "Truck driver", detail: "Any parcel size, including bulky. An approved vehicle is required.", icon: "🚚" },
   {
     key: "CHOOSE",
     label: "Choose for me",
@@ -60,13 +79,17 @@ export const BIGIE_TRANSPORT_CUSTOMER_OPTIONS = [
   }
 ] as const;
 
-/** Sizes each method may carry. Bakkie is the only method that covers every size. */
+/** Sizes each method may carry. Bakkie, van, and truck cover every size. */
 export const BIGIE_METHOD_SIZES: Record<BigieTransportMethod, readonly BigieParcelSize[]> = {
   WALKER: ["SMALL"],
   MOTORBIKE: ["SMALL", "MEDIUM"],
   CAR: ["SMALL", "MEDIUM", "LARGE"],
   TRICYCLE: ["SMALL", "MEDIUM", "LARGE"],
-  BAKKIE: ["SMALL", "MEDIUM", "LARGE", "BULKY"]
+  BAKKIE: ["SMALL", "MEDIUM", "LARGE", "BULKY"],
+  BICYCLE: ["SMALL", "MEDIUM"],
+  BUS: ["SMALL", "MEDIUM", "LARGE"],
+  VAN: ["SMALL", "MEDIUM", "LARGE", "BULKY"],
+  TRUCK: ["SMALL", "MEDIUM", "LARGE", "BULKY"]
 };
 
 export const BIGIE_TRANSPORT_UNSUITABLE =

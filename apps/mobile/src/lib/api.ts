@@ -7,6 +7,7 @@ import {
 } from "./api-host-guard";
 import { notifySessionInvalidated } from "./session-invalidation";
 import type {
+  BigieTransportMethod,
   CreateGigInput,
   CreateReviewInput,
   GigEstimateInput,
@@ -591,7 +592,7 @@ export interface AccountCapabilities {
     available: boolean;
     customer: { state: CapabilityState };
     provider: { state: CapabilityState };
-    transports: Array<{ method: "WALKER" | "MOTORBIKE" | "CAR" | "TRICYCLE" | "BAKKIE"; state: CapabilityState }>;
+    transports: Array<{ method: BigieTransportMethod; state: CapabilityState }>;
   };
   courier: { state: CapabilityState; deliveryEligible: boolean };
   affiliate: { state: "UNAVAILABLE"; implemented: false };
@@ -2168,7 +2169,7 @@ export type HelperStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
 export interface BigieTransportDto {
   id: string;
-  method: "WALKER" | "MOTORBIKE" | "CAR" | "TRICYCLE" | "BAKKIE";
+  method: BigieTransportMethod;
   status: HelperStatus;
   statusReason: string | null;
   capacityNote: string | null;

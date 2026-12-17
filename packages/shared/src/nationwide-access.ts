@@ -38,7 +38,7 @@ export function parseBigieLocationMaxAgeMinutes(raw?: string | null): number {
   return parsed;
 }
 
-/** Walker and courier walking share one cap. Bicycle, public transport, and motorized use the service radius. */
+/** Walker and courier walking share one cap. Other methods use the service radius for pickup discovery. */
 export function isWalkingTransport(method: string | null | undefined): boolean {
   const key = String(method ?? "")
     .trim()
@@ -82,7 +82,8 @@ export type CoverageBigie = {
   free: boolean;
   /**
    * Approved ways this person can travel.
-   * Walking stays on the walking cap. Other methods use the service radius.
+   * Walking stays on the walking cap for the whole path.
+   * Other methods use the service radius only to reach the pickup.
    */
   methods?: readonly string[];
   /** When set, the ping must be recent. A missing clock still counts as a current pin. */
@@ -149,16 +150,18 @@ function finiteStops(stops: CoverageStop[]): Array<{ latitude: number; longitude
 }
 
 /**
- * One approved, free person, with a usable location, whose transport can finish the whole path.
+ * One approved, free person, with a usable location, who can carry the whole path.
  * Stops are in journey order (shop or pickup, then the customer).
  * When `method` is set, only that method counts.
+ * `pickupDiscovery` keeps non-walking coverage to the first stop. Walking still uses the full walking cap.
+ * Leave it off when every stop must sit inside the service radius, as shop checkout does.
  */
 export function bigieCoversJourney(
   bigie: CoverageBigie,
   stops: CoverageStop[],
   serviceRadiusKm: number,
   walkingMaxKm: number,
-  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number }
+  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number; pickupDiscovery?: boolean }
 ): boolean {
   if (!bigie.approved || !bigie.free) return false;
   const nowMs = options?.nowMs ?? Date.now();
@@ -173,9 +176,13 @@ export function bigieCoversJourney(
   const methods = (bigie.methods ?? []).map((method) => method.trim().toUpperCase()).filter(Boolean);
   const usable = requested ? (methods.length === 0 || methods.includes(requested) ? [requested] : []) : methods;
   if (!usable.length) return false;
-  return usable.some((method) =>
-    journeyWithinRadius(origin, points, transportCoverageRadiusKm(method, serviceRadiusKm, walkingMaxKm))
-  );
+  return usable.some((method) => {
+    const radius = transportCoverageRadiusKm(method, serviceRadiusKm, walkingMaxKm);
+    if (options?.pickupDiscovery && !isWalkingTransport(method)) {
+      return distanceKmBetween(origin, points[0]!) <= radius + 1e-6;
+    }
+    return journeyWithinRadius(origin, points, radius);
+  });
 }
 
 /** Counts distinct people who can complete the journey. One is enough. */
@@ -184,7 +191,7 @@ export function countEligibleJourneys(
   stops: CoverageStop[],
   serviceRadiusKm: number,
   walkingMaxKm: number,
-  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number }
+  options?: { method?: string | null; nowMs?: number; locationMaxAgeMs?: number; pickupDiscovery?: boolean }
 ): number {
   const ids = new Set<string>();
   for (const bigie of bigies) {

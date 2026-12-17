@@ -452,7 +452,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
           destinationLatitude: destination?.lat,
           destinationLongitude: destination?.lng,
           excludeUserId: customerId,
-          pool: "bigie"
+          pool: "bigie",
+          pickupDiscovery: true
         },
         tx
       );

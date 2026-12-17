@@ -99,7 +99,11 @@ export async function uploadTransportDocument(
   }
 ) {
   if (!isMotorizedMethod(input.method)) {
-    throw new AppError("Walker does not use motor vehicle documents.", 422, "WALKER_NO_VEHICLE");
+    throw new AppError(
+      input.method === "WALKER" ? "Walker does not use motor vehicle documents." : "This way of travelling does not use a vehicle record.",
+      422,
+      "WALKER_NO_VEHICLE"
+    );
   }
   if (!bigieDocumentUploadsEnabled(process.env)) {
     throw new AppError("Document uploads are not available yet.", 403, "DOCUMENT_UPLOADS_DISABLED");

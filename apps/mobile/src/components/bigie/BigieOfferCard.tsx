@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { BIGIE_PILOT_PAYMENT_DISCLOSURE, bigieTransportLabel, formatMoney, type BigieTransportMethod } from "@gigflow/shared";
+import { BIGIE_PILOT_PAYMENT_DISCLOSURE, bigieTransportLabel, formatMoney, isBigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../AppButton";
 import { DutsCard } from "../DutsCard";
 
@@ -32,14 +32,7 @@ export function BigieOfferCard({
   const when = new Date(submittedAt);
   const submitted = Number.isNaN(when.getTime()) ? "" : when.toLocaleString();
   const price = formatMoney(amountCents);
-  const method =
-    transportMethod === "WALKER" ||
-    transportMethod === "MOTORBIKE" ||
-    transportMethod === "CAR" ||
-    transportMethod === "TRICYCLE" ||
-    transportMethod === "BAKKIE"
-      ? bigieTransportLabel(transportMethod as BigieTransportMethod)
-      : null;
+  const method = isBigieTransportMethod(transportMethod) ? bigieTransportLabel(transportMethod) : null;
   const comparison =
     pricePosition === "MATCH" ? "Matches your price" : pricePosition === "ABOVE" ? "Above your price" : pricePosition === "BELOW" ? "Below your price" : null;
   return (

@@ -56,7 +56,11 @@ export async function registerVehicle(
   input: { method: string; plate: string; makeModelNote?: string }
 ) {
   if (!isMotorizedMethod(input.method)) {
-    throw new AppError("Walker does not use motor vehicle records.", 422, "WALKER_NO_VEHICLE");
+    throw new AppError(
+      input.method === "WALKER" ? "Walker does not use motor vehicle records." : "This way of travelling does not use a vehicle record.",
+      422,
+      "WALKER_NO_VEHICLE"
+    );
   }
   if (!bigieMotorizedEnabled(process.env)) {
     throw new AppError("Motorized Bigie transport is not available yet.", 403, "MOTORIZED_DISABLED");

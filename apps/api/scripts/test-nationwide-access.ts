@@ -159,6 +159,30 @@ assert.equal(bigieCoversJourney(bicycle, [shop, bulawayo], 15, 3), true);
 const farShop = { latitude: bulawayo.latitude + 0.3, longitude: bulawayo.longitude };
 assert.equal(bigieCoversJourney(bicycle, [farShop, bulawayo], 15, 3), false);
 assert.equal(bigieCoversJourney(atShop, [shop, { latitude: shop.latitude + 0.3, longitude: shop.longitude }], 15, 3), false);
+const longDrop = { latitude: shop.latitude + 0.3, longitude: shop.longitude };
+assert.equal(bigieCoversJourney(atShop, [shop, longDrop], 15, 3, { pickupDiscovery: true }), true);
+const harareCarrier: CoverageBigie = {
+  userId: "harare-bus",
+  latitude: harare.latitude,
+  longitude: harare.longitude,
+  approved: true,
+  free: true,
+  methods: ["BUS"]
+};
+const bulawayoCarrier: CoverageBigie = { ...nearby, userId: "byo-car", methods: ["CAR"] };
+const harareWalker: CoverageBigie = { ...harareCarrier, userId: "harare-walk", methods: ["WALKER"] };
+assert.equal(bigieCoversJourney(harareCarrier, [harare, bulawayo], 15, 3, { pickupDiscovery: true }), true);
+assert.equal(bigieCoversJourney({ ...harareCarrier, methods: ["BICYCLE"] }, [harare, bulawayo], 15, 3, { pickupDiscovery: true }), true);
+assert.equal(bigieCoversJourney(bulawayoCarrier, [harare, bulawayo], 15, 3, { pickupDiscovery: true }), false);
+assert.equal(bigieCoversJourney(harareWalker, [harare, bulawayo], 15, 3, { pickupDiscovery: true }), false);
+assert.equal(
+  bigieCoversJourney(harareWalker, [harare, { latitude: harare.latitude + 0.01, longitude: harare.longitude }], 15, 3, { pickupDiscovery: true }),
+  true
+);
+assert.equal(
+  bigieCoversJourney(harareWalker, [harare, { latitude: harare.latitude + 0.05, longitude: harare.longitude }], 15, 3, { pickupDiscovery: true }),
+  false
+);
 const stale: CoverageBigie = {
   ...bicycle,
   locationUpdatedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()

@@ -14,15 +14,20 @@ function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
 }
 
+const PUBLISH_METHODS = ["WALKER", "BICYCLE", "MOTORBIKE", "TRICYCLE", "BUS", "CAR", "BAKKIE", "VAN", "TRUCK", "TRAIN"] as const;
+
 function tripTransportLabel(method: string) {
   const labels: Record<string, string> = {
     WALKER: "Walking",
     BICYCLE: "Bicycle",
     MOTORBIKE: "Motorcycle",
-    BUS: "Bus",
+    TRICYCLE: "Tricycle",
+    BUS: "Bus or kombi",
     CAR: "Car",
+    BAKKIE: "Bakkie",
     VAN: "Van",
     TRUCK: "Truck",
+    TRAIN: "Train",
     AIR: "Air"
   };
   return labels[method] ?? "Transport on record";
@@ -45,6 +50,7 @@ export function BigieTripsScreen({ route }: Props) {
   const [weightKg, setWeightKg] = useState("2");
   const [price, setPrice] = useState("5");
   const [pricingModel, setPricingModel] = useState<"PER_KG" | "PER_PARCEL">("PER_KG");
+  const [transportMethod, setTransportMethod] = useState("");
   const [trips, setTrips] = useState<BigieTripDto[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +61,10 @@ export function BigieTripsScreen({ route }: Props) {
     const grams = Math.round(Number(weightKg) * 1000);
     if (cents == null || !Number.isInteger(grams) || grams < 1) {
       setMessage("Enter a weight and a price.");
+      return;
+    }
+    if (!transportMethod) {
+      setMessage("Choose how you are travelling.");
       return;
     }
     setBusy(true);
@@ -74,7 +84,7 @@ export function BigieTripsScreen({ route }: Props) {
         destinationTimezone: "Africa/Harare",
         departureAt: hoursFromNow(26),
         arrivalAt: hoursFromNow(36),
-        transportMethod: "CAR",
+        transportMethod,
         weightCapacityGrams: Math.max(grams, 1000),
         maxParcelSize: "MEDIUM",
         acceptedCategories: ["PACKAGE"],
@@ -136,6 +146,14 @@ export function BigieTripsScreen({ route }: Props) {
               <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder="Asking price in USD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <Text className="text-sm font-bold text-ink">How are you travelling?</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {PUBLISH_METHODS.map((key) => (
+                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={tripTransportLabel(key)} onPress={() => setTransportMethod(key)} className="min-h-[44px] items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: transportMethod === key ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                    <Text className="text-sm font-bold" style={{ color: transportMethod === key ? "#FFFFFF" : DUTS.ink }}>{tripTransportLabel(key)}</Text>
+                  </Pressable>
+                ))}
+              </View>
               <View className="flex-row gap-2">
                 {(["PER_KG", "PER_PARCEL"] as const).map((key) => (
                   <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "PER_KG" ? "Price per kilogram" : "Price per parcel"} onPress={() => setPricingModel(key)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: pricingModel === key ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
