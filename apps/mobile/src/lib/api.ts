@@ -1968,6 +1968,25 @@ export const api = {
       token
     ),
 
+  bigieCreateTrip: (token: string, body: Record<string, unknown>) =>
+    request<{ trip: BigieTripDto }>("/bigie/trips", { method: "POST", body: JSON.stringify(body) }, token),
+
+  bigiePublishTrip: (token: string, tripId: string) =>
+    request<{ trip: BigieTripDto }>(`/bigie/trips/${tripId}/publish`, { method: "POST", body: JSON.stringify({}) }, token),
+
+  bigieMyTrips: (token: string) => request<{ trips: BigieTripDto[] }>("/bigie/trips/mine", {}, token),
+
+  bigieSearchTrips: (token: string, query: { originCountry: string; originCity: string; destinationCountry: string; destinationCity: string; weightGrams?: number }) => {
+    const params = new URLSearchParams({
+      originCountry: query.originCountry,
+      originCity: query.originCity,
+      destinationCountry: query.destinationCountry,
+      destinationCity: query.destinationCity
+    });
+    if (query.weightGrams) params.set("weightGrams", String(query.weightGrams));
+    return request<{ scope: string; bookingAvailable: boolean; trips: BigieTripDto[] }>(`/bigie/trips/search?${params.toString()}`, {}, token);
+  },
+
   bigieListTasks: (token: string) => request<{ tasks: BigieTaskDto[] }>("/bigie/tasks", {}, token),
 
   bigieGetTask: (token: string, taskId: string) => request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, {}, token),
@@ -2246,6 +2265,26 @@ export type BigieSupportLifecycleDto = {
 
 export interface BigieMyOfferDto extends BigieOfferDto {
   task: BigieJobDto;
+}
+
+export interface BigieTripDto {
+  id: string;
+  status: string;
+  scope: string;
+  originCity: string;
+  originCountryCode: string;
+  destinationCity: string;
+  destinationCountryCode: string;
+  departureAt: string;
+  arrivalAt: string;
+  transportMethod: string;
+  pricingModel: string;
+  askingPriceCents: number;
+  currency: string;
+  remainingWeightGrams: number;
+  remainingParcels: number | null;
+  bookingAvailable?: boolean;
+  traveller?: { displayName: string };
 }
 
 export interface BigieTaskDto {

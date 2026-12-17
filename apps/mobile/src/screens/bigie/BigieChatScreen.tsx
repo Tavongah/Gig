@@ -482,6 +482,31 @@ export function BigieChatScreen({ navigation, route }: Props) {
             </Pressable>
           ))}
         </View>
+        <View className="mb-4 gap-2">
+          <Text className="text-sm font-bold text-ink">Send & Deliver</Text>
+          <View className="flex-row gap-2">
+            {(
+              [
+                ["publish", "Publish a Trip"],
+                ["find", "Find a Trip"],
+                ["mine", "My Trips"]
+              ] as const
+            ).map(([mode, label]) => (
+              <Pressable
+                key={mode}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                onPress={() => navigation.navigate("BigieTrips", { mode, scope: environment })}
+                className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2"
+              >
+                <Text className="text-center text-xs font-bold text-ink">{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {environment === "international" ? (
+            <Text className="text-sm leading-5 text-muted">International trips cannot be booked yet.</Text>
+          ) : null}
+        </View>
         {environment === "local" ? (
           <View className="mb-4 gap-2">
             <Text className="text-sm font-bold text-ink">Local in {boardCountry ?? "ZW"}</Text>

@@ -736,6 +736,20 @@ export {
 } from "./bigie.js";
 
 export {
+  TRIP_TRANSPORT_METHODS,
+  bigieTripBookingSchema,
+  bigieTripCancelSchema,
+  bigieTripCounterSchema,
+  bigieTripDraftSchema,
+  bigieTripPatchSchema,
+  bigieTripStopSchema,
+  tripAskingPriceCents,
+  type BigieTripBookingInput,
+  type BigieTripDraftInput,
+  type TripTransportMethod
+} from "./bigie-trip.js";
+
+export {
   CART_IDENTITY_NULL,
   canonicalCartPayload,
   cartItemIdentityKey,

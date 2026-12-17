@@ -466,3 +466,12 @@ adminRouter.post("/payments/:paymentId/refund", validateBody(refundSchema), asyn
     next(error);
   }
 });
+
+adminRouter.get("/trips", async (_req, res, next) => {
+  try {
+    const { listTripsForAdmin } = await import("../bigie/trip.service.js");
+    res.json(await listTripsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});

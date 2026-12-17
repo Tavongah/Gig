@@ -84,6 +84,31 @@ async function writeTaskAudit(
   });
 }
 
+async function markTripParcelCollected(tx: Prisma.TransactionClient, taskId: string) {
+  await tx.bigieTripBooking.updateMany({
+    where: { taskId, status: "ACCEPTED" },
+    data: { status: "COLLECTED" }
+  });
+}
+
+async function completeTripParcel(tx: Prisma.TransactionClient, taskId: string) {
+  await tx.bigieTripBooking.updateMany({
+    where: { taskId, status: { in: ["ACCEPTED", "COLLECTED"] } },
+    data: { status: "COMPLETED" }
+  });
+  const booking = await tx.bigieTripBooking.findFirst({ where: { taskId }, select: { tripId: true } });
+  if (!booking) return;
+  const open = await tx.bigieTripBooking.count({
+    where: { tripId: booking.tripId, status: { in: ["PROPOSED", "COUNTERED", "ACCEPTED", "COLLECTED"] } }
+  });
+  if (open === 0) {
+    await tx.bigiePublishedTrip.updateMany({
+      where: { id: booking.tripId, status: { in: ["PUBLISHED", "CLOSED"] } },
+      data: { status: "COMPLETED" }
+    });
+  }
+}
+
 async function helperView(tx: Prisma.TransactionClient, taskId: string) {
   const task = await tx.bigieTask.findUnique({ where: { id: taskId } });
   if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -212,6 +237,7 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
         mismatch();
       }
       await writeTaskAudit(tx, { actorId: customerId, action: "bigie.task.complete", taskId, status: "COMPLETED" });
+      await completeTripParcel(tx, taskId);
       return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
     },
     { timeout: 15000 }
@@ -383,15 +409,23 @@ async function notePinFailure(
   };
 }
 
-export async function confirmBigiePickupPin(helperId: string, taskId: string, pin: string) {
+export async function confirmBigiePickupPin(
+  helperId: string,
+  taskId: string,
+  pin: string,
+  access?: { skipHelperApproval?: boolean }
+) {
   const result = await prisma.$transaction(
     async (tx) => {
       const task = await lockTask(tx, taskId);
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
-      await assertActiveHelper(tx, helperId);
+      if (!access?.skipHelperApproval) await assertActiveHelper(tx, helperId);
       const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
       if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
-      if (row.pickupConfirmedAt) return { task: await helperView(tx, taskId) };
+      if (row.pickupConfirmedAt) {
+        await markTripParcelCollected(tx, taskId);
+        return { task: await helperView(tx, taskId) };
+      }
       if (task.status !== "OFFER_ACCEPTED") mismatch();
       if (!row.pickupPin) throw new AppError("This request does not use a pickup code.", 409, "PIN_NOT_ISSUED");
       assertPinUnlocked(row.pickupPinLockedUntil, "pickup");
@@ -411,10 +445,12 @@ export async function confirmBigiePickupPin(helperId: string, taskId: string, pi
       if (moved.count !== 1) {
         const current = await tx.bigieTask.findUnique({ where: { id: taskId } });
         if (current?.pickupConfirmedAt && current.acceptedHelperId === helperId) {
+          await markTripParcelCollected(tx, taskId);
           return { task: await helperView(tx, taskId) };
         }
         mismatch();
       }
+      await markTripParcelCollected(tx, taskId);
       await writeTaskAudit(tx, { actorId: helperId, action: "bigie.task.pickup_confirm", taskId, status: "IN_PROGRESS" });
       return { task: await helperView(tx, taskId) };
     },
@@ -426,12 +462,17 @@ export async function confirmBigiePickupPin(helperId: string, taskId: string, pi
   return result;
 }
 
-export async function confirmBigieDeliveryPin(helperId: string, taskId: string, pin: string) {
+export async function confirmBigieDeliveryPin(
+  helperId: string,
+  taskId: string,
+  pin: string,
+  access?: { skipHelperApproval?: boolean }
+) {
   const result = await prisma.$transaction(
     async (tx) => {
       const task = await lockTask(tx, taskId);
       if (!task || task.acceptedHelperId !== helperId) throw new AppError("Request not found.", 404, "NOT_FOUND");
-      await assertActiveHelper(tx, helperId);
+      if (!access?.skipHelperApproval) await assertActiveHelper(tx, helperId);
       const row = await tx.bigieTask.findUnique({ where: { id: taskId } });
       if (!row) throw new AppError("Request not found.", 404, "NOT_FOUND");
       if (row.deliveryConfirmedAt) return { task: await helperView(tx, taskId) };

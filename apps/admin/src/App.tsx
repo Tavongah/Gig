@@ -4,6 +4,7 @@ import { CommercePilotPanel } from "./CommercePilotPanel";
 import { DutsCatalogPanel } from "./DutsCatalogPanel";
 import { CrossBorderPanel } from "./CrossBorderPanel";
 import { CountryMarketsPanel } from "./CountryMarketsPanel";
+import { TripAdminPanel } from "./TripAdminPanel";
 import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
 import {
   BigieHelperApplicationsPanel,
@@ -75,7 +76,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "cross-border" | "operations";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "trips" | "cross-border" | "operations";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -550,6 +551,7 @@ export function App() {
               ["Users", "users"],
               ["Commerce", "commerce"],
               ["Markets", "markets"],
+              ["Trips", "trips"],
               ["Cross-Border Orders", "cross-border"],
               ["Operations", "operations"],
               ["Local Help", "gigs"]
@@ -753,6 +755,8 @@ export function App() {
         ) : null}
 
         {activeTab === "markets" ? <CountryMarketsPanel apiRequest={apiRequest} /> : null}
+
+        {activeTab === "trips" ? <TripAdminPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
 

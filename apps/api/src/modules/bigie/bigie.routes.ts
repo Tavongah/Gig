@@ -36,6 +36,7 @@ import { listMyDocuments, streamDocument, uploadTransportDocument } from "./docu
 import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js";
 import { openProviderSupportReview } from "./support-review.service.js";
 import { bigieMarketView, describeInternationalRoute, setBrowsingCountry } from "../country/country.service.js";
+import { tripRouter } from "./trip.routes.js";
 
 export const bigieRouter = Router();
 
@@ -52,6 +53,7 @@ bigieRouter.use((_req, res, next) => {
   next();
 });
 
+bigieRouter.use("/trips", tripRouter);
 
 const browsingCountrySchema = z
   .object({

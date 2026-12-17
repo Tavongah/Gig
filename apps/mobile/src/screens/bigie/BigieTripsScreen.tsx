@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { parseBigieUsdToCents } from "@gigflow/shared";
+import { api, type BigieTripDto } from "../../lib/api";
+import { DUTS } from "../../lib/theme";
+import type { RootStackParamList } from "../../navigation/types";
+import { useSessionStore } from "../../stores/session.store";
+
+type Props = NativeStackScreenProps<RootStackParamList, "BigieTrips">;
+
+function hoursFromNow(hours: number): string {
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+export function BigieTripsScreen({ route }: Props) {
+  const session = useSessionStore((state) => state.session);
+  const mode = route.params?.mode ?? "find";
+  const international = route.params?.scope === "international";
+  const [originCity, setOriginCity] = useState("Harare");
+  const [destinationCity, setDestinationCity] = useState("Bulawayo");
+  const [viaCity, setViaCity] = useState("");
+  const [weightKg, setWeightKg] = useState("2");
+  const [price, setPrice] = useState("5");
+  const [pricingModel, setPricingModel] = useState<"PER_KG" | "PER_PARCEL">("PER_KG");
+  const [trips, setTrips] = useState<BigieTripDto[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function publish() {
+    if (!session || international) return;
+    const cents = parseBigieUsdToCents(price);
+    const grams = Math.round(Number(weightKg) * 1000);
+    if (cents == null || !Number.isInteger(grams) || grams < 1) {
+      setMessage("Enter a weight and a price.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const stops = [
+        { countryCode: "ZW", city: originCity.trim() },
+        ...(viaCity.trim() ? [{ countryCode: "ZW", city: viaCity.trim() }] : []),
+        { countryCode: "ZW", city: destinationCity.trim() }
+      ];
+      const created = await api.bigieCreateTrip(session.token, {
+        originCountryCode: "ZW",
+        originCity: originCity.trim(),
+        destinationCountryCode: "ZW",
+        destinationCity: destinationCity.trim(),
+        originTimezone: "Africa/Harare",
+        destinationTimezone: "Africa/Harare",
+        departureAt: hoursFromNow(26),
+        arrivalAt: hoursFromNow(36),
+        transportMethod: "CAR",
+        weightCapacityGrams: Math.max(grams, 1000),
+        maxParcelSize: "MEDIUM",
+        acceptedCategories: ["PACKAGE"],
+        pricingModel,
+        askingPriceCents: cents,
+        currency: "USD",
+        stops
+      });
+      await api.bigiePublishTrip(session.token, created.trip.id);
+      setMessage("Trip published. It does not create a delivery or a charge.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The trip could not be published.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function load() {
+    if (!session) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (mode === "mine") {
+        const mine = await api.bigieMyTrips(session.token);
+        setTrips(mine.trips);
+      } else if (!international) {
+        const grams = Math.round(Number(weightKg) * 1000);
+        const found = await api.bigieSearchTrips(session.token, {
+          originCountry: "ZW",
+          originCity: originCity.trim(),
+          destinationCountry: "ZW",
+          destinationCity: destinationCity.trim(),
+          ...(Number.isInteger(grams) && grams > 0 ? { weightGrams: grams } : {})
+        });
+        setTrips(found.trips);
+        if (!found.bookingAvailable) setMessage("Trips are not available for this search.");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Trips could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
+      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Publish a Trip" : mode === "mine" ? "My Trips" : "Find a Trip"}</Text>
+      {international ? (
+        <Text className="text-base leading-6 text-muted">International trips are not available yet. Domestic trips stay on Local.</Text>
+      ) : (
+        <View className="gap-2">
+          <TextInput value={originCity} onChangeText={setOriginCity} accessibilityLabel="Origin city" placeholder="Origin city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+          <TextInput value={destinationCity} onChangeText={setDestinationCity} accessibilityLabel="Destination city" placeholder="Destination city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+          {mode === "publish" ? (
+            <>
+              <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder="Asking price in USD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <View className="flex-row gap-2">
+                {(["PER_KG", "PER_PARCEL"] as const).map((key) => (
+                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "PER_KG" ? "Price per kilogram" : "Price per parcel"} onPress={() => setPricingModel(key)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: pricingModel === key ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                    <Text className="text-sm font-bold" style={{ color: pricingModel === key ? "#FFFFFF" : DUTS.ink }}>{key === "PER_KG" ? "Per kg" : "Per parcel"}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={mode === "publish" ? "Publish trip" : "Show trips"} disabled={busy || !session} onPress={() => void (mode === "publish" ? publish() : load())} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
+            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? "Publish" : "Show trips"}</Text>
+          </Pressable>
+        </View>
+      )}
+      {message ? <Text className="text-sm leading-5 text-muted">{message}</Text> : null}
+      {trips.map((trip) => (
+        <View key={trip.id} className="rounded-2xl border border-border bg-white p-4">
+          <Text className="text-base font-bold text-ink">{trip.originCity} to {trip.destinationCity}</Text>
+          <Text className="text-sm leading-5 text-muted">
+            {trip.transportMethod} · {trip.currency} {(trip.askingPriceCents / 100).toFixed(2)} {trip.pricingModel === "PER_KG" ? "per kg" : "per parcel"}
+          </Text>
+          <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {trip.status}</Text>
+          {trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}

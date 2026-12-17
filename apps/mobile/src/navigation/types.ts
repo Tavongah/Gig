@@ -66,6 +66,7 @@ export type RootStackParamList = {
   CrossBorderTrack: { token: string };
   BigieChat: { taskId?: string } | undefined;
   BigieRequests: undefined;
+  BigieTrips: { mode?: "publish" | "find" | "mine"; scope?: "local" | "international" } | undefined;
   HelperApply: undefined;
   CourierApply: undefined;
   HelperJobs: undefined;

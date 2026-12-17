@@ -286,6 +286,8 @@ model User {
   bigieTasks               BigieTask[]             @relation("BigieCustomer")
   bigieAcceptedTasks       BigieTask[]             @relation("BigieAcceptedHelper")
   bigieOffers              BigieOffer[]
+  publishedTrips           BigiePublishedTrip[]    @relation("BigieTripTraveller")
+  tripBookings             BigieTripBooking[]      @relation("BigieTripCustomer")
   helperProfile            HelperProfile?
   bigieTransportProfiles   BigieTransportProfile[]
   bigieTransportVehicles   BigieTransportVehicle[]
@@ -2348,6 +2350,127 @@ model InternationalRoute {
   updatedAt          DateTime @updatedAt
 
   @@unique([originCountry, destinationCountry])
+}
+
+enum BigieTripStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  CANCELLED
+  COMPLETED
+}
+
+enum BigieTripScope {
+  LOCAL
+  INTERNATIONAL
+}
+
+enum BigieTripPricingModel {
+  PER_KG
+  PER_PARCEL
+}
+
+enum BigieTripBookingStatus {
+  PROPOSED
+  COUNTERED
+  ACCEPTED
+  COLLECTED
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+/// A journey someone is already taking. Publishing it does not create a parcel request.
+/// Scope is derived from the two countries. Capacity is whole-trip, not per segment.
+model BigiePublishedTrip {
+  id                     String                @id @default(uuid())
+  travellerId            String
+  status                 BigieTripStatus       @default(DRAFT)
+  scope                  BigieTripScope
+  originCountryCode      String
+  originCity             String
+  destinationCountryCode String
+  destinationCity        String
+  originTimezone         String
+  destinationTimezone    String
+  departureAt            DateTime
+  arrivalAt              DateTime
+  transportMethod        String
+  weightCapacityGrams    Int
+  parcelCapacity         Int?
+  maxParcelSize          BigieParcelSize
+  acceptedCategories     String[]
+  pricingModel           BigieTripPricingModel
+  askingPriceCents       Int
+  currency               String
+  handoverNotes          String?
+  cancellationNote       String?
+  publishedAt            DateTime?
+  closedAt               DateTime?
+  cancelledAt            DateTime?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  traveller              User                  @relation("BigieTripTraveller", fields: [travellerId], references: [id], onDelete: Cascade)
+  stops                  BigieTripStop[]
+  bookings               BigieTripBooking[]
+
+  @@index([travellerId, status])
+  @@index([scope, status, departureAt])
+}
+
+model BigieTripStop {
+  id          String             @id @default(uuid())
+  tripId      String
+  sequence    Int
+  countryCode String
+  city        String
+  arriveAt    DateTime?
+  departAt    DateTime?
+  trip        BigiePublishedTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  pickups     BigieTripBooking[] @relation("TripPickupStop")
+  dropoffs    BigieTripBooking[] @relation("TripDropoffStop")
+
+  @@unique([tripId, sequence])
+  @@index([countryCode, city])
+}
+
+/// One parcel on a published trip. The delivery itself is a BigieTask referenced by taskId.
+/// reserved weight stays through completion. It returns to zero only before collection.
+model BigieTripBooking {
+  id                  String                 @id @default(uuid())
+  tripId              String
+  customerId          String
+  pickupStopId        String
+  dropoffStopId       String
+  taskId              String?                @unique
+  status              BigieTripBookingStatus @default(PROPOSED)
+  parcelDescription   String
+  parcelQuantity      Int
+  weightGrams         Int
+  parcelSize          BigieParcelSize
+  category            String
+  fragile             Boolean                @default(false)
+  reservedWeightGrams Int                    @default(0)
+  reservedParcels     Int                    @default(0)
+  askingPriceCents    Int
+  proposedPriceCents  Int?
+  counterPriceCents   Int?
+  agreedPriceCents    Int?
+  currency            String
+  idempotencyKey      String
+  /// UNPAID or FIXTURE_AUTHORIZED. FIXTURE_AUTHORIZED is a test marker, not a charge.
+  settlementStatus    String                 @default("UNPAID")
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  trip                BigiePublishedTrip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  customer            User                   @relation("BigieTripCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  pickupStop          BigieTripStop          @relation("TripPickupStop", fields: [pickupStopId], references: [id])
+  dropoffStop         BigieTripStop          @relation("TripDropoffStop", fields: [dropoffStopId], references: [id])
+
+  @@unique([tripId, idempotencyKey])
+  @@index([tripId, status])
+  @@index([customerId, status])
 }
 
 model BigieTranscriptEntry {
