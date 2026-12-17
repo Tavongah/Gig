@@ -163,6 +163,17 @@ export async function describeInternationalRoute(origin: string, destination: st
     reverseActivated: reverse?.activated ?? false,
     reverseOperational: reverse?.operational ?? false,
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
+    configured: Boolean(forward),
+    readiness: {
+      transportMethods: forward?.transportMethods ?? [],
+      verificationRequired: forward?.verificationRequired ?? true,
+      parcelPolicyReady: forward?.parcelPolicyReady ?? false,
+      customsReady: forward?.customsReady ?? false,
+      paymentProviderReady: forward?.fundingProviderReady ?? false,
+      payoutProviderReady: forward?.payoutProviderReady ?? false,
+      supportReady: forward?.supportReady ?? false
+    },
     trips: [],
     message: "International Bigie booking is not available yet. This route cannot be booked."
   };

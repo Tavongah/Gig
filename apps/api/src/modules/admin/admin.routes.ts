@@ -485,6 +485,120 @@ adminRouter.get("/purchases", async (_req, res, next) => {
   }
 });
 
+adminRouter.get("/traveller-verifications", async (_req, res, next) => {
+  try {
+    const { listVerificationsForAdmin } = await import("../bigie/readiness.service.js");
+    res.json(await listVerificationsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/traveller-verifications/:id/review", async (req, res, next) => {
+  try {
+    const { bigieVerificationReviewSchema } = await import("@gigflow/shared");
+    const parsed = bigieVerificationReviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { reviewTravellerVerification } = await import("../bigie/readiness.service.js");
+    res.json(await reviewTravellerVerification(req.auth!.userId, String(req.params.id), parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/verification-documents/:id", async (req, res, next) => {
+  try {
+    const { getDocumentForActor } = await import("../bigie/readiness.service.js");
+    res.json(await getDocumentForActor(req.auth!.userId, String(req.params.id), true));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/verification-documents/:id/delete", async (req, res, next) => {
+  try {
+    const { deleteVerificationDocument } = await import("../bigie/readiness.service.js");
+    res.json(await deleteVerificationDocument(req.auth!.userId, String(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/declarations", async (_req, res, next) => {
+  try {
+    const { listDeclarationsForAdmin } = await import("../bigie/readiness.service.js");
+    res.json(await listDeclarationsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/parcel-policies", async (req, res, next) => {
+  try {
+    const { bigieParcelPolicySchema } = await import("@gigflow/shared");
+    const parsed = bigieParcelPolicySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { createParcelPolicy } = await import("../bigie/readiness.service.js");
+    res.status(201).json(await createParcelPolicy(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/route-requirements", async (req, res, next) => {
+  try {
+    const { bigieRouteRequirementSchema } = await import("@gigflow/shared");
+    const parsed = bigieRouteRequirementSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { createRouteRequirement } = await import("../bigie/readiness.service.js");
+    res.status(201).json(await createRouteRequirement(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/route-readiness", async (_req, res, next) => {
+  try {
+    const { listRouteReadinessForAdmin } = await import("../bigie/readiness.service.js");
+    res.json(await listRouteReadinessForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/route-readiness", async (req, res, next) => {
+  try {
+    const { bigieRouteReadinessSchema } = await import("@gigflow/shared");
+    const parsed = bigieRouteReadinessSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { recordRouteReadiness } = await import("../bigie/readiness.service.js");
+    res.json(await recordRouteReadiness(req.auth!.userId, parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/safety-incidents", async (_req, res, next) => {
+  try {
+    const { listIncidentsForAdmin } = await import("../bigie/readiness.service.js");
+    res.json(await listIncidentsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/provider-events", async (_req, res, next) => {
   try {
     const { listInconsistentEventsForAdmin } = await import("../bigie/provider-authorization.service.js");

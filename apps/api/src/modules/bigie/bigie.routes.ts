@@ -37,6 +37,7 @@ import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js
 import { openProviderSupportReview } from "./support-review.service.js";
 import { bigieMarketView, describeInternationalRoute, setBrowsingCountry } from "../country/country.service.js";
 import { authorizationRouter, purchaseRouter } from "./purchase.routes.js";
+import { readinessRouter } from "./readiness.routes.js";
 import { tripRouter } from "./trip.routes.js";
 
 export const bigieRouter = Router();
@@ -55,6 +56,7 @@ bigieRouter.use((_req, res, next) => {
 });
 
 bigieRouter.use("/trips", tripRouter);
+bigieRouter.use("/readiness", readinessRouter);
 bigieRouter.use("/purchases", purchaseRouter);
 bigieRouter.use("/authorizations", authorizationRouter);
 

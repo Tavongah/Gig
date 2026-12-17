@@ -512,7 +512,9 @@ export function BigieChatScreen({ navigation, route }: Props) {
             </Pressable>
           </View>
           {environment === "international" ? (
-            <Text className="text-sm leading-5 text-muted">International trips cannot be booked yet.</Text>
+            <Text className="text-sm leading-5 text-muted">
+              International trips cannot be booked yet. Traveller review is a manual check and does not open booking or show a verification badge.
+            </Text>
           ) : null}
         </View>
         {environment === "local" ? (

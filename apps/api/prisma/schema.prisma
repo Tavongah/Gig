@@ -291,6 +291,10 @@ model User {
   bigiePurchases           BigiePurchase[]         @relation("BigiePurchaseCustomer")
   bigiePurchaseQuotes      BigiePurchaseQuote[]    @relation("BigiePurchaseHelper")
   bigieAuthorizations      BigieProviderAuthorization[] @relation("BigieAuthorizationOwner")
+  travellerVerification    BigieTravellerVerification?
+  verificationDocuments    BigieVerificationDocument[]
+  parcelDeclarations       BigieParcelDeclaration[]
+  customsAcknowledgements  BigieCustomsAcknowledgement[]
   helperProfile            HelperProfile?
   bigieTransportProfiles   BigieTransportProfile[]
   bigieTransportVehicles   BigieTransportVehicle[]
@@ -2347,11 +2351,19 @@ model InternationalRoute {
   id                 String   @id @default(uuid())
   originCountry      String
   destinationCountry String
-  activated          Boolean  @default(false)
-  operational        Boolean  @default(false)
-  currencies         String[]
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  activated              Boolean  @default(false)
+  operational            Boolean  @default(false)
+  currencies             String[]
+  transportMethods       String[] @default([])
+  verificationRequired   Boolean  @default(true)
+  parcelPolicyReady      Boolean  @default(false)
+  customsReady           Boolean  @default(false)
+  fundingProviderReady   Boolean  @default(false)
+  payoutProviderReady    Boolean  @default(false)
+  supportReady           Boolean  @default(false)
+  readinessNote          String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@unique([originCountry, destinationCountry])
 }
@@ -2948,5 +2960,170 @@ model BigieProviderEvent {
   receivedAt        DateTime                    @default(now())
 
   @@index([authorizationId, createdAtProvider])
+}
+
+enum BigieTravellerReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  INFORMATION_REQUIRED
+}
+
+enum BigieVerificationDocumentKind {
+  IDENTITY_REFERENCE
+  TRAVEL_DOCUMENT
+  PROOF_OF_TRAVEL
+}
+
+/// Manual international-traveller review. Not an identity-provider result and not a domestic walker requirement.
+model BigieTravellerVerification {
+  id                            String                      @id @default(uuid())
+  userId                        String                      @unique
+  user                          User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose                       String                      @default("INTERNATIONAL_TRAVELLER")
+  status                        BigieTravellerReviewStatus  @default(PENDING)
+  residenceCountryCode          String?
+  identityStatus                BigieVerificationStatus     @default(NOT_SUBMITTED)
+  travelDocumentStatus          BigieVerificationStatus     @default(NOT_SUBMITTED)
+  proofOfTravelStatus           BigieVerificationStatus     @default(NOT_SUBMITTED)
+  departureCountryCode          String?
+  destinationCountryCode        String?
+  departureAt                   DateTime?
+  arrivalAt                     DateTime?
+  transportMethod               String?
+  carrierRestrictionNote        String?
+  expiresAt                     DateTime?
+  reviewedAt                    DateTime?
+  reviewedById                  String?
+  rejectionReason               String?
+  manualReview                  Boolean                     @default(true)
+  automatedIdentityVerification Boolean                     @default(false)
+  documents                     BigieVerificationDocument[]
+  createdAt                     DateTime                    @default(now())
+  updatedAt                     DateTime                    @updatedAt
+}
+
+/// Private document reference. objectKey is storage metadata, never a passport number or a public URL.
+model BigieVerificationDocument {
+  id              String                        @id @default(uuid())
+  verificationId  String
+  verification    BigieTravellerVerification    @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind            BigieVerificationDocumentKind
+  objectKey       String                        @unique
+  contentType     String
+  byteSize        Int
+  reviewStatus    BigieVerificationStatus       @default(SUBMITTED)
+  retentionUntil  DateTime
+  deletedAt       DateTime?
+  createdAt       DateTime                      @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model BigieParcelPolicy {
+  id                     String   @id @default(uuid())
+  scope                  String
+  itemCode               String
+  classification         String
+  originCountryCode      String?
+  destinationCountryCode String?
+  transportMethod        String?
+  description            String
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now())
+
+  @@index([itemCode, active])
+  @@index([originCountryCode, destinationCountryCode])
+}
+
+model BigieRouteRequirement {
+  id                     String  @id @default(uuid())
+  originCountryCode      String
+  destinationCountryCode String
+  requirePurpose         Boolean @default(false)
+  requireOriginCountry   Boolean @default(false)
+  requireRecipient       Boolean @default(false)
+  requireDimensions      Boolean @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@unique([originCountryCode, destinationCountryCode])
+}
+
+model BigieParcelDeclaration {
+  id                   String   @id @default(uuid())
+  customerId           String
+  customer             User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  bookingId            String?
+  taskId               String?
+  contentsDescription  String
+  quantity             Int
+  weightGrams          Int
+  lengthMm             Int?
+  widthMm              Int?
+  heightMm             Int?
+  declaredValueMinor   Int
+  currency             String
+  currencyExponent     Int
+  purpose              String?
+  originCountryCode    String?
+  recipientLabel       String?
+  handlingNotes        String?
+  itemCode             String?
+  status               String
+  policyId             String?
+  legallyCleared       Boolean  @default(false)
+  senderDeclaredAt     DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([bookingId])
+}
+
+model BigieCustomsAcknowledgement {
+  id                     String   @id @default(uuid())
+  userId                 String
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                   String
+  originCountryCode      String
+  destinationCountryCode String
+  bookingId              String?
+  dutiesCollected        Boolean  @default(false)
+  brokerClaim            Boolean  @default(false)
+  clearanceGuaranteed    Boolean  @default(false)
+  acknowledgedAt         DateTime @default(now())
+
+  @@index([userId, originCountryCode, destinationCountryCode])
+}
+
+model BigieSafetyRefusal {
+  id                String   @id @default(uuid())
+  bookingId         String
+  tripId            String
+  travellerId       String
+  reason            String
+  previousStatus    String
+  capacityReleased  Boolean
+  penaltyApplied    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  @@index([bookingId])
+}
+
+model BigieSafetyIncident {
+  id             String   @id @default(uuid())
+  reporterUserId String
+  bookingId      String?
+  taskId         String?
+  kind           String
+  note           String
+  createdAt      DateTime @default(now())
+
+  @@index([reporterUserId, createdAt])
+  @@index([taskId])
 }
 
