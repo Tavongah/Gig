@@ -181,7 +181,8 @@ export async function requestPhoneOtp(userId: string, phoneNumber: string): Prom
     data: { phoneNumber: normalized }
   });
 
-  if (env.NODE_ENV === "development" || env.LOG_VERIFICATION_TO_CONSOLE) {
+  const exposeDevOtp = env.NODE_ENV !== "production" && (env.NODE_ENV === "development" || env.LOG_VERIFICATION_TO_CONSOLE);
+  if (exposeDevOtp) {
     console.info(`[verification] Phone OTP for ${normalized}: ${code}`);
     return { ok: true, devCode: code };
   }
