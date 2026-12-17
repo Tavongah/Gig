@@ -1,20 +1,116 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { SUPPORT_EMAIL } from "../data/site";
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
 ---
 
 <BaseLayout
-  title="Privacy"
-  description="Privacy information for DUTS AI."
+  title="Privacy Policy"
+  description="How DUTS collects, uses, shares, and deletes account and delivery information."
   canonicalPath="/privacy"
 >
   <section class="page-hero">
     <div class="container">
-      <h1>Privacy</h1>
+      <p class="eyebrow">Privacy</p>
+      <h1>Privacy Policy</h1>
+      <p>Last updated: December 17, 2026</p>
+    </div>
+  </section>
+
+  <section class="section section--tight">
+    <div class="container" style="display:grid;gap:1.25rem;max-width:760px;">
       <p>
-        DUTS AI respects your privacy. For questions about how we handle information, contact
-        <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        DUTS provides a marketplace that connects customers with local workers, shops, and delivery help.
+        This policy explains what information the DUTS app and DUTS services collect, how that information is used,
+        and how you can delete your account. It matches the privacy policy shown inside the DUTS app.
       </p>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Information we collect</h2>
+        <p>
+          Account details you give us: name, email, password, and phone number when you add one.
+          If you use Sign in with Apple or another configured social sign-in, we receive the identifier
+          and email those services provide. We store a profile photo only if you upload one.
+        </p>
+        <p>
+          Marketplace and delivery details: shop orders, cart contents, delivery addresses you enter,
+          pickup and drop-off locations, delivery status, messages about an order or delivery, and the
+          price you agree with a Bigie. When a delivery is paid in cash, we record that the customer and
+          the assigned Bigie confirmed the cash amount. DUTS does not receive that cash.
+        </p>
+        <p>
+          Location, when you allow it: coordinates used to set pickup and drop-off points, show nearby work,
+          and confirm arrival. The app asks for location permission before using it.
+        </p>
+        <p>
+          Camera and photos, when you allow them: a profile photo you take or choose.
+        </p>
+        <p>
+          Payments: card payments are processed by Stripe. DUTS does not store full card numbers.
+          We may store a Stripe customer identifier on your account until you delete the account.
+        </p>
+        <p>
+          Phone verification: a one-time code is sent to confirm a phone number. The code is not included
+          in production responses.
+        </p>
+        <p>
+          Session information needed to keep you signed in, and messages you send to support.
+          If you use WhatsApp to shop, we store the phone number and the order conversation needed to
+          complete that request.
+        </p>
+      </article>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">How we use information</h2>
+        <p>
+          We use this information to create and protect accounts, show shops and products, match a delivery
+          with an available Bigie or courier, record the price you accept, confirm cash delivery, prevent
+          fraud, and answer support requests. We do not sell your personal information.
+        </p>
+      </article>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Sharing</h2>
+        <p>
+          We share limited information with Stripe for card payments, with Apple and Firebase when you use
+          social sign-in, with mapping providers when an address is checked, and with WhatsApp or the
+          configured messaging provider when you use those channels. The shop, courier, or Bigie involved
+          in your order receives the details needed to complete it. We may disclose information if required by law.
+        </p>
+      </article>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Retention and deletion</h2>
+        <p>
+          You can delete your account in the app under Profile, and on the account status screen.
+          Deletion asks you to confirm twice. It signs you out, suspends the account, and replaces the
+          login name, email, phone, password, profile photo, address, saved location, social sign-in
+          identifier, and Stripe customer identifier so the account cannot be used again.
+        </p>
+        <p>
+          The account row is not erased. Orders, delivery records, cash confirmations, and messages can
+          remain so a completed transaction can still be shown and so payment, fraud, and legal records
+          can be kept. Those remaining records are no longer attached to a usable login.
+        </p>
+      </article>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Children</h2>
+        <p>DUTS is not directed to children under 13. Do not create an account if you are under 13.</p>
+      </article>
+
+      <article class="duts-industry" style="padding:1.5rem;">
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">Contact</h2>
+        <p>
+          Privacy questions:
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          {SUPPORT_PHONE ? (
+            <>
+              {" "}
+              · <a href={`tel:${SUPPORT_PHONE}`}>{SUPPORT_PHONE}</a>
+            </>
+          ) : null}
+        </p>
+      </article>
     </div>
   </section>
 </BaseLayout>
