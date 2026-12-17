@@ -3,6 +3,11 @@
  * Loads apps/api/.env for credentials; pins DATABASE_URL to 127.0.0.1:55432/<database>.
  *
  * usage: node scripts/duts-run-suite-fresh.mjs <repo> <database> <outdir> [redisDb]
+ *
+ * Isolated environment: credentials come from the repo env files, not the parent
+ * shell. NODE_ENV is cleared so a leaked test value cannot change payment mode.
+ * Redis database 1 is the regression database. Database 0 is left for the
+ * long-running local outbox worker, which pins loopback Redis without a db index.
  */
 import { readdirSync, mkdirSync, appendFileSync, writeFileSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -11,7 +16,7 @@ import { resolve } from "node:path";
 const repo = process.argv[2];
 const database = process.argv[3];
 const outDir = process.argv[4];
-const redisDb = process.argv[5] ?? "0";
+const redisDb = process.argv[5] ?? "1";
 if (!repo || !database || !outDir || !/^duts_gig_dev(_[a-z0-9_]+)?$/.test(database) || !/^[0-9]$/.test(redisDb)) {
   console.error("usage: node duts-run-suite-fresh.mjs <repo> <database> <outdir> [redisDb]");
   process.exit(2);
@@ -38,6 +43,9 @@ function loadEnvFile(file) {
   }
 }
 
+delete process.env.DATABASE_URL;
+delete process.env.REDIS_URL;
+delete process.env.NODE_ENV;
 loadEnvFile(resolve(repo, ".env"));
 loadEnvFile(resolve(repo, "apps/api/.env"));
 const raw = process.env.DATABASE_URL || "";

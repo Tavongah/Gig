@@ -301,7 +301,7 @@ async function dbSuite() {
     return;
   }
   const { prisma } = await import("../src/config/prisma.js");
-  let merchantRestore = false;
+  let merchantRestore: string[] = [];
   try {
     await prisma.$queryRaw`SELECT 1`;
   } catch (err) {
@@ -354,11 +354,19 @@ async function dbSuite() {
   });
   const { coverWithBicycle } = await import("./cover-fixture.js");
   await coverWithBicycle(prisma, lat, lng, "whatsapp-isolation");
-  await prisma.merchant.updateMany({
-    where: { acceptsOrders: true, NOT: { id: merchant.id } },
-    data: { acceptsOrders: false }
-  });
-  merchantRestore = true;
+  const pausedMerchantIds = (
+    await prisma.merchant.findMany({
+      where: { acceptsOrders: true, NOT: { id: merchant.id } },
+      select: { id: true }
+    })
+  ).map((row) => row.id);
+  if (pausedMerchantIds.length) {
+    await prisma.merchant.updateMany({
+      where: { id: { in: pausedMerchantIds } },
+      data: { acceptsOrders: false }
+    });
+  }
+  merchantRestore = pausedMerchantIds;
   try {
 
   const white = await upsertProductForMerchant(merchant.id, {
@@ -616,9 +624,9 @@ async function dbSuite() {
   } finally {
     io.close();
     httpServer.close();
-    if (merchantRestore) {
+    if (merchantRestore.length) {
       await prisma.merchant.updateMany({
-        where: { acceptsOrders: false, NOT: { id: merchant.id } },
+        where: { id: { in: merchantRestore } },
         data: { acceptsOrders: true }
       }).catch(() => undefined);
     }

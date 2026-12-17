@@ -37,6 +37,16 @@ const fakeIo = {
   })
 } as unknown as Server;
 
+async function waitForNotification(title: string): Promise<{ userId: string; title: string; body: string }> {
+  const start = Date.now();
+  while (Date.now() - start < 8000) {
+    const found = notifications.find((note) => note.title === title);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`timed out waiting for notification ${title}`);
+}
+
 async function main() {
   process.env.NODE_ENV = "test";
   const whatsapp = new MockWhatsAppProvider();
@@ -308,8 +318,8 @@ async function main() {
       fakeIo
     );
     await verifyPickupPin(harareJob.gig.id, winnerId, harareJob.pickupPin, fakeIo);
-    const collected = notifications.find((note) => note.title === "Package collected");
-    assert.equal(collected?.body, "Your order is out for delivery.");
+    const collected = await waitForNotification("Package collected");
+    assert.equal(collected.body, "Your order is out for delivery.");
     await startTravelToDropoff(harareJob.gig.id, winnerId, fakeIo);
     await arriveAtDropoff(
       harareJob.gig.id,

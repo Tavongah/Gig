@@ -13,6 +13,7 @@ coverage
 .DS_Store
 apps/api/prisma/migrations/dev*
 apps/api/.local-private-storage/
+apps/api/generated/
 *.apk
 *.keystore
 *.sql.gz

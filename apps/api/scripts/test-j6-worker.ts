@@ -161,6 +161,7 @@ async function main() {
     });
     check("expired lease is recoverable by a later worker");
 
+    await stopOutboxWorker();
     const dualKey = `bigie.offer.j6w-${stamp}.helper.4`;
     await enqueueOutboxEvent({
       eventKey: dualKey,

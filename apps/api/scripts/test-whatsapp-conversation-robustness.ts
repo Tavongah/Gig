@@ -218,16 +218,25 @@ async function main() {
     latitude: lat,
     longitude: lng
   });
-  await prisma.merchant.updateMany({
-    where: { acceptsOrders: true, NOT: { id: merchant.id } },
-    data: { acceptsOrders: false }
-  });
+  const pausedMerchantIds = (
+    await prisma.merchant.findMany({
+      where: { acceptsOrders: true, NOT: { id: merchant.id } },
+      select: { id: true }
+    })
+  ).map((row) => row.id);
+  if (pausedMerchantIds.length) {
+    await prisma.merchant.updateMany({
+      where: { id: { in: pausedMerchantIds } },
+      data: { acceptsOrders: false }
+    });
+  }
+  try {
   for (const p of [
-    { name: "Lobels Bread White", priceCents: 100, searchAliases: ["bread", "loaf"] },
-    { name: "Eggs 6 Pack", priceCents: 250, searchAliases: ["eggs", "egg"] },
-    { name: "Mazoe Orange 2L", priceCents: 250, searchAliases: ["mazoe", "mazoe orange"] },
-    { name: "Mazoe Orange 1L", priceCents: 180, searchAliases: ["mazoe", "mazoe orange"] },
-    { name: "Sugar 2kg", priceCents: 300, searchAliases: ["sugar", "suger"] }
+    { name: `Lobels Bread White ${suffix}`, priceCents: 100, searchAliases: ["bread", "loaf"] },
+    { name: `Eggs 6 Pack ${suffix}`, priceCents: 250, searchAliases: ["eggs", "egg"] },
+    { name: `Mazoe Orange 2L ${suffix}`, priceCents: 250, searchAliases: ["mazoe", "mazoe orange"] },
+    { name: `Mazoe Orange 1L ${suffix}`, priceCents: 180, searchAliases: ["mazoe", "mazoe orange"] },
+    { name: `Sugar 2kg ${suffix}`, priceCents: 300, searchAliases: ["sugar", "suger"] }
   ]) {
     await upsertProductForMerchant(merchant.id, { ...p, available: true });
   }
@@ -346,11 +355,14 @@ async function main() {
     );
   }
 
-  // Restore other merchants
-  await prisma.merchant.updateMany({
-    where: { acceptsOrders: false, NOT: { id: merchant.id } },
-    data: { acceptsOrders: true }
-  });
+  } finally {
+    if (pausedMerchantIds.length) {
+      await prisma.merchant.updateMany({
+        where: { id: { in: pausedMerchantIds } },
+        data: { acceptsOrders: true }
+      });
+    }
+  }
 
   console.log("9) AI fallback cannot invent a product (schema gate)…");
   // With AI disabled, optional AI path equals deterministic only (no extra invented items).

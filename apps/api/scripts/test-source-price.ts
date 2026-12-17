@@ -448,12 +448,13 @@ async function main() {
     });
     merchantIds.push(shop.id);
     await linkCatalogProductToMerchant(shop.id, { catalogProductId: kotex.id, priceCents: 400, currency: "usd", available: true });
-    await expressWorkerInterest(openGig, harare.id, undefined, fakeIo);
+    // The first race leaves the loser on PACKAGE_COLLECTED. The released winner is the courier who is free.
+    await expressWorkerInterest(openGig, winnerId, undefined, fakeIo);
     const blocked = await proposeMerchantPriceForCheckout(open.checkoutId);
     assert.equal(blocked.outcome, "NOT_PRICED");
     assert.equal(blocked.reason, "SOURCE_FULFILLMENT_OWNED");
     assert.equal((await prisma.gig.findUniqueOrThrow({ where: { id: openGig } })).status, "WORKER_ASSIGNED");
-    await releaseCommerceDelivery(openGig, harare.id, { reason: "TRANSPORT" });
+    await releaseCommerceDelivery(openGig, winnerId, { reason: "TRANSPORT" });
     const afterRelease = await proposeMerchantPriceForCheckout(open.checkoutId);
     assert.equal(afterRelease.reason, "SOURCE_FULFILLMENT_OWNED");
     assert.equal((await prisma.commerceCheckout.findUniqueOrThrow({ where: { id: open.checkoutId } })).fulfillmentOwner, "COURIER_SOURCE");
