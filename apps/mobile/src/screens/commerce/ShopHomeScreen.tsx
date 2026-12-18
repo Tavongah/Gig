@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { CommonActions, useLinkProps, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -51,40 +51,39 @@ function SouthAfricaPromo() {
   );
 }
 
-function ServiceShortcuts() {
+function ServiceShortcuts({ bigiePrimary }: { bigiePrimary: boolean }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const browse = useShopBrowse();
+  const shop = {
+    key: "shop" as const,
+    label: "Shop",
+    icon: "storefront-outline" as const,
+    onPress: () => navigation.navigate("AllCategories")
+  };
+  const bigie = {
+    key: "bigie" as const,
+    label: "Bigie",
+    icon: "chatbubble-ellipses-outline" as const,
+    onPress: () => navigation.navigate("BigieChat")
+  };
+  const southAfrica = {
+    key: "sa" as const,
+    label: "South Africa",
+    icon: "globe-outline" as const,
+    onPress: () => navigation.navigate("ShopSouthAfrica")
+  };
+  const sell = {
+    key: "sell" as const,
+    label: "Sell",
+    icon: "pricetag-outline" as const,
+    onPress: () =>
+      browse.isGuest
+        ? navigation.navigate("MainTabs", { screen: "SignIn" })
+        : navigation.navigate("MainTabs", { screen: "Account" })
+  };
   return (
     <ServiceShortcutRow
-      items={[
-        {
-          key: "shop",
-          label: "Shop",
-          icon: "storefront-outline",
-          onPress: () => navigation.navigate("AllCategories")
-        },
-        {
-          key: "sa",
-          label: "South Africa",
-          icon: "globe-outline",
-          onPress: () => navigation.navigate("ShopSouthAfrica")
-        },
-        {
-          key: "bigie",
-          label: "Bigie",
-          icon: "chatbubble-ellipses-outline",
-          onPress: () => navigation.navigate("BigieChat")
-        },
-        {
-          key: "sell",
-          label: "Sell",
-          icon: "pricetag-outline",
-          onPress: () =>
-            browse.isGuest
-              ? navigation.navigate("MainTabs", { screen: "SignIn" })
-              : navigation.navigate("MainTabs", { screen: "Account" })
-        }
-      ]}
+      items={bigiePrimary ? [bigie, shop, southAfrica, sell] : [shop, southAfrica, bigie, sell]}
     />
   );
 }
@@ -112,6 +111,14 @@ export function ShopHomeScreen() {
     }
   }, [browse.isGuest, browse.ready, browse.exact, pendingCheckout, lines.length, navigation, setPendingCheckout]);
 
+  const shoppingQuery = useQuery({
+    queryKey: ["commerce-shopping-access", browse.token],
+    queryFn: () => api.commerceShoppingAccess(browse.token!),
+    enabled: Boolean(browse.token) && !browse.isGuest
+  });
+  const shopping = shoppingQuery.data;
+  const shoppingClosed = Boolean(shopping && !shopping.available);
+  const [confirmingCountry, setConfirmingCountry] = useState(false);
   const areasQuery = useQuery({
     queryKey: ["commerce-shopping-areas"],
     queryFn: () => api.commerceShoppingAreas(),
@@ -192,13 +199,55 @@ export function ShopHomeScreen() {
       <StoreHeader categories={catalogNames} showCategories={false} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <StorePage>
-          <ServiceShortcuts />
-          <Text className="mt-4 text-base font-semibold leading-6 text-ink">
-            Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
-          </Text>
+          <ServiceShortcuts bigiePrimary={Boolean(shopping?.bigiePrimary)} />
+          {shoppingClosed ? (
+            <View className="mt-4 gap-3 rounded-3xl border bg-white p-4" style={{ borderColor: DUTS.purple }}>
+              <Text className="text-lg font-black text-ink">
+                {shopping?.bigiePrimary ? "Bigie is your delivery service" : "Confirm your country"}
+              </Text>
+              <Text className="text-sm leading-5 text-muted">{shopping?.message}</Text>
+              {shopping?.identifiedOutside ? (
+                <Text className="text-sm leading-5 text-ink">International delivery is coming soon. Nothing here takes a payment.</Text>
+              ) : null}
+              {!shopping?.countryConfirmed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Shop in Zimbabwe"
+                  disabled={confirmingCountry}
+                  onPress={() => {
+                    if (!browse.token) return;
+                    setConfirmingCountry(true);
+                    void api
+                      .commerceSetBrowsingCountry(browse.token, "ZW")
+                      .then(() => shoppingQuery.refetch())
+                      .finally(() => setConfirmingCountry(false));
+                  }}
+                  className="min-h-[48px] items-center justify-center rounded-2xl"
+                  style={{ backgroundColor: DUTS.purple, opacity: confirmingCountry ? 0.6 : 1 }}
+                >
+                  <Text className="text-base font-bold text-white">I am shopping in Zimbabwe</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open Bigie"
+                onPress={() => navigation.navigate("BigieChat")}
+                className="min-h-[48px] items-center justify-center rounded-2xl border bg-white"
+                style={{ borderColor: DUTS.purple }}
+              >
+                <Text className="text-base font-bold" style={{ color: DUTS.purple }}>
+                  Open Bigie
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text className="mt-4 text-base font-semibold leading-6 text-ink">
+              Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
+            </Text>
+          )}
           <SouthAfricaPromo />
 
-          <SectionReveal className="mt-5">
+          {!shoppingClosed ? <SectionReveal className="mt-5">
             <Text className="mb-2 text-lg font-extrabold text-ink">Discover products</Text>
             {productsQuery.isError ? (
               <View className="gap-2">
@@ -227,9 +276,9 @@ export function ShopHomeScreen() {
                 pricePrefix={fromPrefix}
               />
             )}
-          </SectionReveal>
+          </SectionReveal> : null}
 
-          {sectionCategories.length > 0 ? (
+          {!shoppingClosed && sectionCategories.length > 0 ? (
             <View className="mt-5">
               {sectionCategories.map((cat, i) => {
                 const rows = rotateStorefrontProducts(
@@ -266,7 +315,7 @@ export function ShopHomeScreen() {
             </View>
           ) : null}
 
-          {moreCatalog.length > 0 ? (
+          {!shoppingClosed && moreCatalog.length > 0 ? (
             <SectionReveal className="mt-5">
               <Text className="mb-2 text-lg font-extrabold text-ink">More products</Text>
               <ProductGrid
@@ -278,7 +327,7 @@ export function ShopHomeScreen() {
             </SectionReveal>
           ) : null}
 
-          {productsQuery.hasNextPage ? (
+          {!shoppingClosed && productsQuery.hasNextPage ? (
             <Pressable
               onPress={() => void productsQuery.fetchNextPage()}
               accessibilityRole="button"

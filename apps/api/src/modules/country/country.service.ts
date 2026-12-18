@@ -56,9 +56,70 @@ function currencyList(values: string[]): string[] {
 }
 
 /**
- * Browsing country wins. When it is unset, the board stays Zimbabwe while Zimbabwe local delivery is on.
- * Profile country and coordinates are not used.
+ * Browsing country wins for the Bigie board. When it is unset, the board stays Zimbabwe while Zimbabwe local delivery is on.
+ * Profile country and coordinates are not used for the board, and an unset browsing country does not authorize shopping.
  */
+function pointInsideZimbabwe(lat: number, lng: number): boolean {
+  return lat <= -15.6 && lat >= -22.42 && lng >= 25.2 && lng <= 33.08;
+}
+
+export async function shoppingAccessFor(userId: string, db: Db = prisma) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { browsingCountry: true, latitude: true, longitude: true }
+  });
+  const explicit = normalizeCountryCode(user?.browsingCountry);
+  const lat = user?.latitude == null ? null : Number(user.latitude);
+  const lng = user?.longitude == null ? null : Number(user.longitude);
+  const gpsOutside =
+    explicit == null &&
+    lat != null &&
+    lng != null &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    !pointInsideZimbabwe(lat, lng);
+  if (explicit === "ZW") {
+    const market = await db.countryMarket.findUnique({ where: { code: "ZW" } });
+    const available = Boolean(market?.operational && market.marketplaceEnabled);
+    return {
+      available,
+      reason: available ? null : "MARKETPLACE_UNAVAILABLE",
+      countryConfirmed: true,
+      identifiedOutside: false,
+      bigiePrimary: false,
+      browsingCountry: "ZW",
+      message: available ? null : "The marketplace is not available in this country."
+    };
+  }
+  if (explicit) {
+    return {
+      available: false,
+      reason: "MARKETPLACE_UNAVAILABLE",
+      countryConfirmed: true,
+      identifiedOutside: true,
+      bigiePrimary: true,
+      browsingCountry: explicit,
+      message: "Shopping is not available outside Zimbabwe. Bigie is available for delivery. International services are coming soon."
+    };
+  }
+  return {
+    available: false,
+    reason: "SHOPPING_COUNTRY_REQUIRED",
+    countryConfirmed: false,
+    identifiedOutside: gpsOutside,
+    bigiePrimary: gpsOutside,
+    browsingCountry: null,
+    message: gpsOutside
+      ? "Your saved location is outside Zimbabwe. Shopping stays closed. Bigie is the delivery service, and international booking is coming soon."
+      : "Confirm Zimbabwe before shopping. An unset country does not open the marketplace."
+  };
+}
+
+export async function assertAppShoppingAllowed(userId: string, db: Db = prisma): Promise<void> {
+  const access = await shoppingAccessFor(userId, db);
+  if (access.available) return;
+  throw new AppError(access.message ?? "Shopping is not available.", 409, access.reason ?? "MARKETPLACE_UNAVAILABLE");
+}
 export async function boardCountryFor(userId: string, db: Db = prisma): Promise<string | null> {
   const user = await db.user.findUnique({
     where: { id: userId },
@@ -106,6 +167,7 @@ export async function bigieMarketView(userId: string) {
     select: { browsingCountry: true, country: true, roles: true, defaultRole: true }
   });
   const boardCountry = await boardCountryFor(userId);
+  const shopping = await shoppingAccessFor(userId);
   const markets = await prisma.countryMarket.findMany({ orderBy: { code: "asc" } });
   const market = boardCountry ? markets.find((row) => row.code === boardCountry) ?? null : null;
   const available = Boolean(market?.operational && market.localBigieEnabled);
@@ -118,6 +180,7 @@ export async function bigieMarketView(userId: string) {
     suggestionOnly: true,
     gpsRequired: false,
     internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+    shopping,
     roles: user?.roles ?? [],
     defaultRole: user?.defaultRole ?? null,
     markets: markets.map(presentMarket),

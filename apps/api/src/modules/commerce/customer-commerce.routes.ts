@@ -31,6 +31,7 @@ import {
   setAuthenticatedCartItemQuantity
 } from "./authenticated-cart.service.js";
 import { listShoppingAreas } from "./shopping-areas.js";
+import { shoppingAccessFor, setBrowsingCountry } from "../country/country.service.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
@@ -89,6 +90,27 @@ function publicAndroidDownload() {
     comingSoon: !available
   };
 }
+
+customerCommerceRouter.get("/shopping-access", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await shoppingAccessFor(req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+customerCommerceRouter.put(
+  "/browsing-country",
+  ...requireCustomer,
+  validateBody(z.object({ country: z.string().trim().length(2) }).strict()),
+  async (req, res, next) => {
+    try {
+      res.json(await setBrowsingCountry(req.auth!.userId, req.body.country));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 customerCommerceRouter.get("/public-config", optionalAuth, (req, res) => {
   const digits = publicWhatsAppDigits();

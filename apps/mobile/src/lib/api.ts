@@ -1937,6 +1937,22 @@ export const api = {
 
   crossBorderTracking: (token: string) => request<Record<string, unknown>>(`/cross-border/track/${token}`),
 
+  commerceShoppingAccess: (token: string) =>
+    request<{
+      available: boolean;
+      reason: string | null;
+      countryConfirmed: boolean;
+      identifiedOutside: boolean;
+      bigiePrimary: boolean;
+      browsingCountry: string | null;
+      message: string | null;
+    }>("/commerce/shopping-access", {}, token),
+  commerceSetBrowsingCountry: (token: string, country: string) =>
+    request<{ shopping: { available: boolean; message: string | null } }>(
+      "/commerce/browsing-country",
+      { method: "PUT", body: JSON.stringify({ country }) },
+      token
+    ),
   bigieMarkets: (token: string) =>
     request<{
       boardCountry: string | null;

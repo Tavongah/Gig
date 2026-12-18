@@ -24,7 +24,7 @@ import {
   parseMerchantFulfillmentRef
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
-import { assertMarketplaceAvailable } from "../country/country.service.js";
+import { assertAppShoppingAllowed, assertMarketplaceAvailable } from "../country/country.service.js";
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { getSocketServer } from "../../lib/socket.js";
@@ -476,6 +476,9 @@ export async function createConfirmedCommerceOrder(input: {
   }
   const db = input.db ?? prisma;
   await assertMarketplaceAvailable("ZW", db);
+  if (input.customerId && input.orderSource !== OrderSource.WHATSAPP) {
+    await assertAppShoppingAllowed(input.customerId, db);
+  }
   const paymentMethod = resolveCommercePaymentMethod(input.paymentMethod);
   assertCommercePaymentMethodAllowed(paymentMethod);
   const paymentStatus = input.paymentStatus ?? paymentStatusForMethod(paymentMethod);

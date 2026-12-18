@@ -255,7 +255,7 @@ model User {
   region               String?
   postalCode           String?
   country              String?             @default("US")
-  /// Selected Bigie browsing country. Distinct from profile country and from a device location. Null keeps the Zimbabwe local board.
+  /// Selected Bigie browsing country. Distinct from profile country and from a device location. Null keeps the Zimbabwe local board and does not authorize shopping.
   browsingCountry      String?
   latitude             Decimal?            @db.Decimal(9, 6)
   longitude            Decimal?            @db.Decimal(9, 6)
