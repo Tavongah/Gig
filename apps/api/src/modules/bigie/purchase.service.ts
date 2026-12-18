@@ -20,10 +20,14 @@ function isUnique(error: unknown): boolean {
 }
 
 async function assertApprovedHelper(userId: string) {
-  const profile = await prisma.helperProfile.findUnique({ where: { userId }, select: { status: true } });
-  if (profile?.status === "SUSPENDED") throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
-  if (profile?.status !== "APPROVED") {
-    throw new AppError("Helper approval is required. Apply through the existing helper application.", 403, "HELPER_NOT_APPROVED");
+  try {
+    const { requireApprovedHelper } = await import("./helper.service.js");
+    await requireApprovedHelper(userId);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "HELPER_NOT_APPROVED") {
+      throw new AppError("Helper approval is required. Apply through the existing helper application.", 403, "HELPER_NOT_APPROVED");
+    }
+    throw error;
   }
 }
 

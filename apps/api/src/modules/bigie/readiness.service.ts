@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BigieTravellerReviewStatus, BigieVerificationStatus } from "@prisma/client";
-import { INTERNATIONAL_BOOKING_AVAILABLE, currencyMinorExponent, normalizeCountryCode } from "@gigflow/shared";
+import { INTERNATIONAL_BOOKING_AVAILABLE, bigieDocumentUploadsEnabled, currencyMinorExponent, normalizeCountryCode } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 
@@ -113,19 +113,28 @@ export async function getOwnVerification(userId: string) {
 
 export async function addVerificationDocument(
   userId: string,
-  input: { kind: "IDENTITY_REFERENCE" | "TRAVEL_DOCUMENT" | "PROOF_OF_TRAVEL"; objectKey: string; contentType: string; byteSize: number }
+  input: { kind: "IDENTITY_REFERENCE" | "TRAVEL_DOCUMENT" | "PROOF_OF_TRAVEL"; file: unknown; claimedType?: string }
 ) {
   const verification = await prisma.bigieTravellerVerification.findUnique({ where: { userId } });
   if (!verification) throw new AppError("Submit a review request before adding a document.", 409, "VERIFICATION_REQUIRED");
+  if (!bigieDocumentUploadsEnabled(process.env)) {
+    throw new AppError("Document uploads are not available yet.", 403, "DOCUMENT_UPLOADS_DISABLED");
+  }
+  const { parseBigieDocumentBuffer, writeBigiePrivateObject } = await import("./private-storage.js");
+  const stored = await writeBigiePrivateObject({
+    userId,
+    buffer: parseBigieDocumentBuffer(input.file),
+    claimedType: input.claimedType
+  });
   const document = await prisma.bigieVerificationDocument.create({
     data: {
       id: randomUUID(),
       verificationId: verification.id,
       userId,
       kind: input.kind,
-      objectKey: input.objectKey,
-      contentType: input.contentType,
-      byteSize: input.byteSize,
+      objectKey: stored.objectKey,
+      contentType: stored.contentType,
+      byteSize: stored.byteSize,
       retentionUntil: new Date(Date.now() + RETENTION_MS)
     }
   });

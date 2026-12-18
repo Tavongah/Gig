@@ -32,6 +32,7 @@ function leaked(value: unknown, needle: string): boolean {
 }
 
 async function main() {
+  process.env.NODE_ENV = "test";
   process.env.RATE_LIMIT_KEY_PREFIX = `rl:j2-${stamp}:`;
   const previousFlag = process.env.BIGIE_ENABLED;
   process.env.BIGIE_ENABLED = "true";
@@ -281,6 +282,8 @@ async function main() {
       where: { id: pendingHelper.id },
       select: { roles: true, defaultRole: true, accountStatus: true }
     });
+    const { attachReviewableIdentity } = await import("./bigie-identity-fixture.js");
+    await attachReviewableIdentity(pendingHelper.id);
     const pendingDetail = await call(`/v1/admin/bigie/helpers/${pendingProfile.id}`);
     assert.equal(pendingDetail.status, 200);
     const pendingAccount = pendingDetail.body?.account as {

@@ -11,8 +11,10 @@ import {
   listHelperAudit,
   listHelpersPage,
   rejectHelper,
+  requestHelperCorrections,
   suspendHelper
 } from "./helper.service.js";
+import { streamIdentityDocument } from "./identity.service.js";
 import {
   approveTransport,
   getTransportProfile,
@@ -65,7 +67,7 @@ bigieAdminRouter.use((_req, res, next) => {
 // Admin review requires ADMIN and the master flag. It does not use the customer/helper allowlist.
 bigieAdminRouter.use(requireAuth, requireRole(UserRole.ADMIN));
 
-const helperStatuses = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
+const helperStatuses = ["DRAFT", "PENDING", "APPROVED", "CORRECTIONS_REQUIRED", "REJECTED", "SUSPENDED"] as const;
 const transportStatuses = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
 const transportMethods = BIGIE_TRANSPORT_METHODS;
 const taskStatuses = [
@@ -184,6 +186,37 @@ bigieAdminRouter.post("/helpers/:helperId/approve", validateBody(reasonSchema), 
     const profile = await approveHelper(String(req.params.helperId), req.auth!.userId, stampFrom(req.body));
     const account = await getHelperAccountSnapshot(profile.userId);
     res.json({ profile, account });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieAdminRouter.post("/helpers/:helperId/corrections", validateBody(reasonSchema), async (req, res, next) => {
+  try {
+    const profile = await requestHelperCorrections(
+      String(req.params.helperId),
+      req.auth!.userId,
+      req.body.reason,
+      stampFrom(req.body)
+    );
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieAdminRouter.get("/helpers/:helperId/identity-documents/:documentId/content", async (req, res, next) => {
+  try {
+    const file = await streamIdentityDocument({
+      documentId: String(req.params.documentId),
+      actorId: req.auth!.userId,
+      admin: true,
+      helperProfileId: String(req.params.helperId)
+    });
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", "attachment");
+    res.send(file.buffer);
   } catch (error) {
     next(error);
   }

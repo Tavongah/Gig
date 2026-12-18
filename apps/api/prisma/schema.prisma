@@ -2641,25 +2641,72 @@ model BigieOffer {
 
 /// One Bigie helper application per user. Applying does not change roles or courier eligibility.
 enum HelperStatus {
+  DRAFT
   PENDING
   APPROVED
+  CORRECTIONS_REQUIRED
   REJECTED
   SUSPENDED
 }
 
+enum BigieIdDocumentType {
+  NATIONAL_ID
+  PASSPORT
+}
+
+enum BigieIdentityDocumentKind {
+  IDENTITY_FRONT
+  IDENTITY_BACK
+  PROFILE_PHOTO
+  PUBLIC_PROFILE_PHOTO
+}
+
 model HelperProfile {
-  id              String       @id @default(uuid())
-  userId          String       @unique
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status          HelperStatus @default(PENDING)
+  id                     String                @id @default(uuid())
+  userId                 String                @unique
+  user                   User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status                 HelperStatus          @default(DRAFT)
+  reviewedAt             DateTime?
+  reviewedById           String?
+  rejectionReason        String?
+  legalName              String?
+  dateOfBirth            DateTime?
+  idDocumentType         BigieIdDocumentType?
+  idIssuingCountry       String?
+  accuracyConfirmedAt    DateTime?
+  privacyAcknowledgedAt  DateTime?
+  submittedAt            DateTime?
+  identityVerifiedAt     DateTime?
+  publicProfilePhotoKey  String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  transports             BigieTransportProfile[]
+  identityDocuments      BigieIdentityDocument[]
+
+  @@index([status])
+}
+
+/// Private identity file. objectKey is storage metadata, never a public URL or an ID number.
+model BigieIdentityDocument {
+  id              String                    @id @default(uuid())
+  helperProfileId String
+  helperProfile   HelperProfile             @relation(fields: [helperProfileId], references: [id], onDelete: Cascade)
+  userId          String
+  kind            BigieIdentityDocumentKind
+  objectKey       String                    @unique
+  contentType     String
+  byteSize        Int
+  sha256          String?
+  reviewStatus    BigieVerificationStatus   @default(SUBMITTED)
   reviewedAt      DateTime?
   reviewedById    String?
   rejectionReason String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  transports      BigieTransportProfile[]
+  retentionUntil  DateTime
+  deletedAt       DateTime?
+  createdAt       DateTime                  @default(now())
 
-  @@index([status])
+  @@index([helperProfileId, kind])
+  @@index([userId, createdAt])
 }
 
 /// How a Bigie helper offers to carry a parcel. Not WorkerProfile.transportMode.

@@ -530,6 +530,10 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
       if (demonstrations.has(task.id)) continue;
+      if (task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry) {
+        const { internationalBoardReady } = await import("./identity.service.js");
+        if (!(await internationalBoardReady(userId, task.locationCountry, task.destinationCountry))) continue;
+      }
       if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
       const listedWithoutCoordinates =
@@ -765,6 +769,16 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       }
       if (task.customerId === helperId) {
         throw new AppError("You can't offer on your own request.", 403, "SELF_OFFER");
+      }
+      if (task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry) {
+        const { assertInternationalWork } = await import("./identity.service.js");
+        const now = new Date();
+        await assertInternationalWork(helperId, {
+          originCountryCode: task.locationCountry,
+          destinationCountryCode: task.destinationCountry,
+          departureAt: now,
+          arrivalAt: now
+        });
       }
       const { assertBigieOfferAllowed } = await import("../safety/safety.service.js");
       await assertBigieOfferAllowed(task.customerId, helperId);

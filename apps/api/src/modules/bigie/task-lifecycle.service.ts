@@ -89,6 +89,8 @@ async function assertActiveHelper(tx: Prisma.TransactionClient, userId: string) 
   if (status !== "APPROVED") {
     throw new AppError("Helper approval is required.", 403, "HELPER_NOT_APPROVED");
   }
+  const { assertBigieWorkEligible } = await import("./identity.service.js");
+  await assertBigieWorkEligible(userId);
 }
 
 async function writeTaskAudit(

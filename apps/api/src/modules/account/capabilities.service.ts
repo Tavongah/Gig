@@ -6,6 +6,7 @@ import {
 } from "@gigflow/shared";
 import type { AccountStatus, BigieTransportStatus, CourierApprovalStatus, HelperStatus, SellerStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
+import { workEligible } from "../bigie/identity.service.js";
 import { AppError } from "../../lib/errors.js";
 
 /**
@@ -92,6 +93,8 @@ function courierCapability(
 }
 
 function rowState(status: HelperStatus | BigieTransportStatus, globallyRestricted: boolean): CapabilityState {
+  if (status === "DRAFT") return "PENDING";
+  if (status === "CORRECTIONS_REQUIRED") return "NEEDS_REVIEW";
   if (globallyRestricted && status === "APPROVED") return "SUSPENDED";
   return status;
 }
@@ -105,6 +108,8 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
       helperProfile: {
         select: {
           status: true,
+          identityVerifiedAt: true,
+          dateOfBirth: true,
           transports: { select: { method: true, status: true } }
         }
       },
@@ -127,7 +132,9 @@ export async function getAccountCapabilities(userId: string): Promise<AccountCap
   const provider: CapabilityState = !providerListed
     ? "UNAVAILABLE"
     : user.helperProfile
-      ? rowState(user.helperProfile.status, globallyRestricted)
+      ? user.helperProfile.status === "APPROVED" && !workEligible(user.helperProfile)
+        ? "PENDING"
+        : rowState(user.helperProfile.status, globallyRestricted)
       : "NOT_APPLIED";
 
   const transportByMethod = new Map(user.helperProfile?.transports.map((row) => [row.method, row.status]) ?? []);

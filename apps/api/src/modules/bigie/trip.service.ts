@@ -157,6 +157,8 @@ async function assertApprovedTraveller(tx: Prisma.TransactionClient, travellerId
       "HELPER_NOT_APPROVED"
     );
   }
+  const { assertBigieWorkEligible } = await import("./identity.service.js");
+  await assertBigieWorkEligible(travellerId);
 }
 
 async function expireUnpaidBookings(tx: Prisma.TransactionClient, tripId: string, departureAt: Date) {
@@ -620,7 +622,11 @@ export async function publishTrip(travellerId: string, tripId: string) {
   if (existing.scope !== "INTERNATIONAL") assertInternationalClosed(existing);
   if (existing.originCountryCode !== existing.destinationCountryCode) {
     await assertApprovedInternationalCorridor(existing.originCountryCode, existing.destinationCountryCode);
+    const { assertInternationalWork } = await import("./identity.service.js");
+    await assertInternationalWork(travellerId, existing);
   }
+  const { assertBigieWorkEligible } = await import("./identity.service.js");
+  await assertBigieWorkEligible(travellerId);
   if (existing.status === "PUBLISHED") return { trip: presentOwner(existing) };
   if (existing.status !== "DRAFT") throw new AppError("This trip cannot be published.", 409, "TRIP_NOT_BOOKABLE");
   if (existing.departureAt.getTime() <= Date.now() - DEPARTURE_SKEW_MS) {

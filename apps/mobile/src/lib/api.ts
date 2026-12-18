@@ -2072,6 +2072,24 @@ export const api = {
   bigieApplyHelper: (token: string) =>
     request<{ profile: HelperProfileDto }>("/bigie/helpers/apply", { method: "POST", body: JSON.stringify({}) }, token),
 
+  bigieSaveIdentity: (
+    token: string,
+    body: {
+      legalName?: string;
+      dateOfBirth?: string;
+      idDocumentType?: "NATIONAL_ID" | "PASSPORT";
+      idIssuingCountry?: string;
+      accuracyConfirmed?: boolean;
+      privacyAcknowledged?: boolean;
+    }
+  ) => request<{ profile: HelperProfileDto }>("/bigie/helpers/application", { method: "PATCH", body: JSON.stringify(body) }, token),
+
+  bigieUploadIdentity: (token: string, body: { kind: "IDENTITY_FRONT" | "IDENTITY_BACK" | "PROFILE_PHOTO"; file: string; claimedType?: string }) =>
+    request<{ document: { id: string; kind: string; reviewStatus: string } }>("/bigie/helpers/identity-documents", { method: "POST", body: JSON.stringify(body) }, token),
+
+  bigieSubmitIdentity: (token: string) =>
+    request<{ profile: HelperProfileDto }>("/bigie/helpers/application/submit", { method: "POST", body: JSON.stringify({}) }, token),
+
   bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null }>("/bigie/helpers/me", {}, token),
 
   bigieHelperJobs: (token: string, cursor?: string | null, coverage?: "manual", tripId?: string | null) => {
@@ -2242,7 +2260,7 @@ export const api = {
   bigieAcceptedTasks: (token: string) => request<{ tasks: BigieJobDto[] }>("/bigie/helpers/accepted", {}, token)
 };
 
-export type HelperStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+export type HelperStatus = "DRAFT" | "PENDING" | "APPROVED" | "CORRECTIONS_REQUIRED" | "REJECTED" | "SUSPENDED";
 
 export interface BigieTransportDto {
   id: string;
@@ -2287,6 +2305,7 @@ export interface HelperProfileDto {
   createdAt: string;
   reviewedAt: string | null;
   rejectionReason: string | null;
+  workEligible?: boolean;
   transports?: BigieTransportDto[];
 }
 
@@ -2301,6 +2320,8 @@ export interface BigieCustomerOfferDto {
   pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
   submittedAt: string;
   helperName: string;
+  helperVerified?: boolean;
+  publicPhotoPath?: string | null;
   pricing?: {
     available: boolean;
     commissionMinor?: number;

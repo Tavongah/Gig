@@ -278,7 +278,11 @@ async function main() {
     const document = await call("/v1/bigie/readiness/verification/documents", {
       method: "POST",
       headers: travellerHeader,
-      body: JSON.stringify({ kind: "TRAVEL_DOCUMENT", objectKey: `private/phase6/${traveller.id}/travel`, contentType: "image/jpeg", byteSize: 1200 })
+      body: JSON.stringify({
+        kind: "TRAVEL_DOCUMENT",
+        file: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        claimedType: "image/png"
+      })
     });
     assert.equal(document.status, 201);
     assert.equal((document.body?.document as Json).objectKey, undefined);
@@ -287,9 +291,11 @@ async function main() {
     assert.equal(strangerDoc.status, 404);
     const adminDoc = await call(`/v1/admin/verification-documents/${documentId}`, { headers: adminHeader });
     assert.equal(adminDoc.status, 200);
-    assert.equal((adminDoc.body?.document as Json).objectKey, `private/phase6/${traveller.id}/travel`);
+    const storedKey = String((adminDoc.body?.document as Json).objectKey);
+    assert.match(storedKey, /^bigie-docs\//);
+    assert.equal(/^https?:/i.test(storedKey), false);
     const tripView = await call(`/v1/bigie/trips/${tripId}`, { headers: customerHeader });
-    assert.equal(JSON.stringify(tripView.body).includes(`private/phase6/${traveller.id}/travel`), false);
+    assert.equal(JSON.stringify(tripView.body).includes(storedKey), false);
     check("document references stay off public trip reads");
 
     await prisma.bigieTravellerVerification.update({ where: { id: verificationId }, data: { expiresAt: new Date(Date.now() - 60_000) } });

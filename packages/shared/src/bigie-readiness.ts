@@ -32,9 +32,8 @@ export const bigieVerificationSubmitSchema = z
 export const bigieVerificationDocumentSchema = z
   .object({
     kind: z.enum(VERIFICATION_DOCUMENT_KINDS),
-    objectKey: z.string().trim().min(8).max(200).refine((value) => !/^https?:/i.test(value), "A document reference cannot be a public URL."),
-    contentType: z.string().trim().min(3).max(80),
-    byteSize: z.number().int().positive().max(20_000_000)
+    file: z.string().min(1),
+    claimedType: z.string().trim().max(80).optional()
   })
   .strict();
 

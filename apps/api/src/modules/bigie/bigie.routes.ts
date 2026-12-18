@@ -6,6 +6,8 @@ import {
   bigieCreateDraftSchema,
   bigieCustodyReportSchema,
   bigieDocumentUploadSchema,
+  bigieIdentityDocumentSchema,
+  bigieIdentityDraftSchema,
   bigieOfferAcceptSchema,
   bigieOfferCreateSchema,
   bigiePatchSchema,
@@ -20,6 +22,7 @@ import { requireActiveBigieAccount, requireBigiePilot, requireBigieRateLimit } f
 import { confirmBigieTask, createBigieDraft, getOwnBigieTask, listOwnBigieTasks, updateBigieDraft } from "./bigie.service.js";
 import { priceGuidanceForTask } from "./price-guidance.service.js";
 import { applyForHelper, getMyHelperProfile } from "./helper.service.js";
+import { saveIdentityDraft, streamIdentityDocument, streamPublicProfilePhoto, submitIdentityApplication, uploadIdentityDocument } from "./identity.service.js";
 import { applyForTransport } from "./transport.service.js";
 import { acceptBigieOffer, getHelperJob, listAcceptedHelperTasks, listHelperJobs, listMyOffers, submitBigieOffer } from "./offer.service.js";
 import {
@@ -159,6 +162,53 @@ bigieRouter.get("/tasks/:id", ...requireCustomer, async (req, res, next) => {
         offers: offers.map((offer) => ({ ...offer, pricing: quoted.get(offer.id) ?? null }))
       }
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/:userId/public-photo", ...requireProvider, async (req, res, next) => {
+  try {
+    const file = await streamPublicProfilePhoto(String(req.params.userId));
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(file.buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.patch("/helpers/application", ...requireProvider, validateBody(bigieIdentityDraftSchema), async (req, res, next) => {
+  try {
+    res.json({ profile: await saveIdentityDraft(req.auth!.userId, req.body) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/helpers/application/submit", ...requireProvider, async (req, res, next) => {
+  try {
+    res.json({ profile: await submitIdentityApplication(req.auth!.userId) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/helpers/identity-documents", ...requireProvider, validateBody(bigieIdentityDocumentSchema), async (req, res, next) => {
+  try {
+    res.status(201).json({ document: await uploadIdentityDocument(req.auth!.userId, req.body) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/helpers/identity-documents/:documentId/content", ...requireProvider, async (req, res, next) => {
+  try {
+    const file = await streamIdentityDocument({ documentId: String(req.params.documentId), actorId: req.auth!.userId, admin: false });
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", "attachment");
+    res.send(file.buffer);
   } catch (error) {
     next(error);
   }

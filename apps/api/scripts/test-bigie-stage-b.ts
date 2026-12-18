@@ -181,7 +181,7 @@ async function main() {
     const applied = await call("/v1/bigie/helpers/apply", { method: "POST", headers: shopperHeader, body: "{}" });
     assert.equal(applied.status, 201);
     const appliedProfile = applied.body?.profile as Json;
-    assert.equal(appliedProfile.status, "PENDING");
+    assert.equal(appliedProfile.status, "DRAFT");
     profileIds.push(String(appliedProfile.id));
     const duplicate = await call("/v1/bigie/helpers/apply", { method: "POST", headers: shopperHeader, body: "{}" });
     assert.equal(duplicate.status, 409);
@@ -191,7 +191,7 @@ async function main() {
     await assertCustomerRead(shopperHeader, "pending customer");
     const applyAudit = await prisma.auditLog.findFirst({ where: { entityId: String(appliedProfile.id), action: "bigie.helper.apply" } });
     assert.ok(applyAudit);
-    assert.deepEqual(applyAudit.metadata, { from: null, to: "PENDING" });
+    assert.deepEqual(applyAudit.metadata, { from: null, to: "DRAFT" });
     check("customer applies once and stays a customer");
 
     const customerJobs = await call("/v1/bigie/helpers/jobs", { headers: customerHeader });
@@ -211,7 +211,7 @@ async function main() {
     const selfApprove = await call(`/v1/admin/bigie/helpers/${selfProfile.id}/approve`, { method: "POST", headers: selfHeader, body: "{}" });
     assert.equal(selfApprove.status, 403);
     assert.equal(selfApprove.body?.code, "SELF_APPROVAL");
-    assert.equal((await prisma.helperProfile.findUniqueOrThrow({ where: { id: String(selfProfile.id) } })).status, "PENDING");
+    assert.equal((await prisma.helperProfile.findUniqueOrThrow({ where: { id: String(selfProfile.id) } })).status, "DRAFT");
     check("self-approval rejected");
 
     const courierApprove = await call(`/v1/admin/workers/${courier.id}/approve`, { method: "POST", headers: adminHeader, body: "{}" });
@@ -227,6 +227,9 @@ async function main() {
     assert.equal(await prisma.helperProfile.count({ where: { userId: courier.id } }), 0);
     check("courier approval does not create a helper profile");
 
+    const { attachReviewableIdentity } = await import("./bigie-identity-fixture.js");
+    await attachReviewableIdentity(shopper.id);
+    await prisma.helperProfile.update({ where: { userId: shopper.id }, data: { status: "PENDING" } });
     const approved = await call(`/v1/admin/bigie/helpers/${appliedProfile.id}/approve`, { method: "POST", headers: adminHeader, body: "{}" });
     assert.equal(approved.status, 200);
     assert.equal((approved.body?.profile as Json).status, "APPROVED");
@@ -252,6 +255,8 @@ async function main() {
     assert.equal(rejectedApply.status, 201);
     const rejectedProfile = rejectedApply.body?.profile as Json;
     profileIds.push(String(rejectedProfile.id));
+    await attachReviewableIdentity(rejectedUser.id);
+    await prisma.helperProfile.update({ where: { userId: rejectedUser.id }, data: { status: "PENDING" } });
     const rejected = await call(`/v1/admin/bigie/helpers/${rejectedProfile.id}/reject`, {
       method: "POST",
       headers: adminHeader,
@@ -278,7 +283,7 @@ async function main() {
     const suspended = await call(`/v1/admin/bigie/helpers/${appliedProfile.id}/suspend`, {
       method: "POST",
       headers: adminHeader,
-      body: "{}"
+      body: JSON.stringify({ reason: "Suspended for the regression" })
     });
     assert.equal(suspended.status, 200);
     assert.equal((suspended.body?.profile as Json).status, "SUSPENDED");

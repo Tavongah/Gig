@@ -1,10 +1,11 @@
 import { Text, View } from "react-native";
-import { BIGIE_PILOT_PAYMENT_DISCLOSURE, bigieTransportLabel, formatMoney, isBigieTransportMethod } from "@gigflow/shared";
+import { BIGIE_PILOT_PAYMENT_DISCLOSURE, BIGIE_VERIFIED_LABEL, bigieTransportLabel, formatMoney, isBigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../AppButton";
 import { DutsCard } from "../DutsCard";
 
 export function BigieOfferCard({
   helperName,
+  helperVerified,
   amountCents,
   status,
   submittedAt,
@@ -14,6 +15,7 @@ export function BigieOfferCard({
   onAccept
 }: {
   helperName: string;
+  helperVerified?: boolean;
   amountCents: number;
   status: string;
   submittedAt: string;
@@ -41,6 +43,7 @@ export function BigieOfferCard({
       <Text className="text-lg font-black text-ink">
         {helperName} · {price}
       </Text>
+      {helperVerified ? <Text className="text-sm text-ink">{BIGIE_VERIFIED_LABEL}. DUTS reviewed the required identity information.</Text> : null}
       {method ? <Text className="text-sm text-ink">{method}</Text> : null}
       {comparison ? <Text className="text-sm text-ink">{comparison}</Text> : null}
       <Text className="text-sm text-ink">Customer total {pricing?.customerTotalMinor != null ? formatMoney(pricing.customerTotalMinor) : price}</Text>

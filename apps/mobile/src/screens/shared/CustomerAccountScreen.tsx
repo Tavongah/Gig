@@ -278,7 +278,7 @@ export function CustomerAccountScreen() {
     if (summaryPending || !summary) return summaryPending ? "Loading" : "Status didn't load";
     if (summaryFailed) return "Status didn't load";
     if (!summary.bigie.available) return "Bigie is not available";
-    if (providerState === "NOT_APPLIED") return "Become a helper";
+    if (providerState === "NOT_APPLIED") return "Become a Bigie";
     return stateLabel(providerState);
   }
 
@@ -462,7 +462,7 @@ export function CustomerAccountScreen() {
               onPress={providerApproved ? () => setProviderOpen(true) : undefined}
             />
             {canApply && providerState === "NOT_APPLIED" ? (
-              <AppButton label="Become a helper" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />
+              <AppButton label="Become a Bigie" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />
             ) : null}
             {canApply && providerState !== "NOT_APPLIED" ? (
               <AppButton label="View application" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />

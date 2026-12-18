@@ -22,6 +22,7 @@ function check(name: string) {
 type Json = Record<string, unknown>;
 
 async function main() {
+  process.env.NODE_ENV = "test";
   process.env.BIGIE_ENABLED = "true";
   const { prisma } = await import("../src/config/prisma.js");
   const { issueToken } = await import("../src/modules/auth/auth.service.js");
@@ -246,6 +247,9 @@ async function main() {
 
     const helperApply = await call("/v1/bigie/helpers/apply", issueToken(provider), { method: "POST", body: "{}" });
     assert.ok(helperApply.status === 201 || helperApply.status === 200);
+    const { attachReviewableIdentity } = await import("./bigie-identity-fixture.js");
+    await attachReviewableIdentity(provider.id);
+    await prisma.helperProfile.update({ where: { userId: provider.id }, data: { status: "PENDING" } });
     const helperProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: provider.id } });
     await call(`/v1/admin/bigie/helpers/${helperProfile.id}/approve`, issueToken(admin), {
       method: "POST",
@@ -278,6 +282,8 @@ async function main() {
 
     const helperApply2 = await call("/v1/bigie/helpers/apply", issueToken(helperOnly), { method: "POST", body: "{}" });
     assert.ok(helperApply2.status === 201 || helperApply2.status === 200);
+    await attachReviewableIdentity(helperOnly.id);
+    await prisma.helperProfile.update({ where: { userId: helperOnly.id }, data: { status: "PENDING" } });
     const helperOnlyProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: helperOnly.id } });
     await call(`/v1/admin/bigie/helpers/${helperOnlyProfile.id}/approve`, issueToken(admin), {
       method: "POST",
@@ -299,6 +305,8 @@ async function main() {
 
     const oneHelper = await call("/v1/bigie/helpers/apply", issueToken(oneAccount), { method: "POST", body: "{}" });
     assert.ok(oneHelper.status === 201 || oneHelper.status === 200);
+    await attachReviewableIdentity(oneAccount.id);
+    await prisma.helperProfile.update({ where: { userId: oneAccount.id }, data: { status: "PENDING" } });
     const oneHelperProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: oneAccount.id } });
     await call(`/v1/admin/bigie/helpers/${oneHelperProfile.id}/approve`, issueToken(admin), {
       method: "POST",

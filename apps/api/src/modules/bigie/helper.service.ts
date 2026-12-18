@@ -8,11 +8,20 @@ import {
   identifierSearch,
   parseAdminLimitOrLegacy
 } from "./admin-list.js";
+import { assertBigieWorkEligible, assertIdentityReady, presentIdentityForAdmin, releasePublicProfilePhoto, workEligible } from "./identity.service.js";
 import { openProviderSuspendedReviews } from "./support-review.service.js";
 
 const ownProfileSelect = {
   id: true,
   status: true,
+  legalName: true,
+  dateOfBirth: true,
+  idDocumentType: true,
+  idIssuingCountry: true,
+  accuracyConfirmedAt: true,
+  privacyAcknowledgedAt: true,
+  identityVerifiedAt: true,
+  publicProfilePhotoKey: true,
   createdAt: true,
   reviewedAt: true,
   rejectionReason: true,
@@ -52,6 +61,11 @@ const adminProfileSelect = {
   id: true,
   userId: true,
   status: true,
+  legalName: true,
+  dateOfBirth: true,
+  idDocumentType: true,
+  idIssuingCountry: true,
+  identityVerifiedAt: true,
   createdAt: true,
   updatedAt: true,
   reviewedAt: true,
@@ -79,6 +93,11 @@ function presentAdminHelper(row: {
   reviewedAt: Date | null;
   reviewedById: string | null;
   rejectionReason: string | null;
+  legalName: string | null;
+  dateOfBirth: Date | null;
+  idDocumentType: string | null;
+  idIssuingCountry: string | null;
+  identityVerifiedAt: Date | null;
   user: { fullName: string };
   transports?: Array<{
     id: string;
@@ -98,6 +117,22 @@ function presentAdminHelper(row: {
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     reviewedById: row.reviewedById,
     rejectionReason: row.rejectionReason,
+    identity: presentIdentityForAdmin(
+      {
+        id: row.id,
+        userId: row.userId,
+        status: row.status,
+        legalName: row.legalName,
+        dateOfBirth: row.dateOfBirth,
+        idDocumentType: row.idDocumentType as "NATIONAL_ID" | "PASSPORT" | null,
+        idIssuingCountry: row.idIssuingCountry,
+        accuracyConfirmedAt: null,
+        privacyAcknowledgedAt: null,
+        identityVerifiedAt: row.identityVerifiedAt,
+        publicProfilePhotoKey: null
+      },
+      []
+    ),
     user: { fullName: row.user.fullName },
     transports: (row.transports ?? []).map((transport) => ({
       id: transport.id,
@@ -140,16 +175,16 @@ export async function applyForHelper(userId: string) {
   try {
     return await prisma.$transaction(async (tx) => {
       const profile = await tx.helperProfile.create({
-        data: { userId, status: HelperStatus.PENDING },
-        select: ownProfileSelect
-      });
-      await writeHelperAudit(tx, {
-        actorId: userId,
-        action: "bigie.helper.apply",
-        profileId: profile.id,
-        from: null,
-        to: HelperStatus.PENDING
-      });
+      data: { userId, status: HelperStatus.DRAFT },
+      select: ownProfileSelect
+    });
+    await writeHelperAudit(tx, {
+      actorId: userId,
+      action: "bigie.helper.apply",
+      profileId: profile.id,
+      from: null,
+      to: HelperStatus.DRAFT
+    });
       return profile;
     });
   } catch (error) {
@@ -160,18 +195,32 @@ export async function applyForHelper(userId: string) {
 }
 
 export async function getMyHelperProfile(userId: string) {
-  return prisma.helperProfile.findUnique({ where: { userId }, select: ownProfileSelect });
+  const profile = await prisma.helperProfile.findUnique({
+    where: { userId },
+    select: {
+      ...ownProfileSelect,
+      identityDocuments: {
+        where: { deletedAt: null, kind: { not: "PUBLIC_PROFILE_PHOTO" } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, kind: true, reviewStatus: true, contentType: true, byteSize: true }
+      }
+    }
+  });
+  if (!profile) return null;
+  return {
+    ...profile,
+    dateOfBirth: profile.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+    accuracyConfirmedAt: profile.accuracyConfirmedAt?.toISOString() ?? null,
+    privacyAcknowledgedAt: profile.privacyAcknowledgedAt?.toISOString() ?? null,
+    identityVerifiedAt: profile.identityVerifiedAt?.toISOString() ?? null,
+    publicProfilePhotoKey: undefined,
+    workEligible: workEligible(profile),
+    identityDocuments: profile.identityDocuments
+  };
 }
 
 export async function requireApprovedHelper(userId: string) {
-  const profile = await prisma.helperProfile.findUnique({ where: { userId }, select: { status: true } });
-  if (profile?.status === HelperStatus.SUSPENDED) {
-    throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
-  }
-  if (profile?.status !== HelperStatus.APPROVED) {
-    throw new AppError("Helper approval is required.", 403, "HELPER_NOT_APPROVED");
-  }
-  return profile;
+  return assertBigieWorkEligible(userId);
 }
 
 /** Approved helpers keep work auth. Suspended helpers may read their own accepted history only. */
@@ -260,7 +309,13 @@ export async function getHelper(profileId: string) {
     select: adminProfileSelect
   });
   if (!profile) throw new AppError("Helper application not found.", 404, "HELPER_NOT_FOUND");
-  return presentAdminHelper(profile);
+  const documents = await prisma.bigieIdentityDocument.findMany({
+    where: { helperProfileId: profileId, deletedAt: null, kind: { not: "PUBLIC_PROFILE_PHOTO" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, kind: true, reviewStatus: true, contentType: true, byteSize: true }
+  });
+  const presented = presentAdminHelper(profile);
+  return { ...presented, identity: { ...presented.identity, documents } };
 }
 
 export async function listHelperAudit(profileId: string) {
@@ -293,12 +348,14 @@ export async function listHelperAudit(profileId: string) {
 function selfReviewMessage(nextStatus: HelperStatus): string {
   if (nextStatus === HelperStatus.REJECTED) return "You can't reject your own helper application.";
   if (nextStatus === HelperStatus.SUSPENDED) return "You can't suspend your own helper application.";
+  if (nextStatus === HelperStatus.CORRECTIONS_REQUIRED) return "You can't review your own helper application.";
   return "You can't approve your own helper application.";
 }
 
 function transitionMessage(nextStatus: HelperStatus): string {
   if (nextStatus === HelperStatus.REJECTED) return "Only a pending application can be rejected.";
   if (nextStatus === HelperStatus.SUSPENDED) return "Only an approved helper can be suspended.";
+  if (nextStatus === HelperStatus.CORRECTIONS_REQUIRED) return "Only a pending application can be sent back for corrections.";
   return "Only a pending application can be approved.";
 }
 
@@ -341,21 +398,38 @@ async function reviewHelper(
     });
     return presentAdminHelper(current);
   }
-  const expected = nextStatus === HelperStatus.SUSPENDED ? HelperStatus.APPROVED : HelperStatus.PENDING;
+  const expected =
+    nextStatus === HelperStatus.SUSPENDED
+      ? HelperStatus.APPROVED
+      : nextStatus === HelperStatus.CORRECTIONS_REQUIRED
+        ? HelperStatus.PENDING
+        : HelperStatus.PENDING;
   if (profile.status !== expected) {
     throw new AppError(transitionMessage(nextStatus), 409, "INVALID_STATUS_TRANSITION");
+  }
+  if (nextStatus !== HelperStatus.APPROVED && !reason?.trim()) {
+    throw new AppError("Add a reason.", 422, "REASON_REQUIRED");
+  }
+  let publicProfilePhotoKey: string | null = null;
+  if (nextStatus === HelperStatus.APPROVED) {
+    await assertIdentityReady(profileId);
   }
 
   await pauseForReviewOverlap();
 
   return prisma.$transaction(async (tx) => {
+    if (nextStatus === HelperStatus.APPROVED) {
+      publicProfilePhotoKey = await releasePublicProfilePhoto(tx, { id: profile.id, userId: profile.userId }, adminId);
+    }
     const updated = await tx.helperProfile.updateMany({
       where: { id: profileId, status: expected },
       data: {
         status: nextStatus,
         reviewedAt: new Date(),
         reviewedById: adminId,
-        rejectionReason: nextStatus === HelperStatus.APPROVED ? null : reason
+        rejectionReason: nextStatus === HelperStatus.APPROVED ? null : reason,
+        identityVerifiedAt: nextStatus === HelperStatus.APPROVED ? new Date() : profile.identityVerifiedAt,
+        publicProfilePhotoKey: nextStatus === HelperStatus.APPROVED ? publicProfilePhotoKey : profile.publicProfilePhotoKey
       }
     });
     if (updated.count !== 1) {
@@ -378,6 +452,17 @@ async function reviewHelper(
 
 export function approveHelper(profileId: string, adminId: string, expectedUpdatedAt?: string) {
   return reviewHelper(profileId, adminId, HelperStatus.APPROVED, "bigie.helper.approve", null, expectedUpdatedAt);
+}
+
+export function requestHelperCorrections(profileId: string, adminId: string, reason?: string, expectedUpdatedAt?: string) {
+  return reviewHelper(
+    profileId,
+    adminId,
+    HelperStatus.CORRECTIONS_REQUIRED,
+    "bigie.helper.corrections",
+    reason?.trim() || null,
+    expectedUpdatedAt
+  );
 }
 
 export function rejectHelper(profileId: string, adminId: string, reason?: string, expectedUpdatedAt?: string) {

@@ -17,6 +17,7 @@ import { config } from "dotenv";
 import type { AddressInfo } from "node:net";
 
 const here = dirname(fileURLToPath(import.meta.url));
+process.env.NODE_ENV = "test";
 config({ path: resolve(here, "../.env") });
 
 assertLocalRegressionDatabase();

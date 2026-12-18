@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
 import type { AddressInfo } from "node:net";
 
+process.env.NODE_ENV = "test";
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
 
@@ -339,7 +340,7 @@ async function main() {
     const suspendedHelper = await call(`/v1/admin/bigie/helpers/${helperProfile.id}/suspend`, {
       method: "POST",
       headers: adminHeader,
-      body: "{}"
+      body: JSON.stringify({ reason: "Security regression" })
     });
     assert.equal(suspendedHelper.status, 200);
     assert.equal((suspendedHelper.body?.profile as Json).status, "SUSPENDED");
@@ -544,7 +545,10 @@ async function main() {
     assert.equal(selfApprove.body?.code, "SELF_APPROVAL");
     assert.equal(selfReject.status, 403);
     assert.equal(selfReject.body?.code, "SELF_APPROVAL");
-    assert.equal((await prisma.helperProfile.findUniqueOrThrow({ where: { id: selfProfileId } })).status, "PENDING");
+    assert.equal((await prisma.helperProfile.findUniqueOrThrow({ where: { id: selfProfileId } })).status, "DRAFT");
+    const { attachReviewableIdentity } = await import("./bigie-identity-fixture.js");
+    await attachReviewableIdentity(selfAdmin.id);
+    await prisma.helperProfile.update({ where: { id: selfProfileId }, data: { status: "PENDING" } });
     const approvedByOther = await call(`/v1/admin/bigie/helpers/${selfProfileId}/approve`, {
       method: "POST",
       headers: adminHeader,
@@ -564,6 +568,7 @@ async function main() {
     check("an admin cannot approve, reject, or suspend their own helper profile");
 
     const raceProfile = await prisma.helperProfile.create({ data: { userId: raceApplicant.id, status: "PENDING" } });
+    await attachReviewableIdentity(raceApplicant.id);
     process.env.BIGIE_REVIEW_TEST_DELAY_MS = "400";
     const [raceApprove, raceReject] = await Promise.all([
       call(`/v1/admin/bigie/helpers/${raceProfile.id}/approve`, { method: "POST", headers: adminHeader, body: "{}" }),

@@ -784,6 +784,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
           <View key={offer.id} className="mb-3">
             <BigieOfferCard
               helperName={offer.helperName}
+              helperVerified={offer.helperVerified}
               amountCents={offer.amountCents}
               status={offer.status}
               submittedAt={offer.submittedAt}

@@ -106,6 +106,31 @@ export const BIGIE_PROVIDER_PROBLEM_COPY =
   "Tell DUTS if the customer is unavailable, pickup is wrong, goods differ, the place is unsafe, you cannot access the drop-off, goods are missing or damaged, you cannot complete the work, or custody is uncertain. This is not an emergency service.";
 export const BIGIE_HANDOVER_NO_RECIPIENT_PIN_COPY =
   "Secure recipient-specific confirmation is not implemented. Customer receipt confirmation does not prove a third-party recipient's identity. Helper finish is not handover.";
+export const BIGIE_IDENTITY_PRIVACY_NOTICE =
+  "DUTS collects your legal name, date of birth, identification photograph, and a profile photograph so an administrator can confirm that you are at least 18 and are the person on the document. The files stay private for that manual review. Customers do not see them. DUTS does not use facial recognition or a paid identity service. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification.";
+export const BIGIE_APPLICATION_REVIEW_COPY =
+  "Your application is under review. We will notify you once your account is approved.";
+export const BIGIE_VERIFIED_LABEL = "Verified Bigie";
+
+export const bigieIdentityDraftSchema = z
+  .object({
+    legalName: z.string().trim().min(2).max(120).optional(),
+    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    idDocumentType: z.enum(["NATIONAL_ID", "PASSPORT"]).optional(),
+    idIssuingCountry: z.string().trim().length(2).optional(),
+    accuracyConfirmed: z.boolean().optional(),
+    privacyAcknowledged: z.boolean().optional()
+  })
+  .strict();
+
+export const bigieIdentityDocumentSchema = z
+  .object({
+    kind: z.enum(["IDENTITY_FRONT", "IDENTITY_BACK", "PROFILE_PHOTO"]),
+    file: z.string().min(1),
+    claimedType: z.string().trim().max(80).optional()
+  })
+  .strict();
+
 export const BIGIE_DOCUMENT_UPLOAD_POLICY_COPY =
   "Synthetic or your own documents only. Upload is not verification. DUTS operating checks are not legal or insurance conclusions. DUTS does not guarantee insurance.";
 export const BIGIE_VEHICLE_INDEPENDENCE_COPY =

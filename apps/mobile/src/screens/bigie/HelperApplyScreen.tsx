@@ -8,18 +8,13 @@ import { DutsCard } from "../../components/DutsCard";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { Screen } from "../../components/Screen";
 import {
-  BIGIE_DOCUMENT_RECORDED_NOT_VERIFIED_COPY,
-  BIGIE_DOCUMENT_UPLOAD_POLICY_COPY,
-  BIGIE_MOTORIZED_POLICY_COPY,
-  BIGIE_NO_INSURANCE_GUARANTEE_COPY,
-  BIGIE_NO_PASSENGER_COPY,
+  BIGIE_APPLICATION_REVIEW_COPY,
+  BIGIE_IDENTITY_PRIVACY_NOTICE,
   BIGIE_TRANSPORT_CUSTOMER_OPTIONS,
-  BIGIE_TRANSPORT_DOCS_UNAVAILABLE_COPY,
-  BIGIE_VEHICLE_INDEPENDENCE_COPY,
-  BIGIE_WALKER_POLICY_COPY,
   bigieTransportLabel,
   type BigieTransportMethod
 } from "@gigflow/shared";
+import { IdentityImageField } from "../../components/IdentityImageField";
 import { api, type HelperStatus } from "../../lib/api";
 import { useBigieFlag } from "../../lib/bigie-flag";
 import { DUTS } from "../../lib/theme";
@@ -31,8 +26,14 @@ type Props = NativeStackScreenProps<RootStackParamList, "HelperApply">;
 function statusCopy(status: HelperStatus | null): { title: string; body: string } {
   if (status === "PENDING") {
     return {
-      title: "Application pending",
-      body: "DUTS is reviewing your helper application. You can keep shopping."
+      title: "Application under review",
+      body: BIGIE_APPLICATION_REVIEW_COPY
+    };
+  }
+  if (status === "DRAFT" || status === "CORRECTIONS_REQUIRED") {
+    return {
+      title: "Become a Bigie",
+      body: "Save your details, add the photographs, and submit when the application is complete. You can keep shopping."
     };
   }
   if (status === "APPROVED") {
@@ -54,8 +55,8 @@ function statusCopy(status: HelperStatus | null): { title: string; body: string 
     };
   }
   return {
-    title: "Become a helper",
-    body: "Apply with this same account. Shopping, your cart, and orders stay as they are. You can keep shopping while DUTS reviews it."
+    title: "Become a Bigie",
+    body: "Apply with this same account. Shopping stays available while DUTS reviews the application."
   };
 }
 
@@ -76,6 +77,15 @@ export function HelperApplyScreen({ navigation }: Props) {
     }
   });
   const [transportError, setTransportError] = useState<string | null>(null);
+  const [legalName, setLegalName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [issuingCountry, setIssuingCountry] = useState("");
+  const [idType, setIdType] = useState<"NATIONAL_ID" | "PASSPORT">("PASSPORT");
+  const [identityFront, setIdentityFront] = useState<string | null>(null);
+  const [identityBack, setIdentityBack] = useState<string | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [accuracyConfirmed, setAccuracyConfirmed] = useState(false);
   const [plate, setPlate] = useState("");
   const [vehicleMethod, setVehicleMethod] = useState<BigieTransportMethod>("CAR");
   const addTransport = useMutation({
@@ -130,22 +140,84 @@ export function HelperApplyScreen({ navigation }: Props) {
         {query.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
         <ErrorMessage message={error instanceof Error ? error.message : null} />
         {!query.isLoading && !profile ? (
-          <AppButton label="Apply to help" onPress={() => apply.mutate()} loading={apply.isPending} disabled={apply.isPending} />
+          <AppButton label="Become a Bigie" onPress={() => apply.mutate()} loading={apply.isPending} disabled={apply.isPending} />
         ) : null}
-        {profile ? (
+        {profile && profile.status !== "PENDING" && profile.status !== "APPROVED" && profile.status !== "SUSPENDED" ? (
+          <DutsCard className="gap-3 p-5">
+            <Text className="text-sm leading-5 text-muted">{BIGIE_IDENTITY_PRIVACY_NOTICE}</Text>
+            <FormInput label="Legal full name" value={legalName} onChangeText={setLegalName} />
+            <FormInput label="Date of birth (YYYY-MM-DD)" value={dateOfBirth} onChangeText={setDateOfBirth} />
+            <FormInput label="Document country" value={issuingCountry} onChangeText={setIssuingCountry} autoCapitalize="characters" />
+            <AppButton label={idType === "PASSPORT" ? "Using a passport" : "Using a national ID"} variant="secondary" onPress={() => setIdType(idType === "PASSPORT" ? "NATIONAL_ID" : "PASSPORT")} />
+            <IdentityImageField label="Identification photograph" value={identityFront} onChange={setIdentityFront} />
+            {idType === "NATIONAL_ID" ? <IdentityImageField label="Other side of the identification" value={identityBack} onChange={setIdentityBack} /> : null}
+            <IdentityImageField label="Profile photograph" hint="A recent picture of your face." value={profilePhoto} onChange={setProfilePhoto} />
+            <AppButton
+              label={accuracyConfirmed ? "Information confirmed as accurate" : "Confirm the information is accurate"}
+              variant="secondary"
+              onPress={() => setAccuracyConfirmed((current) => !current)}
+            />
+            {formError ? <Text className="text-sm leading-5 text-ink">{formError}</Text> : null}
+            <AppButton
+              label="Save draft"
+              variant="secondary"
+              onPress={() => {
+                setFormError(null);
+                void (async () => {
+                  try {
+                    await api.bigieSaveIdentity(session.token, {
+                      legalName,
+                      dateOfBirth,
+                      idDocumentType: idType,
+                      idIssuingCountry: issuingCountry,
+                      accuracyConfirmed,
+                      privacyAcknowledged: true
+                    });
+                    if (identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
+                    if (idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
+                    await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
+                  } catch (err: unknown) {
+                    setFormError(err instanceof Error ? err.message : "The draft could not be saved.");
+                  }
+                })();
+              }}
+            />
+            <AppButton
+              label="Submit application"
+              disabled={!accuracyConfirmed}
+              onPress={() => {
+                setFormError(null);
+                void (async () => {
+                  try {
+                    await api.bigieSaveIdentity(session.token, {
+                      legalName,
+                      dateOfBirth,
+                      idDocumentType: idType,
+                      idIssuingCountry: issuingCountry,
+                      accuracyConfirmed: true,
+                      privacyAcknowledged: true
+                    });
+                    if (identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
+                    if (idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
+                    await api.bigieSubmitIdentity(session.token);
+                    await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
+                  } catch (err: unknown) {
+                    setFormError(err instanceof Error ? err.message : "The application could not be submitted.");
+                  }
+                })();
+              }}
+            />
+          </DutsCard>
+        ) : null}
+        {profile && profile.status === "APPROVED" ? (
           <DutsCard className="gap-3 p-5">
             <Text className="text-base font-black text-ink">My Transport Methods</Text>
             <Text className="text-sm leading-5 text-muted">
               Each method is reviewed on its own. Shopping stays available. Suspending one method leaves the others usable.
             </Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_TRANSPORT_DOCS_UNAVAILABLE_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_DOCUMENT_UPLOAD_POLICY_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_VEHICLE_INDEPENDENCE_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_DOCUMENT_RECORDED_NOT_VERIFIED_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_WALKER_POLICY_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_MOTORIZED_POLICY_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_NO_INSURANCE_GUARANTEE_COPY}</Text>
-            <Text className="text-sm leading-5 text-muted">{BIGIE_NO_PASSENGER_COPY}</Text>
+            <Text className="text-sm leading-5 text-muted">Each transport method is reviewed separately. Walking, bicycle, and bus still use the identity check above.</Text>
             {(profile.transports ?? []).map((row) => (
               <View key={row.id} className="gap-1">
                 <Text className="text-base font-semibold text-ink">

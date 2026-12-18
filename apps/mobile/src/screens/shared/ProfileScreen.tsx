@@ -66,7 +66,7 @@ function helperAccountLabel(status: string | null | undefined): string {
   if (status === "APPROVED") return "Helper Jobs";
   if (status === "REJECTED") return "Helper application not approved";
   if (status === "SUSPENDED") return "Helper application suspended";
-  return "Become a helper";
+  return "Become a Bigie";
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

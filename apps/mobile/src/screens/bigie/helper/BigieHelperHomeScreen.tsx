@@ -35,10 +35,10 @@ export function BigieHelperHomeScreen() {
   });
   const earnings = useQuery({
     queryKey: ["bigie-helper-earnings", session?.user.id],
-    enabled: Boolean(session && enabled && helper.data?.profile?.status === "APPROVED"),
+    enabled: Boolean(session && enabled && helper.data?.profile?.status === "APPROVED" && helper.data.profile.workEligible !== false),
     queryFn: () => api.bigieCashEarnings(session!.token)
   });
-  const approved = helper.data?.profile?.status === "APPROVED";
+  const approved = helper.data?.profile?.status === "APPROVED" && helper.data.profile.workEligible !== false;
   const search = useBigieLocalSearch(session?.token, session?.user.id, Boolean(approved));
   const hiddenIds = useHiddenBigieRequests((state) => state.ids);
   const hydrateHidden = useHiddenBigieRequests((state) => state.hydrate);

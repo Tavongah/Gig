@@ -38,7 +38,11 @@ type CustomerOfferRow = {
   kind: "MATCH" | "COUNTER" | null;
   revision: number;
   createdAt: Date;
-  helper: { fullName: string } | null;
+  helper: {
+    id: string;
+    fullName: string;
+    helperProfile: { status: string; identityVerifiedAt: Date | null; publicProfilePhotoKey: string | null } | null;
+  } | null;
 };
 
 type TaskWithTranscript = BigieTask & {
@@ -171,7 +175,12 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
             revision: offer.revision,
             pricePosition: bigieOfferPricePosition(offer.amountCents, task.customerOfferCents),
             submittedAt: offer.createdAt.toISOString(),
-            helperName: bigieHelperPublicName(offer.helper?.fullName)
+            helperName: bigieHelperPublicName(offer.helper?.fullName),
+            helperVerified: offer.helper?.helperProfile?.status === "APPROVED" && Boolean(offer.helper.helperProfile.identityVerifiedAt),
+            publicPhotoPath:
+              offer.helper?.helperProfile?.status === "APPROVED" && offer.helper.helperProfile.publicProfilePhotoKey
+                ? `bigie/helpers/${offer.helper.id}/public-photo`
+                : null
           }))
         }
       : {}),
@@ -207,7 +216,7 @@ const taskInclude = {
       kind: true,
       revision: true,
       createdAt: true,
-      helper: { select: { fullName: true } }
+      helper: { select: { id: true, fullName: true, helperProfile: { select: { status: true, identityVerifiedAt: true, publicProfilePhotoKey: true } } } }
     }
   },
   _count: { select: { offers: true } }

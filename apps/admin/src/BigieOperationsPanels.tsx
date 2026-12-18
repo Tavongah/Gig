@@ -43,8 +43,20 @@ type HelperRow = {
   userId: string;
   status: string;
   expectedUpdatedAt: string;
+  reviewedAt?: string | null;
+  reviewedById?: string | null;
   user: { fullName: string };
   transports: Array<{ id: string; method: string; status: string }>;
+  identity?: {
+    legalName: string | null;
+    dateOfBirth: string | null;
+    age: number | null;
+    ageEligible: boolean;
+    idDocumentType: string | null;
+    idIssuingCountry: string | null;
+    identityVerifiedAt: string | null;
+    documents: Array<{ id: string; kind: string; reviewStatus: string; contentType: string; byteSize: number }>;
+  };
 };
 
 type HelperAccount = {
@@ -170,7 +182,9 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
             }}
           >
             <option value="">All</option>
-            <option value="PENDING">Pending</option>
+            <option value="DRAFT">Draft</option>
+            <option value="PENDING">Pending review</option>
+            <option value="CORRECTIONS_REQUIRED">Corrections required</option>
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
             <option value="SUSPENDED">Suspended</option>
@@ -244,6 +258,45 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                 <p className="muted">Helper review does not grant WORKER, ADMIN, or courier.</p>
               )}
               <p className="muted">Reactivation of a suspended helper is not a supported transition.</p>
+              {detail.profile.identity ? (
+                <div>
+                  <h4>Identity</h4>
+                  <p>Legal name: {detail.profile.identity.legalName ?? "Missing"}</p>
+                  <p>Date of birth: {detail.profile.identity.dateOfBirth ?? "Missing"}</p>
+                  <p>Age: {detail.profile.identity.age ?? "Missing"} {detail.profile.identity.ageEligible ? "(18 or older)" : "(not eligible)"}</p>
+                  <p>Document: {detail.profile.identity.idDocumentType ?? "Missing"} · {detail.profile.identity.idIssuingCountry ?? "Missing country"}</p>
+                  <p>Verified: {detail.profile.identity.identityVerifiedAt ? new Date(detail.profile.identity.identityVerifiedAt).toLocaleString() : "Not verified"}</p>
+                  <p>Reviewed: {detail.profile.reviewedAt ? new Date(detail.profile.reviewedAt).toLocaleString() : "Not reviewed"}</p>
+                  <ul>
+                    {detail.profile.identity.documents.map((document) => (
+                      <li key={document.id}>
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={() => {
+                            const token = localStorage.getItem("gigflow_admin_token");
+                            const base = import.meta.env.VITE_API_URL ?? "http://localhost:4000/v1";
+                            void fetch(`${base}/admin/bigie/helpers/${detail.profile.id}/identity-documents/${document.id}/content`, {
+                              headers: token ? { Authorization: `Bearer ${token}` } : {}
+                            }).then(async (response) => {
+                              if (!response.ok) {
+                                setActionError("The document could not be opened.");
+                                return;
+                              }
+                              const blob = await response.blob();
+                              const url = URL.createObjectURL(blob);
+                              window.open(url, "_blank", "noopener");
+                              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                            });
+                          }}
+                        >
+                          {document.kind} · {document.reviewStatus}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <ul>
                 {detail.profile.transports.map((item) => (
                   <li key={item.id}>
@@ -270,6 +323,18 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                   }
                 >
                   Approve helper
+                </button>
+                <button
+                  type="button"
+                  disabled={writeMutation.isPending || detail.profile.status !== "PENDING" || !reason.trim()}
+                  onClick={() =>
+                    writeMutation.mutate({
+                      path: `/admin/bigie/helpers/${detail.profile.id}/corrections`,
+                      body: { reason: reason.trim(), expectedUpdatedAt: detail.profile.expectedUpdatedAt }
+                    })
+                  }
+                >
+                  Request corrections
                 </button>
                 <button
                   type="button"
