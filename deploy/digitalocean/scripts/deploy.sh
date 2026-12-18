@@ -14,9 +14,10 @@ BACKUP_ENV="${GIGFLOW_BACKUP_ENV_FILE:-$STATE_DIR/backup.spaces.env}"
 RELEASE_SHA_FILE="${GIGFLOW_RELEASE_SHA_FILE:-/home/deploy/.gigflow/RELEASE_SHA}"
 MIGRATION_DIR="${GIGFLOW_MIGRATION_DIR:-$ROOT/apps/api/prisma/migrations}"
 CANDIDATE_LATEST_MIGRATION="20261218210000_reviewer_demonstration"
-HEALTH_ATTEMPTS="${GIGFLOW_HEALTH_ATTEMPTS:-40}"
-HEALTH_SLEEP_SECONDS="${GIGFLOW_HEALTH_SLEEP_SECONDS:-5}"
+PUBLIC_HEALTH_TIMEOUT_SECONDS="${GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120}"
+PUBLIC_HEALTH_INTERVAL_SECONDS="${GIGFLOW_PUBLIC_HEALTH_INTERVAL_SECONDS:-3}"
 API_CONTAINER="${GIGFLOW_API_CONTAINER:-gigflow-api-1}"
+NGINX_CONTAINER="${GIGFLOW_NGINX_CONTAINER:-gigflow-nginx-1}"
 KNOWN_ROLLBACK_TAG="gigflow-api:rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76"
 KNOWN_ROLLBACK_ID="sha256:1f92c9256f07f28a4af9728948d0a46799e6913b083879670a124a780b22d7a9"
 PHASE="running"
@@ -89,6 +90,99 @@ psql_at() {
   compose exec -T postgres psql -U "${POSTGRES_USER:-gigflow}" -d "${POSTGRES_DB:-gigflow}" -Atc "$1"
 }
 
+# Failures inside these probes are expected while a container is starting.
+# A non-zero status is stored with "||" so the ERR trap does not roll back early.
+public_matches() {
+  local url="$1" pattern="$2" result_var="$3"
+  local outfile rc=0 ok=0
+  outfile="$(mktemp)"
+  curl -fsS --connect-timeout 3 --max-time 5 --retry 0 -o "$outfile" "$url" 2>/dev/null || rc=$?
+  if [[ "$rc" == "0" ]] && grep -q "$pattern" "$outfile"; then
+    ok=1
+  fi
+  rm -f "$outfile"
+  printf -v "$result_var" '%s' "$ok"
+}
+
+internal_matches() {
+  local path="$1" pattern="$2" result_var="$3"
+  local outfile rc=0 ok=0
+  outfile="$(mktemp)"
+  compose exec -T api wget -q -O - "http://127.0.0.1:4000${path}" >"$outfile" 2>/dev/null || rc=$?
+  if [[ "$rc" == "0" ]] && grep -q "$pattern" "$outfile"; then
+    ok=1
+  fi
+  rm -f "$outfile"
+  printf -v "$result_var" '%s' "$ok"
+}
+
+nginx_is_listening() {
+  local result_var="$1"
+  local status rc=0 ok=0
+  status="$(docker inspect -f '{{.State.Status}}' "$NGINX_CONTAINER" 2>/dev/null || true)"
+  curl -k -sS -o /dev/null --connect-timeout 3 --max-time 5 "https://127.0.0.1/health" 2>/dev/null || rc=$?
+  if [[ "$status" == "running" && "$rc" != "7" && "$rc" != "28" ]]; then
+    ok=1
+  fi
+  printf -v "$result_var" '%s' "$ok"
+}
+
+check_internal_api() {
+  local result_var="$1" health_ok=0 ready_ok=0
+  internal_matches /health '"ok":true' health_ok
+  internal_matches /ready '"ready":true' ready_ok
+  if [[ "$health_ok" == "1" && "$ready_ok" == "1" ]]; then
+    printf -v "$result_var" '%s' 1
+  else
+    printf -v "$result_var" '%s' 0
+  fi
+}
+
+check_public_api() {
+  local result_var="$1" health_ok=0 ready_ok=0
+  public_matches "$api_base/health" '"ok":true' health_ok
+  public_matches "$api_base/ready" '"ready":true' ready_ok
+  if [[ "$health_ok" == "1" && "$ready_ok" == "1" ]]; then
+    printf -v "$result_var" '%s' 1
+  else
+    printf -v "$result_var" '%s' 0
+  fi
+}
+
+wait_for_gate() {
+  local label="$1" check="$2"
+  local deadline=$((SECONDS + PUBLIC_HEALTH_TIMEOUT_SECONDS))
+  local ready=0
+  while (( SECONDS < deadline )); do
+    ready=0
+    "$check" ready
+    if [[ "$ready" == "1" ]]; then
+      echo "${label} passed"
+      return 0
+    fi
+    echo "${label} waiting"
+    sleep "$PUBLIC_HEALTH_INTERVAL_SECONDS"
+  done
+  echo "${label} failed"
+  return 1
+}
+
+require_http_match() {
+  local url="$1" pattern="$2" label="$3" ignore_case="${4:-}"
+  local outfile rc=0 matched=0
+  outfile="$(mktemp)"
+  curl -fsSL --connect-timeout 3 --max-time 15 --retry 0 -o "$outfile" "$url" 2>/dev/null || rc=$?
+  if [[ "$rc" == "0" ]]; then
+    if [[ "$ignore_case" == "i" ]]; then
+      grep -qi "$pattern" "$outfile" && matched=1
+    else
+      grep -q "$pattern" "$outfile" && matched=1
+    fi
+  fi
+  rm -f "$outfile"
+  [[ "$matched" == "1" ]] || die "$label"
+}
+
 trim() {
   printf '%s' "$1" | tr -d '[:space:]'
 }
@@ -141,12 +235,17 @@ fi
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 
-ROLLBACK_TAG="gigflow-api:rollback-${PREVIOUS_COMMIT}"
+RUNNING_RELEASE="$(tr -d '[:space:]' < "$RELEASE_SHA_FILE")"
+[[ "$RUNNING_RELEASE" =~ ^[0-9a-f]{40}$ ]] || die "production release marker is missing"
+ROLLBACK_TAG="gigflow-api:rollback-${RUNNING_RELEASE}"
 running_image="$(docker inspect -f '{{.Image}}' "$API_CONTAINER")"
+if [[ "$ROLLBACK_TAG" == "$KNOWN_ROLLBACK_TAG" && "$running_image" != "$KNOWN_ROLLBACK_ID" ]]; then
+  die "running image does not match the known rollback image"
+fi
 docker tag "$running_image" "$ROLLBACK_TAG"
 [[ "$(docker image inspect -f '{{.Id}}' "$ROLLBACK_TAG")" == "$running_image" ]] || die "rollback image was not preserved"
 require_known_rollback_image
-echo "Preserved rollback image ${ROLLBACK_TAG}"
+echo "Preserved rollback image ${ROLLBACK_TAG} for release ${RUNNING_RELEASE}"
 
 echo "Building candidate images while the current API keeps serving..."
 compose build api migrate nginx
@@ -239,7 +338,18 @@ current_migrate="$(docker image inspect -f '{{.Id}}' gigflow-migrate)"
 [[ "$current_migrate" == "$MIGRATE_IMAGE_ID" ]] || die "migration image changed before execution"
 echo "Applying database migrations from ${MIGRATE_IMAGE_ID}..."
 # This Compose release rejects "run --no-build". "--pull never" runs the image built above.
-compose --profile migrate run --pull never --rm --no-deps migrate
+migrate_log="$(mktemp)"
+chmod 600 "$migrate_log"
+migrate_rc=0
+compose --profile migrate run --pull never --rm --no-deps migrate >"$migrate_log" 2>&1 || migrate_rc=$?
+cat "$migrate_log"
+[[ "$migrate_rc" == "0" ]] || die "migration command failed"
+if ! grep -q 'No pending migrations to apply' "$migrate_log" \
+  && ! grep -q 'All migrations have been successfully applied' "$migrate_log"; then
+  rm -f "$migrate_log"
+  die "migration command did not report a completed migration state"
+fi
+rm -f "$migrate_log"
 [[ "$(docker image inspect -f '{{.Id}}' gigflow-migrate)" == "$MIGRATE_IMAGE_ID" ]] || die "migration command replaced the migration image"
 expected_count=0
 expected_latest=""
@@ -261,10 +371,20 @@ payments_after="$(trim "$(psql_at 'SELECT count(*) FROM "Payment"')")"
 echo "Starting the new API..."
 compose up -d --no-build --no-deps api
 spaces_ok=0
-for _ in $(seq 1 "$HEALTH_ATTEMPTS"); do
-  if actual_bucket="$(docker exec "$API_CONTAINER" node -e 'process.stdout.write(process.env.SPACES_BUCKET||"")')" \
-    && actual_endpoint="$(docker exec "$API_CONTAINER" node -e 'process.stdout.write(process.env.SPACES_ENDPOINT||"")')" \
-    && docker exec "$API_CONTAINER" node -e 'if (process.env.BACKUP_SPACES_BUCKET || process.env.BACKUP_SPACES_ACCESS_KEY_ID || process.env.BACKUP_SPACES_SECRET_ACCESS_KEY) process.exit(1)'; then
+spaces_deadline=$((SECONDS + PUBLIC_HEALTH_TIMEOUT_SECONDS))
+while (( SECONDS < spaces_deadline )); do
+  bucket_file="$(mktemp)"
+  endpoint_file="$(mktemp)"
+  bucket_rc=0
+  endpoint_rc=0
+  secret_rc=0
+  docker exec "$API_CONTAINER" node -e 'process.stdout.write(process.env.SPACES_BUCKET||"")' >"$bucket_file" 2>/dev/null || bucket_rc=$?
+  docker exec "$API_CONTAINER" node -e 'process.stdout.write(process.env.SPACES_ENDPOINT||"")' >"$endpoint_file" 2>/dev/null || endpoint_rc=$?
+  docker exec "$API_CONTAINER" node -e 'if (process.env.BACKUP_SPACES_BUCKET || process.env.BACKUP_SPACES_ACCESS_KEY_ID || process.env.BACKUP_SPACES_SECRET_ACCESS_KEY) process.exit(1)' >/dev/null 2>&1 || secret_rc=$?
+  actual_bucket="$(tr -d '[:space:]' < "$bucket_file")"
+  actual_endpoint="$(tr -d '[:space:]' < "$endpoint_file")"
+  rm -f "$bucket_file" "$endpoint_file"
+  if [[ "$bucket_rc" == "0" && "$endpoint_rc" == "0" && "$secret_rc" == "0" ]]; then
     actual_host="${actual_endpoint#https://}"
     actual_host="${actual_host#http://}"
     actual_host="${actual_host%%/*}"
@@ -273,34 +393,19 @@ for _ in $(seq 1 "$HEALTH_ATTEMPTS"); do
       break
     fi
   fi
-  sleep "$HEALTH_SLEEP_SECONDS"
+  echo "application storage waiting"
+  sleep "$PUBLIC_HEALTH_INTERVAL_SECONDS"
 done
 [[ "$spaces_ok" == "1" ]] || die "new API is not using the preserved application storage settings"
 
-internal_ok=0
-for _ in $(seq 1 "$HEALTH_ATTEMPTS"); do
-  if compose exec -T api wget -q -O - http://127.0.0.1:4000/health | grep -q '"ok":true' \
-    && compose exec -T api wget -q -O - http://127.0.0.1:4000/ready | grep -q '"ready":true'; then
-    internal_ok=1
-    break
-  fi
-  sleep "$HEALTH_SLEEP_SECONDS"
-done
-[[ "$internal_ok" == "1" ]] || die "internal health or readiness failed"
-
+wait_for_gate "internal health" check_internal_api || die "internal health or readiness failed"
 compose up -d --no-build --no-deps nginx
-public_ok=0
-for _ in $(seq 1 "$HEALTH_ATTEMPTS"); do
-  if curl -fsS "$api_base/health" | grep -q '"ok":true' \
-    && curl -fsS "$api_base/ready" | grep -q '"ready":true'; then
-    public_ok=1
-    break
-  fi
-  sleep "$HEALTH_SLEEP_SECONDS"
-done
-[[ "$public_ok" == "1" ]] || die "public health or readiness failed"
+wait_for_gate "nginx readiness" nginx_is_listening || die "nginx did not accept connections"
+wait_for_gate "public health" check_public_api || die "public health or readiness failed"
 
-curl -fsS "$api_base/v1/commerce/public-config" -o "$STATE_DIR/public-config.after"
+config_rc=0
+curl -fsS --max-time 15 -o "$STATE_DIR/public-config.after" "$api_base/v1/commerce/public-config" || config_rc=$?
+[[ "$config_rc" == "0" ]] || die "public config request failed"
 chmod 600 "$STATE_DIR/public-config.after"
 "$PY" - "$STATE_DIR/public-config.before" "$STATE_DIR/public-config.after" <<'PY'
 import json, sys
@@ -324,7 +429,9 @@ for key in ("available", "version", "comingSoon"):
     if (before.get("androidDownload") or {}).get(key) != (after.get("androidDownload") or {}).get(key):
         raise SystemExit(f"android download changed: {key}")
 PY
-curl -fsS "$api_base/v1/commerce/products" -o "$STATE_DIR/products.json"
+products_rc=0
+curl -fsS --max-time 15 -o "$STATE_DIR/products.json" "$api_base/v1/commerce/products" || products_rc=$?
+[[ "$products_rc" == "0" ]] || die "marketplace request failed"
 chmod 600 "$STATE_DIR/products.json"
 "$PY" - "$STATE_DIR/products.json" <<'PY'
 import json, sys
@@ -340,10 +447,10 @@ checkout_code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$api_base/v1/c
 [[ "$twilio_code" == "403" ]] || die "unsigned WhatsApp returned ${twilio_code}"
 [[ "$checkout_code" == "401" ]] || die "anonymous checkout returned ${checkout_code}"
 if [[ -n "${MARKETING_DOMAIN:-}" ]]; then
-  curl -fsS "https://${MARKETING_DOMAIN}/health" | grep -q '^ok'
-  curl -fsS "https://${MARKETING_DOMAIN}/" | grep -qi 'DUTS'
-  curl -fsS "https://${MARKETING_DOMAIN}/privacy" | grep -q 'Privacy Policy'
-  curl -fsS "https://${MARKETING_DOMAIN}/privacy" | grep -q 'December 17, 2026'
+  require_http_match "https://${MARKETING_DOMAIN}/health" '^ok' "marketing health failed"
+  require_http_match "https://${MARKETING_DOMAIN}/" 'DUTS' "marketing homepage failed" i
+  require_http_match "https://${MARKETING_DOMAIN}/privacy" 'Privacy Policy' "privacy policy text is missing"
+  require_http_match "https://${MARKETING_DOMAIN}/privacy" 'December 17, 2026' "privacy policy date is missing"
 fi
 
 PHASE="accepted"

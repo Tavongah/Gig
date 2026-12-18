@@ -238,6 +238,10 @@ EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "\${DOCKER_LOG:?}"
 if [[ "\$1" == "inspect" ]]; then
+  if [[ "\$*" == *State.Status* ]]; then
+    printf '%s\n' "running"
+    exit 0
+  fi
   if [[ "\$*" == *Config.Env* ]]; then
     printf '%s\n' \
       "SPACES_BUCKET=app-bucket" \
@@ -255,13 +259,21 @@ if [[ "\$*" == *' run '* && "\$*" == *--no-build* ]]; then
   echo "unknown flag: --no-build" >&2
   exit 1
 fi
+if [[ "\$*" == *' run '* && "\$*" == *migrate* ]]; then
+  printf '%s\n' "\${GIGFLOW_MIGRATE_REPORT:-No pending migrations to apply.}"
+  exit 0
+fi
 if [[ "\$1" == "image" ]]; then
   if [[ "\$*" == *gigflow-migrate* ]]; then
     printf '%s\n' "sha256:migrateimage"
     exit 0
   fi
   if [[ "\$*" == *rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76* ]]; then
-    printf '%s\n' "sha256:1f92c9256f07f28a4af9728948d0a46799e6913b083879670a124a780b22d7a9"
+    if [[ "\${GIGFLOW_FAKE_ROLLBACK_ID:-}" == "bad" ]]; then
+      printf '%s\n' "sha256:wrong"
+    else
+      printf '%s\n' "sha256:1f92c9256f07f28a4af9728948d0a46799e6913b083879670a124a780b22d7a9"
+    fi
     exit 0
   fi
   printf '%s\n' "sha256:previousimage"
@@ -325,6 +337,35 @@ write_body() {
     printf '%s' "$1"
   fi
 }
+fault="${GIGFLOW_CURL_FAULT:-}"
+if [[ -n "$fault" ]]; then
+  target=0
+  if [[ "$fault" == "delay" && "$args" == *127.0.0.1* ]]; then
+    target=1
+  fi
+  if [[ "$fault" != "delay" && ( "$args" == *api.example.test/health* || "$args" == *api.example.test/ready* ) ]]; then
+    target=1
+  fi
+  if [[ "$target" == "1" ]]; then
+    count_file="${GIGFLOW_CURL_COUNT_FILE:?}"
+    n=0
+    [[ -f "$count_file" ]] && n="$(tr -d '[:space:]' < "$count_file")"
+    n=$((n + 1))
+    printf '%s\n' "$n" > "$count_file"
+    limit="${GIGFLOW_CURL_FAULTS:-0}"
+    if [[ "$fault" == "permanent" || "$n" -le "$limit" ]]; then
+      if [[ "$fault" == "delay" ]]; then
+        sleep "${GIGFLOW_CURL_DELAY_SECONDS:-1}"
+      fi
+      if [[ "$fault" == "http" ]]; then
+        echo "curl: (22) The requested URL returned error: 503" >&2
+        exit 22
+      fi
+      echo "curl: (7) Failed to connect" >&2
+      exit 7
+    fi
+  fi
+fi
 if [[ "$args" == *digitaloceanspaces* || "$args" == *whatsapp/twilio* ]]; then
   printf '403'
   exit 0
@@ -412,12 +453,17 @@ simulate() {
   sha_b="$(git -C "$origin" rev-parse main)"
   [[ "$sha_a" != "$sha_b" ]] || fail "fixture commits were not distinct"
   mkdir -p "$(dirname "$release")"
-  printf '%s\n' "$sha_a" > "$release"
-  if [[ "$mode" == "success" ]]; then
-    prepare_fakes "$work" "$bin" yes
-  else
-    prepare_fakes "$work" "$bin" no
-  fi
+  printf '%s\n' "$RELEASE_MARKER" > "$release"
+  local health_ok=yes timeout=12 curl_fault="" curl_faults=0 rollback_id=ok
+  case "$mode" in
+    failure) health_ok=no; timeout=3 ;;
+    permanent) timeout=3; curl_fault=permanent ;;
+    refuse) curl_fault=refuse; curl_faults=2 ;;
+    delay) curl_fault=delay; curl_faults=2 ;;
+    http) curl_fault=http; curl_faults=2 ;;
+    rollback-identity) rollback_id=bad; timeout=3 ;;
+  esac
+  prepare_fakes "$work" "$bin" "$health_ok"
   set +e
   PATH="$bin:$PATH" \
     GIGFLOW_ROOT="$work" \
@@ -428,8 +474,13 @@ simulate() {
     GIGFLOW_BACKUP_EXTRA_PATH="$bin" \
     GIGFLOW_MIGRATION_DIR="$REPO_ROOT/apps/api/prisma/migrations" \
     GIGFLOW_FAKE_MIGRATION_STATUS="$MIGRATION_STATUS" \
-    GIGFLOW_HEALTH_ATTEMPTS=1 \
-    GIGFLOW_HEALTH_SLEEP_SECONDS=0 \
+    GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS="$timeout" \
+    GIGFLOW_PUBLIC_HEALTH_INTERVAL_SECONDS=1 \
+    GIGFLOW_CURL_FAULT="$curl_fault" \
+    GIGFLOW_CURL_FAULTS="$curl_faults" \
+    GIGFLOW_CURL_COUNT_FILE="$tmp/curl.count" \
+    GIGFLOW_CURL_DELAY_SECONDS=1 \
+    GIGFLOW_FAKE_ROLLBACK_ID="$rollback_id" \
     DOCKER_LOG="$docker_log" \
     bash "$DEPLOY_SH" >"$tmp/deploy.out" 2>&1
   local rc=$?
@@ -440,17 +491,32 @@ simulate() {
   if grep -q 'do-not-log' "$tmp/deploy.out"; then
     fail "${mode} deploy printed a storage secret"
   fi
+  case "$mode" in
+    success|refuse|delay|http)
+      [[ "$rc" -eq 0 ]] || fail "${mode} deploy exited ${rc}: $(cat "$tmp/deploy.out")"
+      [[ "$head" == "$sha_b" ]] || fail "${mode} deploy HEAD ${head} was not target ${sha_b}"
+      [[ "$recorded" == "$sha_b" ]] || fail "${mode} release file recorded ${recorded} instead of ${sha_b}"
+      local build_line stop_line migrate_line start_line
+      build_line="$(line_of ' build api migrate nginx' "$docker_log")"
+      stop_line="$(line_of ' stop nginx api' "$docker_log")"
+      migrate_line="$(line_of ' run --pull never --rm --no-deps migrate' "$docker_log")"
+      start_line="$(line_of ' up -d --no-build --no-deps api' "$docker_log")"
+      [[ -n "$build_line" && -n "$stop_line" && -n "$migrate_line" && -n "$start_line" ]] || fail "${mode} deploy did not build, stop, migrate, and start"
+      [[ "$build_line" -lt "$stop_line" && "$stop_line" -lt "$migrate_line" && "$migrate_line" -lt "$start_line" ]] || fail "${mode} deploy ran migration before the backup window"
+      grep -q 'No pending migrations to apply' "$tmp/deploy.out" || fail "${mode} deploy did not report that migrations were already applied"
+      grep -q 'internal health passed' "$tmp/deploy.out" || fail "${mode} deploy did not pass internal health"
+      grep -q 'nginx readiness passed' "$tmp/deploy.out" || fail "${mode} deploy did not pass nginx readiness"
+      grep -q 'public health passed' "$tmp/deploy.out" || fail "${mode} deploy did not pass public health"
+      grep -q "Preserved rollback image gigflow-api:rollback-${RELEASE_MARKER}" "$tmp/deploy.out" || fail "${mode} deploy did not tag the release marker"
+      if grep -q "gigflow-api:rollback-${sha_a}" "$tmp/deploy.out"; then
+        fail "${mode} deploy tagged the git checkout instead of the release marker"
+      fi
+      if grep -q 'Deploy failed' "$tmp/deploy.out"; then
+        fail "${mode} deploy rolled back after a recovered startup error"
+      fi
+      ;;
+  esac
   if [[ "$mode" == "success" ]]; then
-    [[ "$rc" -eq 0 ]] || fail "successful deploy exited ${rc}: $(cat "$tmp/deploy.out")"
-    [[ "$head" == "$sha_b" ]] || fail "successful deploy HEAD ${head} was not target ${sha_b}"
-    [[ "$recorded" == "$sha_b" ]] || fail "successful release file recorded ${recorded} instead of ${sha_b}"
-    local build_line stop_line migrate_line start_line
-    build_line="$(line_of ' build api migrate nginx' "$docker_log")"
-    stop_line="$(line_of ' stop nginx api' "$docker_log")"
-    migrate_line="$(line_of ' run --pull never --rm --no-deps migrate' "$docker_log")"
-    start_line="$(line_of ' up -d --no-build --no-deps api' "$docker_log")"
-    [[ -n "$build_line" && -n "$stop_line" && -n "$migrate_line" && -n "$start_line" ]] || fail "deploy did not build, stop, migrate, and start"
-    [[ "$build_line" -lt "$stop_line" && "$stop_line" -lt "$migrate_line" && "$migrate_line" -lt "$start_line" ]] || fail "deploy ran migration before the backup window"
     grep -q 'application_bucket=app-bucket' "$tmp/deploy.out" || fail "application bucket was not preserved"
     grep -q 'backup_bucket=backup-bucket' "$tmp/deploy.out" || fail "backup bucket was not dedicated"
     grep -q 'app-bucket' "$work/.env.production" || fail "application bucket was not written back"
@@ -469,23 +535,44 @@ simulate() {
     fi
     grep -q 'Applying database migrations from sha256:migrateimage' "$tmp/deploy.out" || fail "deploy did not record the migration image id"
     grep -q 'rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76' "$docker_log" || fail "deploy did not check the existing rollback image"
-  else
-    [[ "$rc" -ne 0 ]] || fail "failed deploy exited 0"
-    [[ "$head" == "$sha_b" ]] || fail "failed deploy removed the candidate backup script"
-    [[ "$recorded" == "$sha_a" ]] || fail "failed deploy release file recorded ${recorded} instead of previous ${sha_a}"
-    [[ "$recorded" != "$sha_b" ]] || fail "failed deploy recorded the new commit"
-    grep -q 'Database was not restored' "$tmp/deploy.out" || fail "failed deploy did not say the database was left in place"
-    grep -q 'wget' "$docker_log" || fail "failed deploy did not reach the health check"
-    grep -q ' up -d --no-build --no-deps api nginx' "$docker_log" || fail "rollback did not start the preserved image"
+  fi
+  if [[ "$mode" == "refuse" || "$mode" == "http" ]]; then
+    grep -q 'public health waiting' "$tmp/deploy.out" || fail "${mode} deploy did not retry public health"
+  fi
+  if [[ "$mode" == "delay" ]]; then
+    grep -q 'nginx readiness waiting' "$tmp/deploy.out" || fail "delayed nginx deploy did not wait"
+  fi
+  if [[ "$mode" == "failure" || "$mode" == "permanent" ]]; then
+    [[ "$rc" -ne 0 ]] || fail "${mode} deploy exited 0"
+    [[ "$head" == "$sha_b" ]] || fail "${mode} deploy removed the candidate backup script"
+    [[ "$recorded" == "$RELEASE_MARKER" ]] || fail "${mode} deploy release file recorded ${recorded}"
+    [[ "$recorded" != "$sha_b" ]] || fail "${mode} deploy recorded the new commit"
+    grep -q 'Database was not restored' "$tmp/deploy.out" || fail "${mode} deploy did not say the database was left in place"
+    grep -q ' up -d --no-build --no-deps api nginx' "$docker_log" || fail "${mode} rollback did not start the preserved image"
     if grep -q -- '--build' "$docker_log"; then
-      fail "rollback rebuilt the application image"
+      fail "${mode} rollback rebuilt the application image"
     fi
     if grep -q 'restore-postgres.sh' "$tmp/deploy.out" "$docker_log"; then
-      fail "failed deploy invoked a database restore"
+      fail "${mode} deploy invoked a database restore"
+    fi
+  fi
+  if [[ "$mode" == "failure" ]]; then
+    grep -q 'wget' "$docker_log" || fail "failed deploy did not reach the health check"
+    grep -q 'internal health or readiness failed' "$tmp/deploy.out" || fail "failed deploy did not report the internal health gate"
+  fi
+  if [[ "$mode" == "permanent" ]]; then
+    grep -q 'public health waiting' "$tmp/deploy.out" || fail "permanent failure did not retry public health"
+    grep -q 'public health or readiness failed' "$tmp/deploy.out" || fail "permanent failure did not report the public health gate"
+  fi
+  if [[ "$mode" == "rollback-identity" ]]; then
+    [[ "$rc" -ne 0 ]] || fail "changed rollback image was accepted"
+    [[ "$recorded" == "$RELEASE_MARKER" ]] || fail "rollback identity failure changed the release marker"
+    grep -q 'existing rollback image is' "$tmp/deploy.out" || fail "rollback identity failure did not report the image"
+    if grep -q 'Stopping public traffic' "$tmp/deploy.out"; then
+      fail "rollback identity failure stopped production"
     fi
   fi
   rm -rf "$tmp"
-  printf '%s %s\n' "$sha_a" "$sha_b"
 }
 
 export REPO_ROOT
@@ -502,10 +589,37 @@ PY
 [[ "$MIGRATION_STATUS" == "72|0|0|20261218210000_reviewer_demonstration" ]] || fail "migration status was ${MIGRATION_STATUS}"
 pass "candidate contains 72 successful migration directories"
 
-simulate failure >/dev/null
-pass "failed deploy restores the previous image without the release marker or a database restore"
+if ! grep -q 'GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120' "$DEPLOY_SH"; then
+  fail "public health window must default to 120 seconds"
+fi
+if ! grep -q 'GIGFLOW_PUBLIC_HEALTH_INTERVAL_SECONDS:-3' "$DEPLOY_SH"; then
+  fail "public health checks must default to every 3 seconds"
+fi
+if ! grep -q 'ROLLBACK_TAG="gigflow-api:rollback-${RUNNING_RELEASE}"' "$DEPLOY_SH"; then
+  fail "rollback tag must use the production release marker"
+fi
+if grep -q 'ROLLBACK_TAG="gigflow-api:rollback-${PREVIOUS_COMMIT}"' "$DEPLOY_SH"; then
+  fail "rollback tag still uses the git checkout"
+fi
+backup_line="$(grep -n 'backup-postgres.sh' "$DEPLOY_SH" | head -n 1 | cut -d: -f1)"
+migrate_line="$(grep -n 'run --pull never --rm --no-deps migrate' "$DEPLOY_SH" | head -n 1 | cut -d: -f1)"
+[[ -n "$backup_line" && -n "$migrate_line" && "$backup_line" -lt "$migrate_line" ]] || fail "backup is not taken before migration"
+pass "health window, rollback marker, and fresh backup order are fixed"
 
-simulate success >/dev/null
+RELEASE_MARKER="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+simulate failure
+pass "failed deploy restores the previous image without the release marker or a database restore"
+simulate success
 pass "successful deploy preserves storage, migrates, and records the release SHA"
+simulate refuse
+pass "connection refusal retries until public health passes"
+simulate delay
+pass "delayed nginx startup waits and then passes"
+simulate http
+pass "temporary HTTP errors retry until public health passes"
+simulate permanent
+pass "permanent public failure rolls back without restoring the database"
+simulate rollback-identity
+pass "a changed known rollback image stops the deploy before traffic is interrupted"
 
 echo "ALL_PIPELINE_TESTS=PASS"
