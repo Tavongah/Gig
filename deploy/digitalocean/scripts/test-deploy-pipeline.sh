@@ -581,13 +581,13 @@ import os
 from pathlib import Path
 root = Path(os.environ["REPO_ROOT"]) / "apps" / "api" / "prisma" / "migrations"
 names = sorted(path.name for path in root.iterdir() if path.is_dir())
-if len(names) != 72 or names[-1] != "20261218210000_reviewer_demonstration":
+if len(names) != 85 or names[-1] != "20261218350000_bigie_manual_settlement":
     raise SystemExit(f"candidate migrations are {len(names)} ending {names[-1] if names else 'none'}")
 print(f"{len(names)}|0|0|{names[-1]}")
 PY
 )"
-[[ "$MIGRATION_STATUS" == "72|0|0|20261218210000_reviewer_demonstration" ]] || fail "migration status was ${MIGRATION_STATUS}"
-pass "candidate contains 72 successful migration directories"
+[[ "$MIGRATION_STATUS" == "85|0|0|20261218350000_bigie_manual_settlement" ]] || fail "migration status was ${MIGRATION_STATUS}"
+pass "candidate contains 85 successful migration directories"
 
 if ! grep -q 'GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120' "$DEPLOY_SH"; then
   fail "public health window must default to 120 seconds"

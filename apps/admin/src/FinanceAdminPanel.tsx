@@ -24,8 +24,10 @@ type LocalPaymentRow = {
   id: string;
   purpose: string;
   provider: string;
+  grossCustomerPaymentMinor: number;
   amountReceivedMinor: number;
   providerFeeMinor: number | null;
+  settledAmountMinor: number;
   agreedDeliveryFeeMinor: number | null;
   commissionMinor: number | null;
   netBigieMinor: number | null;
@@ -189,7 +191,7 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
       <ul>
         {(localPayments.data?.payments ?? []).map((row) => (
           <li key={row.id}>
-            {row.id} · {row.provider} · {row.purpose} · {row.status} · received {row.amountReceivedMinor} · provider fee {row.providerFeeMinor ?? "unavailable"} · agreed fee {row.agreedDeliveryFeeMinor ?? "unavailable"} · commission {row.commissionMinor ?? "unavailable"} · Bigie net {row.netBigieMinor ?? "unavailable"} · product {row.productBudgetMinor} · reimbursement {row.purchaseReimbursementMinor} {row.purchaseReimbursementStatus ?? ""} {row.purchaseReimbursementReference ?? ""} · refunded {row.refundedMinor} · disputed {String(row.disputeOpen)} · outstanding settlement {String(row.outstandingSettlement)} · settled {String(row.settled)} · reference {row.settlementReference ?? "none"}
+            {row.id} · {row.provider} · {row.purpose} · {row.status} · gross {row.grossCustomerPaymentMinor} · received {row.amountReceivedMinor} · provider fee {row.providerFeeMinor ?? "unavailable"} · agreed fee {row.agreedDeliveryFeeMinor ?? "unavailable"} · commission {row.commissionMinor ?? "unavailable"} · Bigie earnings {row.netBigieMinor ?? "unavailable"} · product {row.productBudgetMinor} · reimbursement {row.purchaseReimbursementMinor} {row.purchaseReimbursementStatus ?? ""} {row.purchaseReimbursementReference ?? ""} · refunded {row.refundedMinor} · disputed {String(row.disputeOpen)} · settled amount {row.settledAmountMinor} · outstanding settlement {String(row.outstandingSettlement)} · settled {String(row.settled)} · reference {row.settlementReference ?? "none"}
           </li>
         ))}
       </ul>

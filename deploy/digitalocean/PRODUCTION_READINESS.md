@@ -52,7 +52,7 @@ Do not enable `BIGIE_DOCUMENT_UPLOADS_ENABLED` or `BIGIE_PRIVATE_STORAGE_DRIVER=
 
 ## Migrations since production `5a9e039`
 
-Production migration head is `20261218210000_reviewer_demonstration`. Apply these thirteen additive migrations on the production database during the approved deploy. Do not apply them before that approval. Rollback of the application image does not reverse them.
+Production migration head is `20261218210000_reviewer_demonstration`. The candidate checkout contains 85 migrations, ending at `20261218350000_bigie_manual_settlement`. Apply these thirteen additive migrations on the production database during the approved deploy. Do not apply them before that approval. Rollback of the application image does not reverse them. See `RELEASE_CANDIDATE.md`.
 
 - [ ] `20261218220000_bigie_trip_privacy_notes`
 - [ ] `20261218230000_bigie_offer_route`

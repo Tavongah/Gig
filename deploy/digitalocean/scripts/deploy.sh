@@ -13,7 +13,7 @@ STATE_DIR="${GIGFLOW_BACKUP_STATE_DIR:-/home/deploy/.gigflow}"
 BACKUP_ENV="${GIGFLOW_BACKUP_ENV_FILE:-$STATE_DIR/backup.spaces.env}"
 RELEASE_SHA_FILE="${GIGFLOW_RELEASE_SHA_FILE:-/home/deploy/.gigflow/RELEASE_SHA}"
 MIGRATION_DIR="${GIGFLOW_MIGRATION_DIR:-$ROOT/apps/api/prisma/migrations}"
-CANDIDATE_LATEST_MIGRATION="20261218210000_reviewer_demonstration"
+CANDIDATE_LATEST_MIGRATION="20261218350000_bigie_manual_settlement"
 PUBLIC_HEALTH_TIMEOUT_SECONDS="${GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120}"
 PUBLIC_HEALTH_INTERVAL_SECONDS="${GIGFLOW_PUBLIC_HEALTH_INTERVAL_SECONDS:-3}"
 API_CONTAINER="${GIGFLOW_API_CONTAINER:-gigflow-api-1}"
@@ -361,7 +361,7 @@ while IFS= read -r migration_path; do
   fi
 done < <(find "$MIGRATION_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 [[ -d "$MIGRATION_DIR/$CANDIDATE_LATEST_MIGRATION" ]] || die "candidate migration is not in the checkout"
-[[ "$expected_count" -ge 72 ]] || die "checkout has ${expected_count} migrations; this release requires at least 72"
+[[ "$expected_count" -ge 85 ]] || die "checkout has ${expected_count} migrations; this release requires at least 85"
 migration_status="$(trim "$(psql_at "SELECT count(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) || '|' || count(*) FILTER (WHERE finished_at IS NULL) || '|' || count(*) FILTER (WHERE rolled_back_at IS NOT NULL) || '|' || (SELECT migration_name FROM _prisma_migrations ORDER BY finished_at DESC NULLS LAST LIMIT 1) FROM _prisma_migrations")")"
 [[ "$migration_status" == "${expected_count}|0|0|${expected_latest}" ]] || die "migration gate returned ${migration_status}"
 orders_after="$(trim "$(psql_at 'SELECT count(*) FROM "CommerceOrder"')")"

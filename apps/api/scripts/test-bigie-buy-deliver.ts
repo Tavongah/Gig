@@ -610,7 +610,9 @@ async function main() {
     });
     assert.equal(unapprovedTrip.status, 201, JSON.stringify(unapprovedTrip.body));
     const unapprovedId = String((unapprovedTrip.body?.trip as Json).id);
-    await call(`/v1/bigie/trips/${unapprovedId}/publish`, { method: "POST", headers: unapprovedHeader, body: "{}" });
+    const unapprovedPublish = await call(`/v1/bigie/trips/${unapprovedId}/publish`, { method: "POST", headers: unapprovedHeader, body: "{}" });
+    assert.equal(unapprovedPublish.status, 403, JSON.stringify(unapprovedPublish.body));
+    assert.equal(unapprovedPublish.body?.code, "HELPER_NOT_APPROVED");
     const unapprovedStops = (unapprovedTrip.body?.trip as Json).stops as Json[];
     const hiddenUnapproved = await call(`/v1/bigie/trips/${unapprovedId}/bookings`, {
       method: "POST",
@@ -640,7 +642,7 @@ async function main() {
         category: "PACKAGE",
         idempotencyKey: nextKey()
       }),
-      (error: unknown) => error instanceof AppError && error.code === "HELPER_NOT_APPROVED"
+      (error: unknown) => error instanceof AppError && error.code === "TRIP_NOT_BOOKABLE"
     );
     const travellerRoles = await prisma.user.findUniqueOrThrow({ where: { id: traveller.id }, select: { roles: true } });
     assert.deepEqual(travellerRoles.roles, ["CLIENT"]);

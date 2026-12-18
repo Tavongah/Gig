@@ -277,6 +277,7 @@ export async function listLocalPaymentsForAdmin() {
       taskId: row.taskId,
       purpose: row.purpose,
       provider,
+      grossCustomerPaymentMinor: row.amountMinor,
       amountReceivedMinor: received,
       providerFeeMinor: snapshot?.providerFeeMinor ?? null,
       agreedDeliveryFeeMinor: snapshot?.agreedServiceMinor ?? null,
@@ -291,6 +292,7 @@ export async function listLocalPaymentsForAdmin() {
       status: row.status,
       settlementReference: row.settlementReference,
       settled: Boolean(row.settledAt),
+      settledAmountMinor: row.settledAt ? received : 0,
       outstandingSettlement: row.status === "PAID" && received > 0 && !row.settledAt && !row.disputeOpen
     };
   };

@@ -175,8 +175,11 @@ async function main() {
     const row = ((listed.body?.payments as Json[]) ?? []).find((item) => item.id === pending.id);
     assert.ok(row);
     assert.equal(row?.provider, "mock");
+    assert.equal(row?.grossCustomerPaymentMinor, 1000);
     assert.equal(row?.amountReceivedMinor, 1000);
+    assert.equal(row?.providerFeeMinor, null);
     assert.equal(row?.agreedDeliveryFeeMinor, 1000);
+    assert.equal(row?.settledAmountMinor, 0);
     assert.equal(row?.outstandingSettlement, true);
 
     const settled = await call(`/v1/admin/local-payments/${pending.id}/settle`, {
