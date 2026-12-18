@@ -24,8 +24,8 @@ const search = read("src/hooks/useBigieLocalSearch.ts");
 for (const label of ["Home", "Deliveries", "Earnings", "Account"]) {
   assert.ok(tabs.includes(`label: "${label}"`), label);
 }
-assert.ok(home.includes("Go Online"));
-assert.ok(home.includes("Stop searching"));
+assert.ok(home.includes("Go online"));
+assert.ok(home.includes("Go offline"));
 assert.ok(home.includes("Any direction"));
 assert.ok(home.includes("Switch to Shopping"));
 assert.ok(home.includes("Courier matching"));

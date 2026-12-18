@@ -34,7 +34,7 @@ export function BigieSummaryCard({
         </View>
       ))}
       {confirmed ? (
-        <AppButton label="My Requests" variant="secondary" onPress={onRequests} />
+        <AppButton label="My deliveries" variant="secondary" onPress={onRequests} />
       ) : (
         <AppButton label="Confirm Request" loading={confirming} disabled={confirming} onPress={onConfirm} />
       )}

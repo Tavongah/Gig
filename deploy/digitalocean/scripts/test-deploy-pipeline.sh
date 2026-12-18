@@ -375,7 +375,7 @@ if [[ "$args" == *cart/checkout* ]]; then
   exit 0
 fi
 if [[ "$args" == *"/privacy"* ]]; then
-  write_body "Privacy Policy December 17, 2026"
+  write_body "Privacy Policy December 18, 2026"
   exit 0
 fi
 if [[ "$args" == *www.example.test/health* ]]; then

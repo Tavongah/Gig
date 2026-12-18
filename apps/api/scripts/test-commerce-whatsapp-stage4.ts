@@ -194,6 +194,11 @@ resetWhatsAppProviderForTests();
   );
   assert(dup.duplicate === true, "duplicate confirm blocked");
 
+  await handleCustomerWhatsAppMessage(
+    { providerMessageId: `cust-fee-${Date.now()}`, from: customerPhone, text: "1" },
+    io
+  );
+
   const payChoice = mock.sent
     .filter((m) => m.to === customerPhone)
     .slice(-4)

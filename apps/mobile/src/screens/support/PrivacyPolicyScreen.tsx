@@ -10,7 +10,7 @@ export function PrivacyPolicyScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
         <DutsCard className="gap-3 p-5">
           <Text className="text-xl font-black text-ink">Privacy Policy</Text>
-          <Text className="text-xs text-muted">Last updated: December 17, 2026</Text>
+          <Text className="text-xs text-muted">Last updated: December 18, 2026</Text>
 
           <Text className="text-sm leading-5 text-muted">
             {APP_NAME} provides a marketplace that connects customers with local workers, shops, and delivery help. This
@@ -26,14 +26,19 @@ export function PrivacyPolicyScreen() {
             agree with a Bigie. When a delivery is paid in cash, we record that you and the assigned Bigie confirmed the
             amount. DUTS does not receive that cash. Card payments are processed by Stripe. DUTS does not store full card
             numbers. A phone verification code is not included in production responses. If you use WhatsApp to shop, we
-            store the phone number and the order conversation needed to complete that request.
+            store the phone number and the order conversation needed to complete that request. Identity documents
+            are not being collected yet. When Bigie identity verification opens, an identity image and profile
+            photograph are encrypted and stored in a private bucket in the United States, separate from marketplace
+            images. Access is limited to the verification review. The proposed retention period is 365 days, after
+            which the encrypted file is deleted. That period is an operating proposal. Storage outside Zimbabwe waits
+            for the required cross-border transfer conditions.
           </Text>
 
           <Text className="text-base font-black text-ink">How we use information</Text>
           <Text className="text-sm leading-5 text-muted">
             We use this information to create and protect accounts, show shops and products, match a delivery with an
-            available Bigie or courier, record the price you accept, confirm cash delivery, prevent fraud, and answer
-            support requests. We do not sell your personal information.
+            available Bigie or courier, record the price you accept, confirm cash delivery, verify a Bigie applicant,
+            prevent fraud, and answer support requests. We do not sell your personal information.
           </Text>
 
           <Text className="text-base font-black text-ink">Sharing</Text>
@@ -56,7 +61,9 @@ export function PrivacyPolicyScreen() {
             It signs you out, suspends the account, and replaces the login name, email, phone, password, profile photo,
             address, saved location, social sign-in identifier, and Stripe customer identifier. The account row is not
             erased. Orders, delivery records, cash confirmations, and messages can remain so a completed transaction can
-            still be shown and so payment, fraud, and legal records can be kept.
+            still be shown and so payment, fraud, and legal records can be kept. You can ask what information DUTS
+            holds, ask for a correction when it is false or misleading, object to processing, and ask for false or
+            misleading information to be deleted.
           </Text>
 
           <Text className="text-base font-black text-ink">Children</Text>

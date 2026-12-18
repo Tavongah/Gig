@@ -165,7 +165,7 @@ async function main() {
           accountStatus: "ACTIVE",
           country: "ZW",
           browsingCountry: browsingCountry ?? null,
-          helperProfile: { create: { status: "APPROVED" } },
+          helperProfile: { create: { status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } },
           ...(point
             ? {
                 workerProfile: {

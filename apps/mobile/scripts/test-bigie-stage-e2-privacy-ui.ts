@@ -28,7 +28,7 @@ assert.ok(shared.includes("customerOfferCents"));
 assert.ok(shared.includes("What's your proposed delivery price?"));
 assert.equal(shared.includes("transportMode"), false);
 
-const chat = read("screens/bigie/BigieChatScreen.tsx");
+const chat = read("screens/bigie/BigieProductRequestScreen.tsx");
 const summary = read("components/bigie/BigieSummaryCard.tsx");
 const jobs = read("screens/bigie/HelperJobsScreen.tsx");
 const job = read("screens/bigie/HelperJobScreen.tsx");
@@ -36,10 +36,8 @@ const accepted = read("screens/bigie/HelperAcceptedScreen.tsx");
 
 assert.ok(chat.includes("publicDescription"));
 assert.ok(chat.includes("privateInstructions"));
-assert.ok(chat.includes("contactShareConsent"));
-assert.ok(chat.includes("Public summary"));
-assert.ok(chat.includes("Private note"));
-assert.ok(chat.includes("Contact number"));
+assert.ok(chat.includes("Description of items"));
+assert.ok(chat.includes("Collection and delivery note"));
 assert.ok(summary.includes("BIGIE_NO_BUILTIN_CHAT_COPY"));
 assert.equal(jobs.includes("job.instructions"), false);
 assert.equal(jobs.includes("contactNumber"), false);

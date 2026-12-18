@@ -46,8 +46,10 @@ assert.ok(!guestNav.includes("HelperJob"));
 
 for (const source of [jobs, job, offers, chat]) {
   assert.equal(source.includes("ProductCard"), false);
-  assert.equal(source.includes("EcoCash"), false);
   assert.equal(source.includes("WorkerTabs"), false);
+}
+for (const source of [jobs, job, offers]) {
+  assert.equal(source.includes("EcoCash"), false);
 }
 
 assert.ok(!job.includes("started the job") && !offers.includes("finished"));

@@ -183,7 +183,16 @@ async function main() {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const bodies = mock.sent.filter((m) => m.to === fromPhone).map((m) => m.body).join("\n");
       if (/Choose payment|EcoCash|OneMoney|Cash on delivery|How would you like to pay/i.test(bodies)) return;
-      if (/Confirm order|price of .+ changed|price changed/i.test(bodies)) {
+      if (/Confirm the delivery fee/i.test(bodies)) {
+        await handleCustomerWhatsAppMessage(
+          {
+            providerMessageId: `pn-fee-${Date.now()}-${Math.random()}`,
+            from: fromPhone,
+            text: "1"
+          },
+          io
+        );
+      } else if (/Confirm order|price of .+ changed|price changed/i.test(bodies)) {
         await handleCustomerWhatsAppMessage(
           {
             providerMessageId: `pn-confirm2-${Date.now()}-${Math.random()}`,

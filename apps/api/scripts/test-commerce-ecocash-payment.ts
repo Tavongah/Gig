@@ -141,6 +141,14 @@ async function main() {
       },
       io
     );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-fee-${Date.now()}-${Math.random()}`,
+        from: customerPhone,
+        text: "1"
+      },
+      io
+    );
   }
 
   console.log("1) Customer selects EcoCash…");
@@ -488,6 +496,14 @@ async function main() {
         providerMessageId: `eco-r-confirm-${Date.now()}-${Math.random()}`,
         from: repeatPhone,
         buttonId: "confirm_order"
+      },
+      io
+    );
+    await handleCustomerWhatsAppMessage(
+      {
+        providerMessageId: `eco-r-fee-${Date.now()}-${Math.random()}`,
+        from: repeatPhone,
+        text: "1"
       },
       io
     );

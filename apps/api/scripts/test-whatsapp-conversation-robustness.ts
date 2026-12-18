@@ -292,7 +292,7 @@ async function main() {
     await handleCustomerWhatsAppMessage({
       providerMessageId: mid("orange-one"),
       from: customerPhone,
-      text: "the orange one"
+      text: "1"
     });
   }
 

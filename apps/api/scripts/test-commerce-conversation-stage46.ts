@@ -128,7 +128,12 @@ async function main() {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const bodies = mock.sent.filter((m) => m.to === customer).map((m) => m.body).join("\n");
       if (/EcoCash|OneMoney|Cash on delivery|How would you like to pay/i.test(bodies)) return;
-      if (/price of .+ changed|price changed|Confirm order\?/i.test(bodies)) {
+      if (/Confirm the delivery fee/i.test(bodies)) {
+        await handleCustomerWhatsAppMessage(
+          { providerMessageId: mid(`confirm-fee-${attempt}`), from: customer, text: "1" },
+          io
+        );
+      } else if (/price of .+ changed|price changed|Confirm order\?/i.test(bodies)) {
         await handleCustomerWhatsAppMessage(
           { providerMessageId: mid(`confirm-reprice-${attempt}`), from: customer, buttonId: "confirm_order" },
           io
@@ -277,7 +282,7 @@ async function main() {
   const afterConfirmChoice = mock.sent.filter((m) => m.to === customerPhone).pop()?.body ?? "";
   const paymentOrReprice =
     /EcoCash|Cash on delivery|Choose payment|How would you like to pay/i.test(afterConfirmChoice) ||
-    /price of .+ changed|price changed|Confirm order\?/i.test(afterConfirmChoice);
+    /price of .+ changed|price changed|Confirm order\?|Confirm the delivery fee/i.test(afterConfirmChoice);
   assert(paymentOrReprice, `payment choice or price reconfirm after confirm: ${afterConfirmChoice.slice(0, 120)}`);
   await confirmOrderThroughReprice(customerPhone);
   await handleCustomerWhatsAppMessage(

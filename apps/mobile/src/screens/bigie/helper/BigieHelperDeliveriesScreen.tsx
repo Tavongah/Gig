@@ -122,8 +122,8 @@ export function BigieHelperDeliveriesScreen() {
                 {trip.collectionConditions ? <Text className="text-sm leading-5 text-muted">{trip.collectionConditions}</Text> : null}
               </Pressable>
             ))}
-            <AppButton label="Publish a Trip" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "local" })} />
-            {!search.tripId ? <Text className="text-sm leading-5 text-muted">Choose a published journey before Along my way can show requests.</Text> : null}
+            <AppButton label="Register this journey" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "local" })} />
+            {!search.tripId ? <Text className="text-sm leading-5 text-muted">Register or choose a journey before Along my way can show requests.</Text> : null}
           </DutsCard>
         ) : null}
 

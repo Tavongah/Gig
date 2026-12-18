@@ -95,8 +95,8 @@ export function BigieRequestsScreen({ navigation }: Props) {
   return (
     <Screen>
       <View className="gap-4">
-        <Text className="text-2xl font-black text-ink">My Requests</Text>
-        <Text className="text-sm leading-5 text-muted">Confirmed Bigie requests stay here. Drafts are only visible to you.</Text>
+        <Text className="text-2xl font-black text-ink">My deliveries</Text>
+        <Text className="text-sm leading-5 text-muted">Your delivery requests stay here. Drafts are only visible to you.</Text>
         {query.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
         <ErrorMessage message={query.isError ? (query.error instanceof Error ? query.error.message : "Couldn't load requests.") : null} />
         {query.isError ? (
@@ -111,8 +111,8 @@ export function BigieRequestsScreen({ navigation }: Props) {
             emoji="💬"
             title="No requests yet"
             description="When you confirm a Bigie request, it shows up here. Drafts stay private."
-            actionLabel="Ask Bigie"
-            onAction={() => navigation.navigate("BigieChat")}
+            actionLabel="Request a delivery"
+            onAction={() => navigation.navigate("BigieProductRequest")}
           />
         ) : null}
         {tasks.map((task) => {

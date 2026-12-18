@@ -188,7 +188,7 @@ export function ShopHomeScreen() {
     else if (action === "bigie") navigation.navigate("BigieChat");
     else if (action === "request") navigation.navigate("BigieProductRequest");
     else if (action === "imports") navigation.navigate("ShopSouthAfrica");
-    else if (action === "diaspora") navigation.navigate("BigieTrips", { scope: "international" });
+    else if (action === "diaspora") navigation.navigate("BigieProductRequest", { scope: "international" });
     else if (browse.isGuest) navigation.navigate("MainTabs", { screen: "SignIn" });
     else navigation.navigate("HelperApply");
   }
@@ -218,7 +218,7 @@ export function ShopHomeScreen() {
                   onBigie={() => navigation.navigate("BigieChat")}
                   onRequest={() => navigation.navigate("BigieProductRequest")}
                   onImports={() => navigation.navigate("ShopSouthAfrica")}
-                  onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+                  onDiaspora={() => navigation.navigate("BigieProductRequest", { scope: "international" })}
                 />
               </View>
               {ultra ? (
@@ -230,7 +230,7 @@ export function ShopHomeScreen() {
                     onBigie={() => navigation.navigate("BigieChat")}
                     onRequest={() => navigation.navigate("BigieProductRequest")}
                     onImports={() => navigation.navigate("ShopSouthAfrica")}
-                    onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+                    onDiaspora={() => navigation.navigate("BigieProductRequest", { scope: "international" })}
                   />
                 </View>
               ) : null}
@@ -243,7 +243,7 @@ export function ShopHomeScreen() {
                 onBigie={() => navigation.navigate("BigieChat")}
                 onRequest={() => navigation.navigate("BigieProductRequest")}
                 onImports={() => navigation.navigate("ShopSouthAfrica")}
-                onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+                onDiaspora={() => navigation.navigate("BigieProductRequest", { scope: "international" })}
               />
             </>
           )}
@@ -254,7 +254,7 @@ export function ShopHomeScreen() {
               onBigie={() => navigation.navigate("BigieChat")}
               onRequest={() => navigation.navigate("BigieProductRequest")}
               onImports={() => navigation.navigate("ShopSouthAfrica")}
-              onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+              onDiaspora={() => navigation.navigate("BigieProductRequest", { scope: "international" })}
             />
           ) : null}
           {shoppingClosed ? (

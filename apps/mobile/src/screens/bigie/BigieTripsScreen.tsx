@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { parseBigieUsdToCents } from "@gigflow/shared";
@@ -59,6 +59,17 @@ export function BigieTripsScreen({ route }: Props) {
   const [trips, setTrips] = useState<BigieTripDto[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [approved, setApproved] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!session) {
+      setApproved(false);
+      return;
+    }
+    void api.bigieHelperMe(session.token).then((helper) => {
+      setApproved(helper.profile?.status === "APPROVED");
+    }).catch(() => setApproved(false));
+  }, [session]);
 
   async function publish() {
     if (!session) return;
@@ -135,12 +146,23 @@ export function BigieTripsScreen({ route }: Props) {
     }
   }
 
+  if (approved !== true) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
+        <Text className="text-2xl font-bold text-ink">Private journey</Text>
+        <Text className="text-base leading-6 text-ink">
+          {approved == null ? "Checking your Bigie account." : "Private journeys belong to an approved Bigie account. Customers request a delivery instead."}
+        </Text>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Publish a Trip" : mode === "mine" ? "My Trips" : "Trips"}</Text>
+      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Register this journey" : mode === "mine" ? "My journeys" : "Private journey"}</Text>
       {mode === "find" ? (
         <Text className="text-base leading-6 text-ink">
-          Registered trips stay on the Bigie's account. This screen does not list another person's journey. Post the delivery from Ask Bigie.
+          Registered journeys stay on the Bigie's account. This screen does not list another person's journey.
         </Text>
       ) : (
         <View className="gap-2">
@@ -185,7 +207,7 @@ export function BigieTripsScreen({ route }: Props) {
             <Text className="text-sm leading-6 text-muted">Your per-kilogram or per-parcel price is what travellers offer. Publishing does not charge anyone.</Text>
           )}
           <Pressable accessibilityRole="button" accessibilityLabel={mode === "publish" ? "Publish trip" : "Show trips"} disabled={busy || !session} onPress={() => void (mode === "publish" ? publish() : load())} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
-            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? "Publish" : "Show trips"}</Text>
+            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? "Save journey" : "Show journeys"}</Text>
           </Pressable>
         </View>
       )}

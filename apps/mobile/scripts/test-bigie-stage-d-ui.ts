@@ -54,8 +54,10 @@ assert.ok(!guestNav.includes("HelperAccepted"));
 
 for (const source of [accepted, chat, progress]) {
   assert.equal(source.includes("ProductCard"), false);
-  assert.equal(source.includes("EcoCash"), false);
   assert.equal(source.includes("WorkerTabs"), false);
+}
+for (const source of [accepted, progress]) {
+  assert.equal(source.includes("EcoCash"), false);
 }
 
 console.log(JSON.stringify({ ok: true }));

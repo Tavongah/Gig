@@ -65,7 +65,7 @@ export function BigieBuyScreen({ route, navigation }: Props) {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-      <Text className="text-2xl font-bold text-ink">{deliveries ? "My Deliveries" : "Buy & Deliver"}</Text>
+      <Text className="text-2xl font-bold text-ink">My deliveries</Text>
       {international ? (
         <ComingSoonCard
           title="International Buy and Deliver"

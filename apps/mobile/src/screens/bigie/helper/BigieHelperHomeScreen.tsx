@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -18,6 +18,7 @@ import type { RootStackParamList } from "../../../navigation/types";
 import { useHiddenBigieRequests } from "../../../stores/bigie-hidden-requests.store";
 import { useSessionStore } from "../../../stores/session.store";
 import { BigieColumn } from "./BigieColumn";
+import { BigieRequestCard } from "./BigieRequestCard";
 
 export function BigieHelperHomeScreen() {
   const session = useSessionStore((state) => state.session);
@@ -58,6 +59,19 @@ export function BigieHelperHomeScreen() {
     | undefined;
   const today = todayConfirmedNet(summary?.receipts);
   const requestCount = search.query.data ? visibleJobIds(search.query.data.jobs, hiddenIds).length : undefined;
+  const jobs = visibleJobIds(search.query.data?.jobs ?? [], hiddenIds);
+  const hideRequest = useHiddenBigieRequests((state) => state.hide);
+  const [choosingMode, setChoosingMode] = useState(false);
+  const trips = useQuery({
+    queryKey: ["bigie-my-trips", session?.user.id],
+    enabled: Boolean(session && enabled && approved && (choosingMode || search.mode === "along")),
+    queryFn: () => api.bigieMyTrips(session!.token)
+  });
+  const vehicles = useQuery({
+    queryKey: ["bigie-helper-vehicles", session?.user.id],
+    enabled: Boolean(session && enabled && approved && search.searching),
+    queryFn: () => api.bigieMyVehicles(session!.token)
+  });
 
   useEffect(() => {
     if (session?.user.id) void hydrateHidden(session.user.id);
@@ -98,15 +112,73 @@ export function BigieHelperHomeScreen() {
               })}
             </Text>
           </View>
-          <AppButton
-            label={search.searching ? "Stop searching" : "Go Online"}
-            onPress={() => search.setSearching(!search.searching)}
-            disabled={!approved || search.paused}
-          />
+          {choosingMode && !search.searching ? (
+            <View className="gap-2">
+              <Text className="text-sm font-bold text-ink">Choose how you want to receive requests</Text>
+              <View className="flex-row gap-2">
+                <Pressable accessibilityRole="button" accessibilityLabel="Any direction" onPress={() => search.setMode("any")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: search.mode === "any" ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                  <Text className="text-sm font-bold" style={{ color: search.mode === "any" ? "#FFFFFF" : DUTS.ink }}>Any direction</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Along my way" onPress={() => search.setMode("along")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: search.mode === "along" ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                  <Text className="text-sm font-bold" style={{ color: search.mode === "along" ? "#FFFFFF" : DUTS.ink }}>Along my way</Text>
+                </Pressable>
+              </View>
+              {search.mode === "along" ? (
+                <View className="gap-2">
+                  {(trips.data?.trips ?? []).filter((trip) => trip.status === "PUBLISHED").map((trip) => (
+                    <Pressable key={trip.id} accessibilityRole="button" accessibilityLabel={`${trip.originCity} to ${trip.destinationCity}`} onPress={() => search.setTripId(trip.id)} className="min-h-[44px] justify-center rounded-2xl border px-3 py-2" style={{ borderColor: search.tripId === trip.id ? DUTS.purple : DUTS.border }}>
+                      <Text className="text-base font-bold text-ink">{trip.originCity} to {trip.destinationCity}</Text>
+                    </Pressable>
+                  ))}
+                  <AppButton label="Register this journey" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "local" })} />
+                </View>
+              ) : null}
+              <AppButton
+                label="Go online"
+                onPress={() => {
+                  search.setSearching(true);
+                  setChoosingMode(false);
+                }}
+                disabled={!approved || search.paused || (search.mode === "along" && !search.tripId)}
+              />
+            </View>
+          ) : (
+            <AppButton
+              label={search.searching ? "Go offline" : "Go online"}
+              onPress={() => {
+                if (search.searching) search.setSearching(false);
+                else setChoosingMode(true);
+              }}
+              disabled={!approved || search.paused}
+            />
+          )}
           <Text className="text-sm leading-5 text-muted">
-            Go Online looks for local requests on this phone. It does not change courier matching.
+            Go online shows eligible delivery requests on this phone.
           </Text>
         </DutsCard>
+        {search.searching && !search.paused ? (
+          <>
+            {search.query.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
+            <ErrorMessage message={search.query.error instanceof Error ? search.query.error.message : null} />
+            {!search.query.isLoading && !search.query.error && jobs.length === 0 ? (
+              <DutsCard className="p-5">
+                <Text className="text-lg font-black text-ink">No delivery requests right now</Text>
+              </DutsCard>
+            ) : null}
+            {jobs.map((job) => (
+              <BigieRequestCard
+                key={job.id}
+                job={job}
+                token={session.token}
+                userId={session.user.id}
+                vehicles={vehicles.data?.vehicles ?? []}
+                onOpen={() => navigation.navigate("HelperJob", { taskId: job.id, ...(search.mode === "along" && search.tripId ? { tripId: search.tripId } : {}) })}
+                onHide={() => void hideRequest(job.id)}
+                tripId={search.mode === "along" ? search.tripId : null}
+              />
+            ))}
+          </>
+        ) : null}
 
         <DutsCard className="gap-3 p-5">
           {earnings.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const offer = readFileSync(resolve(here, "../src/components/bigie/DeliveryPriceOffer.tsx"), "utf8");
-const chat = readFileSync(resolve(here, "../src/screens/bigie/BigieChatScreen.tsx"), "utf8");
+const chat = readFileSync(resolve(here, "../src/screens/bigie/BigieProductRequestScreen.tsx"), "utf8");
 const card = readFileSync(resolve(here, "../src/screens/bigie/helper/BigieRequestCard.tsx"), "utf8");
 const shared = readFileSync(resolve(here, "../../../packages/shared/src/bigie.ts"), "utf8");
 

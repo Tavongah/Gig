@@ -10,6 +10,9 @@ const mobile = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(mobile, rel), "utf8");
 const trips = read("src/screens/bigie/BigieTripsScreen.tsx");
 const chat = read("src/screens/bigie/BigieChatScreen.tsx");
+const home = read("src/screens/commerce/ShopHomeScreen.tsx");
+const header = read("src/components/StoreHeader.tsx");
+const request = read("src/screens/bigie/BigieProductRequestScreen.tsx");
 const routes = readFileSync(join(mobile, "../../apps/api/src/modules/bigie/trip.routes.ts"), "utf8");
 
 assert.equal(trips.includes("bigieSearchTrips"), false);
@@ -18,10 +21,12 @@ assert.ok(trips.includes("does not list another person's journey"));
 assert.ok(trips.includes('accessibilityLabel="Trip description"'));
 assert.ok(trips.includes('accessibilityLabel="Collection conditions"'));
 assert.ok(trips.includes('mode === "mine"'));
-assert.ok(chat.includes("Publish a Trip"));
-assert.ok(chat.includes("My Trips"));
+assert.equal(chat.includes("Publish a Trip"), false);
+assert.equal(chat.includes("My Trips"), false);
 assert.equal(chat.includes("Find a Trip"), false);
-assert.ok(chat.includes("Registered trips stay private"));
+assert.equal(home.includes("BigieTrips"), false);
+assert.equal(header.includes("BigieTrips"), false);
+assert.ok(request.includes("Request a delivery"));
 assert.ok(routes.includes('res.status(404).json({ error: "Trip not found.", code: "NOT_FOUND" })'));
 assert.equal(routes.includes("searchTrips("), false);
 

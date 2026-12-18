@@ -123,6 +123,10 @@ async function main() {
     io
   );
   await handleCustomerWhatsAppMessage(
+    { providerMessageId: `id-fee-${Date.now()}`, from: waPhone, text: "1" },
+    io
+  );
+  await handleCustomerWhatsAppMessage(
     { providerMessageId: `id-cash-${Date.now()}`, from: waPhone, buttonId: "pay_cash" },
     io
   );

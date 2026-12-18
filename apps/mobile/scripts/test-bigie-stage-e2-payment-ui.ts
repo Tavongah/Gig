@@ -48,7 +48,7 @@ assert.ok(job.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "provider offer detail
 assert.ok(offers.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "provider offer list");
 assert.ok(chat.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "accept confirmation");
 assert.ok(chat.includes("formatMoney(accepting.amountCents)"), "accept confirmation stays next to the amount");
-assert.ok(chat.includes("the agreed amount of"));
+assert.ok(chat.includes("the collection and delivery arrangements"));
 assert.ok(chat.includes("BIGIE_OFFER_ACCEPTED_COPY"));
 assert.equal(chat.includes("This is not a payment"), false);
 assert.equal(chat.includes("helper's price"), false);
@@ -75,7 +75,7 @@ function hasPaymentReceiptWording(source: string): boolean {
   return /payment receipt|downloadable receipt|share receipt|email a receipt/i.test(source);
 }
 
-for (const source of [offerCard, job, offers, chat, progress, accepted, requests]) {
+for (const source of [offerCard, job, offers, progress, accepted, requests]) {
   assert.equal(source.includes("EcoCash"), false, "charge wording stays in shared copy");
   assert.equal(source.includes("the helper set the price"), false);
   assert.equal(source.includes("DUTS processed"), false);

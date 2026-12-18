@@ -15,7 +15,8 @@ const hook = read("src/hooks/useBigieLocalSearch.ts");
 
 assert.ok(deliveries.includes("Any direction"));
 assert.ok(deliveries.includes("Along my way"));
-assert.ok(deliveries.includes("Publish a Trip"));
+assert.ok(deliveries.includes("Register this journey"));
+assert.equal(deliveries.includes("Publish a Trip"), false);
 assert.ok(deliveries.includes("trip.description"));
 assert.ok(deliveries.includes("trip.collectionConditions"));
 assert.ok(home.includes("Any direction"));

@@ -512,6 +512,25 @@ export function BigieChatScreen({ navigation, route }: Props) {
 
   if (!enabled || !session) return null;
 
+  if (!route.params?.taskId && !taskId) {
+    const international = route.params?.scope === "international";
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
+        <Text className="text-3xl font-black text-ink">Bigie</Text>
+        <Text className="text-base leading-6 text-muted">
+          {international
+            ? "Request an international delivery, or open deliveries you already started."
+            : "Request a delivery, then follow it here."}
+        </Text>
+        <AppButton
+          label="Request a delivery"
+          onPress={() => navigation.navigate("BigieProductRequest", { scope: international ? "international" : "local" })}
+        />
+        <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
+      </ScrollView>
+    );
+  }
+
   const prompt = bigiePrompt(conversation);
   const statusCopy = threadCopy(taskView);
   const localComposerOpen = environment === "local" && localAvailable;
@@ -531,127 +550,15 @@ export function BigieChatScreen({ navigation, route }: Props) {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
       >
-        <View className="mb-4 flex-row gap-2">
-          {(["local", "international"] as const).map((key) => (
-            <Pressable
-              key={key}
-              accessibilityRole="button"
-              accessibilityLabel={key === "local" ? "Local" : "International"}
-              onPress={() => {
-                setEnvironment(key);
-                setRouteMessage(null);
-              }}
-              className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
-              style={{
-                backgroundColor: environment === key ? DUTS.purple : DUTS.card,
-                borderColor: environment === key ? DUTS.purple : DUTS.border
-              }}
-            >
-              <Text className="text-base font-bold" style={{ color: environment === key ? "#FFFFFF" : DUTS.ink }}>
-                {key === "local" ? "Local" : "International"}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View className="mb-4 gap-2">
-          <Text className="text-sm font-bold text-ink">Send & Deliver</Text>
-          <View className="flex-row gap-2">
-            {(
-              [
-                ["publish", "Publish a Trip"],
-                ["mine", "My Trips"]
-              ] as const
-            ).map(([mode, label]) => (
-              <Pressable
-                key={mode}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                onPress={() => navigation.navigate("BigieTrips", { mode, scope: environment })}
-                className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2"
-              >
-                <Text className="text-center text-xs font-bold text-ink">{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text className="text-sm leading-5 text-muted">Registered trips stay private. Customers do not browse them.</Text>
-          <View className="flex-row gap-2">
-            <Pressable accessibilityRole="button" accessibilityLabel="Buy & Deliver" onPress={() => navigation.navigate("BigieBuy", { mode: "buy", scope: environment })} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2">
-              <Text className="text-center text-xs font-bold text-ink">Buy & Deliver</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="My Deliveries" onPress={() => navigation.navigate("BigieBuy", { mode: "deliveries", scope: environment })} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border bg-white px-2">
-              <Text className="text-center text-xs font-bold text-ink">My Deliveries</Text>
-            </Pressable>
-          </View>
-          {environment === "international" ? (
-            <ComingSoonCard
-              title="International Send and Deliver"
-              detail="International delivery, trips, and Buy and Deliver are not open yet. You can still see deliveries you already started. Nothing here takes a payment."
-            />
-          ) : null}
-        </View>
-        {environment === "local" ? (
-          <View className="mb-4 gap-2">
-            <Text className="text-sm font-bold text-ink">Local in {boardCountry ?? "ZW"}</Text>
-            <View className="flex-row gap-2">
-              <TextInput
-                value={countryDraft}
-                onChangeText={setCountryDraft}
-                autoCapitalize="characters"
-                maxLength={2}
-                placeholder="Country"
-                accessibilityLabel="Browsing country"
-                className="min-h-[44px] flex-1 rounded-2xl border border-border bg-white px-3 text-base text-ink"
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Use this country"
-                disabled={busy || countryDraft.trim().length !== 2}
-                onPress={() => void chooseCountry()}
-                className="min-h-[44px] items-center justify-center rounded-2xl border border-border px-4"
-              >
-                <Text className="text-base font-bold text-ink">Use</Text>
-              </Pressable>
-            </View>
-            {!localAvailable && localMessage ? <Text className="text-sm leading-5 text-muted">{localMessage}</Text> : null}
-          </View>
+        <Text className="mb-3 text-2xl font-black text-ink">Delivery</Text>
+        {taskView?.deliveryScope === "INTERNATIONAL" ? (
+          <Text className="mb-3 text-sm leading-5 text-muted">International delivery</Text>
         ) : (
-          <View className="mb-4 gap-2">
-            <Text className="text-sm leading-5 text-muted">
-              International booking is not available yet. You can check a route. No price or traveller is shown.
-            </Text>
-            <TextInput
-              value={originDraft}
-              onChangeText={setOriginDraft}
-              autoCapitalize="characters"
-              maxLength={2}
-              placeholder="From"
-              accessibilityLabel="Origin country"
-              className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
-            />
-            <TextInput
-              value={destinationDraft}
-              onChangeText={setDestinationDraft}
-              autoCapitalize="characters"
-              maxLength={2}
-              placeholder="To"
-              accessibilityLabel="Destination country"
-              className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Check route"
-              disabled={busy}
-              onPress={() => void lookUpRoute()}
-              className="min-h-[44px] items-center justify-center rounded-2xl border border-border"
-            >
-              <Text className="text-base font-bold text-ink">Check route</Text>
-            </Pressable>
-            {routeMessage ? <Text className="text-sm leading-5 text-muted">{routeMessage}</Text> : null}
-          </View>
+          <Text className="mb-3 text-sm leading-5 text-muted">Local delivery</Text>
         )}
-        {conversation.entries.map((entry, index) => (
-          <BigieBubble key={`${entry.speaker}-${index}-${entry.body.slice(0, 12)}`} speaker={entry.speaker} body={entry.body} />
-        ))}
+        {taskView?.status === "DRAFT" ? (
+          <AppButton label="Continue this request" onPress={() => navigation.navigate("BigieProductRequest")} />
+        ) : null}
         {showSummary && !confirmed ? (
           <DutsCard className="mb-3 gap-3 p-4">
             <Text className="text-base font-black text-ink">Parcel and timing</Text>
@@ -878,109 +785,15 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {error ? (
           <BigieErrorBanner
             message={error}
-            onRetry={
-              pendingRef.current
-                ? () => {
-                    const pending = pendingRef.current;
-                    if (pending) void commit(pending);
-                    else void confirmRequest();
-                  }
-                : () => void confirmRequest()
-            }
+            onRetry={() => {
+              const id = route.params?.taskId ?? taskId;
+              if (session && id) {
+                void api.bigieGetTask(session.token, id).then(({ task }) => hydrate(task)).catch(() => undefined);
+              }
+            }}
           />
         ) : null}
-        {busy && prompt.input !== "summary" ? <ActivityIndicator color={DUTS.purple} /> : null}
-        {confirmed || prompt.input === "summary" || !localComposerOpen ? null : (
-          <>
-            {prompt.options.length > 0 ? (
-              <BigieOptionChips options={prompt.options} disabled={busy} onSelect={(key) => void commit({ optionKey: key })} />
-            ) : null}
-            {prompt.step === "description" ? (
-              <Text className="text-sm leading-5 text-muted">
-                Bigies read this before they bid. Name the items and quantities. Buying products for a customer is not available.
-              </Text>
-            ) : null}
-            {prompt.step === "price" ? (
-              <DeliveryPriceOffer
-                guidance={priceGuidance}
-                disabled={busy}
-                onConfirm={(text) => void commit({ text })}
-              />
-            ) : prompt.input === "text" ? (
-              <BigieComposer
-                key={prompt.step}
-                label={
-                  prompt.step === "description"
-                    ? "Public summary"
-                    : prompt.step === "instructions"
-                      ? "Private note"
-                      : prompt.step === "contact_number"
-                        ? "Contact number"
-                        : "Time"
-                }
-                placeholder={prompt.placeholder}
-                disabled={busy}
-                onSend={(text) => void commit({ text })}
-              />
-            ) : null}
-            {prompt.input === "place" ? (
-              <View className="gap-3">
-                <AddressAutocomplete
-                  token={session.token}
-                  label={prompt.step === "destination" ? "Delivery location" : "Pickup location"}
-                  value={placeText}
-                  onChangeText={setPlaceText}
-                  selectedLocation={placeGeo}
-                  onLocationResolved={setPlaceGeo}
-                  onLocationCleared={() => setPlaceGeo(null)}
-                />
-                <AppButton
-                  label="Use this place"
-                  disabled={busy || placeText.trim().length < 2}
-                  onPress={() =>
-                    void commit({
-                      text: placeText.trim(),
-                      place: placeGeo
-                        ? {
-                            label: placeGeo.formattedAddress || placeText.trim(),
-                            line: placeGeo.addressLine1,
-                            area: placeGeo.addressLine2 ?? null,
-                            city: placeGeo.city,
-                            region: placeGeo.region,
-                            country: addressCountry(placeGeo.country),
-                            lat: placeGeo.latitude,
-                            lng: placeGeo.longitude
-                          }
-                        : { label: placeText.trim(), country: addressCountry(null) }
-                    })
-                  }
-                />
-              </View>
-            ) : null}
-          </>
-        )}
-        <View className="flex-row gap-3">
-          {prompt.allowBack && !confirmed ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              disabled={busy}
-              onPress={() => void commit({ optionKey: "back" })}
-              className="min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-border"
-            >
-              <Text className="text-base font-bold text-ink">Back</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Start over"
-            disabled={busy}
-            onPress={startOver}
-            className="min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-border"
-          >
-            <Text className="text-base font-bold text-ink">Start over</Text>
-          </Pressable>
-        </View>
+        <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
       </View>
     </KeyboardAvoidingView>
   );

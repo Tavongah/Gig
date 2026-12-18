@@ -406,7 +406,12 @@ function openWhere(
               }
             ]
           }]
-        : localBoard),
+        : [{
+            OR: [
+              { AND: localBoard },
+              { deliveryScope: "INTERNATIONAL" }
+            ]
+          }]),
       serviceability === "manual"
         ? { serviceability: "MANUAL" }
         : serviceability === "route"
@@ -417,7 +422,7 @@ function openWhere(
               { serviceability: "COORDINATE" },
               {
                 serviceability: "MANUAL",
-                requestKind: { in: ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST"] }
+                requestKind: { in: ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST", "BUY_AND_DELIVER"] }
               }
             ]
           },
@@ -530,14 +535,27 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
       if (demonstrations.has(task.id)) continue;
-      if (task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry) {
+      const international =
+        task.deliveryScope === "INTERNATIONAL" ||
+        Boolean(task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry);
+      if (international) {
+        const origin = task.locationCountry ?? "";
+        const destination = task.destinationCountry ?? "";
+        if (!origin || !destination || origin === destination) continue;
+        try {
+          const { assertApprovedInternationalCorridor } = await import("../country/country.service.js");
+          await assertApprovedInternationalCorridor(origin, destination);
+        } catch {
+          continue;
+        }
         const { internationalBoardReady } = await import("./identity.service.js");
-        if (!(await internationalBoardReady(userId, task.locationCountry, task.destinationCountry))) continue;
-      }
-      if (!localTaskMatchesBoard(task, board)) continue;
+        if (!(await internationalBoardReady(userId, origin, destination))) continue;
+      } else if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
       const listedWithoutCoordinates =
-        task.requestKind === "PRODUCT_COLLECTION" || task.requestKind === "CUSTOM_PRODUCT_REQUEST";
+        task.requestKind === "PRODUCT_COLLECTION" ||
+        task.requestKind === "CUSTOM_PRODUCT_REQUEST" ||
+        task.requestKind === "BUY_AND_DELIVER";
       if (!manual && !listedWithoutCoordinates && (!helper || !helperCanSeeNewTask(helper, task))) continue;
       if (jobs.length === limit) {
         hasMore = true;

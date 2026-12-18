@@ -450,7 +450,7 @@ if [[ -n "${MARKETING_DOMAIN:-}" ]]; then
   require_http_match "https://${MARKETING_DOMAIN}/health" '^ok' "marketing health failed"
   require_http_match "https://${MARKETING_DOMAIN}/" 'DUTS' "marketing homepage failed" i
   require_http_match "https://${MARKETING_DOMAIN}/privacy" 'Privacy Policy' "privacy policy text is missing"
-  require_http_match "https://${MARKETING_DOMAIN}/privacy" 'December 17, 2026' "privacy policy date is missing"
+  require_http_match "https://${MARKETING_DOMAIN}/privacy" 'December 18, 2026' "privacy policy date is missing"
 fi
 
 PHASE="accepted"

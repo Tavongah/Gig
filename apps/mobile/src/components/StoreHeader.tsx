@@ -346,7 +346,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
                 <Pressable accessibilityRole="button" accessibilityLabel="Shop in South Africa" onPress={() => navigation.navigate("ShopSouthAfrica")} className="min-h-[44px] justify-center px-2">
                   <Text className="text-sm font-bold text-ink">Shop in South Africa</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Diaspora" onPress={() => navigation.navigate("BigieTrips", { scope: "international" })} className="min-h-[44px] justify-center px-2">
+                <Pressable accessibilityRole="button" accessibilityLabel="Diaspora" onPress={() => navigation.navigate("BigieProductRequest", { scope: "international" })} className="min-h-[44px] justify-center px-2">
                   <Text className="text-sm font-bold text-ink">Diaspora</Text>
                 </Pressable>
               </ScrollView>

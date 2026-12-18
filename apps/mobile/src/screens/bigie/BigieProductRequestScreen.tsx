@@ -6,13 +6,30 @@ import { AppButton } from "../../components/AppButton";
 import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
 import { DUTS } from "../../lib/theme";
 import { api } from "../../lib/api";
+import { SUPPORT_EMAIL } from "../../lib/support";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
+
+const COUNTRY_CHOICES: Array<{ code: string; name: string }> = [
+  { code: "ZW", name: "Zimbabwe" },
+  { code: "ZA", name: "South Africa" },
+  { code: "BW", name: "Botswana" },
+  { code: "ZM", name: "Zambia" },
+  { code: "MZ", name: "Mozambique" },
+  { code: "MW", name: "Malawi" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "US", name: "United States" },
+  { code: "AU", name: "Australia" },
+  { code: "CA", name: "Canada" },
+  { code: "AE", name: "United Arab Emirates" },
+  { code: "CN", name: "China" }
+];
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieProductRequest">;
 type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST" | "BUY_AND_DELIVER";
 type PlaceKind = "HOME" | "MEETING_POINT";
 type SizeChoice = "UNSURE" | "SMALL" | "MEDIUM" | "LARGE";
+type Scope = "local" | "international";
 
 const SIZE_CHOICES: Array<{ id: SizeChoice; label: string }> = [
   { id: "UNSURE", label: "Not sure" },
@@ -23,14 +40,14 @@ const SIZE_CHOICES: Array<{ id: SizeChoice; label: string }> = [
 
 export function BigieProductRequestScreen({ route, navigation }: Props) {
   const session = useSessionStore((state) => state.session);
-  const [kind, setKind] = useState<Kind>("PRODUCT_COLLECTION");
+  const requestedScope: Scope = route.params?.scope === "international" ? "international" : "local";
+  const [scope, setScope] = useState<Scope>(requestedScope);
+  const [kind, setKind] = useState<Kind>(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION");
   const [items, setItems] = useState(route.params?.q ?? "");
   const [quantity, setQuantity] = useState("1");
-  const [brand, setBrand] = useState("");
-  const [shop, setShop] = useState("");
   const [note, setNote] = useState("");
   const [pickupArea, setPickupArea] = useState("");
-  const [pickupCountry, setPickupCountry] = useState("ZW");
+  const [pickupCountry, setPickupCountry] = useState(requestedScope === "international" ? "" : "ZW");
   const [pickupCity, setPickupCity] = useState("");
   const [pickupDetail, setPickupDetail] = useState("");
   const [pickupKind, setPickupKind] = useState<PlaceKind>("HOME");
@@ -41,6 +58,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [dropKind, setDropKind] = useState<PlaceKind>("HOME");
   const [when, setWhen] = useState("As soon as possible");
   const [sizeChoice, setSizeChoice] = useState<SizeChoice>("UNSURE");
+  const [weightKg, setWeightKg] = useState("");
   const [declaredValue, setDeclaredValue] = useState("");
   const [customs, setCustoms] = useState(false);
   const [feeCents, setFeeCents] = useState<number | null>(null);
@@ -50,6 +68,19 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [buyBlocked, setBuyBlocked] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   const [productBudget, setProductBudget] = useState("");
+  const [corridorMessage, setCorridorMessage] = useState<string | null>(null);
+  const [corridorOpen, setCorridorOpen] = useState(requestedScope !== "international");
+  const [showDetails, setShowDetails] = useState(Boolean(route.params?.q));
+
+  useEffect(() => {
+    setScope(requestedScope);
+    if (requestedScope === "local") {
+      setPickupCountry("ZW");
+      setDropCountry("ZW");
+      setCorridorOpen(true);
+      setCorridorMessage(null);
+    }
+  }, [requestedScope]);
 
   useEffect(() => {
     if (!session) return;
@@ -58,9 +89,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }).catch(() => setBuyOpen(false));
   }, [session]);
 
-  const pickupCode = pickupCountry.trim().toUpperCase();
-  const dropCode = dropCountry.trim().toUpperCase();
-  const international = pickupCode.length === 2 && dropCode.length === 2 && pickupCode !== dropCode;
+  const pickupCode = (scope === "local" ? "ZW" : pickupCountry).trim().toUpperCase();
+  const dropCode = (scope === "local" ? "ZW" : dropCountry).trim().toUpperCase();
+  const international = scope === "international" || (pickupCode.length === 2 && dropCode.length === 2 && pickupCode !== dropCode);
   const cityReach = classifyDeliveryReach(pickupCity, dropCity);
   const reach = international ? "INTERNATIONAL" : cityReach;
   const guidance = useMemo(
@@ -76,12 +107,42 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     [international, cityReach]
   );
 
+  useEffect(() => {
+    if (!session || scope !== "international") return;
+    if (pickupCode.length !== 2 || dropCode.length !== 2) {
+      setCorridorOpen(false);
+      setCorridorMessage(null);
+      return;
+    }
+    let cancel = false;
+    void api
+      .bigieRoute(session.token, pickupCode, dropCode)
+      .then((routeCheck) => {
+        if (cancel) return;
+        const open = routeCheck.bookingAvailable === true && routeCheck.activated === true && routeCheck.operational === true;
+        setCorridorOpen(open);
+        setCorridorMessage(
+          open
+            ? null
+            : routeCheck.message?.trim() || "This international route is not available yet."
+        );
+      })
+      .catch(() => {
+        if (cancel) return;
+        setCorridorOpen(false);
+        setCorridorMessage("This international route is not available yet.");
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [session, scope, pickupCode, dropCode]);
+
   async function submit() {
     if (!session) return;
     const names = items.trim();
     const count = Math.max(1, Math.min(99, Number(quantity) || 1));
     if (names.length < 2 || pickupArea.trim().length < 2 || pickupCity.trim().length < 2 || dropArea.trim().length < 2 || dropCity.trim().length < 2) {
-      setError("Add the products, the pickup area and city, and the delivery area and city.");
+      setError("Add the items, the pickup place, and the delivery place.");
       return;
     }
     if (feeCents == null) {
@@ -89,7 +150,15 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       return;
     }
     if (pickupCode.length !== 2 || dropCode.length !== 2) {
-      setError("Enter the pickup country and the destination country.");
+      setError("Choose the pickup country and the delivery country.");
+      return;
+    }
+    if (scope === "international" && pickupCode === dropCode) {
+      setError("International delivery needs two different countries, and one of them must be Zimbabwe.");
+      return;
+    }
+    if (scope === "international" && !corridorOpen) {
+      setError(corridorMessage || "This international route is not available yet.");
       return;
     }
     const estimatedProductAmountMinor = buyOpen && kind === "BUY_AND_DELIVER" ? parseBigieUsdToCents(productBudget) : null;
@@ -99,32 +168,29 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
     const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
     if (international && (declaredValueCents == null || !customs || sizeChoice === "UNSURE")) {
-      setError("For another country, enter the value and size, and confirm customs responsibility. The fee is in US dollars.");
+      setError("For another country, enter the value and size, and confirm customs responsibility.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const draft = await api.bigieCreateDraft(session.token, `product-${Date.now()}`);
-      const summary = [
-        `${count} x ${names}`,
-        brand.trim() ? `Preferred brand: ${brand.trim()}` : null,
-        shop.trim() ? `Preferred shop: ${shop.trim()}` : null
-      ]
-        .filter(Boolean)
-        .join(". ");
+      const draft = await api.bigieCreateDraft(session.token, `delivery-${Date.now()}`);
+      const summary = `${count} x ${names}`.slice(0, 500);
+      const kilos = Number(weightKg);
+      const weightBand =
+        sizeChoice === "SMALL" ? "LIGHT" : sizeChoice === "MEDIUM" ? "MEDIUM" : sizeChoice === "LARGE" ? "HEAVY" : Number.isFinite(kilos) && kilos > 0 ? (kilos <= 5 ? "LIGHT" : kilos <= 15 ? "MEDIUM" : "HEAVY") : null;
       await api.bigiePatchTask(session.token, draft.task.id, {
         category: "PICKUP",
         handoff: true,
         requestKind: kind,
-        description: summary,
-        publicDescription: summary.slice(0, 500),
+        description: summary.length >= 8 ? summary : `${summary} delivery`,
+        publicDescription: summary,
         privateInstructions: note.trim() || null,
         preferredTime: when,
         recommendTransport: true,
-        sizeDeclared: sizeChoice !== "UNSURE",
+        sizeDeclared: sizeChoice !== "UNSURE" || Boolean(weightBand),
         parcelSize: sizeChoice === "UNSURE" ? null : sizeChoice,
-        weightBand: sizeChoice === "SMALL" ? "LIGHT" : sizeChoice === "MEDIUM" ? "MEDIUM" : sizeChoice === "LARGE" ? "HEAVY" : null,
+        weightBand,
         itemCategory: "OTHER",
         customerOfferCents: feeCents,
         pickupArrangement: international ? "MEETING_POINT" : pickupKind,
@@ -151,7 +217,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           taskId: confirmed.task.id,
           productDescription: summary,
           quantity: count,
-          shopName: shop.trim() || null,
+          shopName: null,
           referenceNote: note.trim() || null,
           estimatedProductAmountMinor,
           currency: "USD"
@@ -172,8 +238,19 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <View className="flex-1 bg-background px-5 pt-8">
-        <Text className="text-2xl font-black text-ink">Request a product</Text>
+        <Text className="text-2xl font-black text-ink">Request a delivery</Text>
         <Text className="mt-3 text-base text-ink">Sign in to send this request.</Text>
+        <View className="mt-4">
+          <AppButton
+            label="Sign in"
+            onPress={() =>
+              navigation.navigate("MainTabs", {
+                screen: "SignIn",
+                params: { screen: "Login", params: { customerOnly: true } }
+              })
+            }
+          />
+        </View>
       </View>
     );
   }
@@ -186,102 +263,163 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
         {done.deliveryPin ? <Text className="text-base text-ink">Delivery code {done.deliveryPin}</Text> : null}
         <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you accept a Bigie.</Text>
-        <AppButton label="My requests" onPress={() => navigation.navigate("BigieRequests")} />
+        <AppButton label="Track this delivery" onPress={() => navigation.navigate("BigieChat", { taskId: done.id })} />
+        <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
       </ScrollView>
     );
   }
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
-      <Text className="text-2xl font-black text-ink">Request a product</Text>
-      <Text className="text-sm leading-5 text-muted">
-        {reach === "INTERNATIONAL"
-          ? "International. Meeting points are the default. The delivery fee is in US dollars. One country must be Zimbabwe."
-          : reach === "CITY_TO_CITY"
-            ? "City-to-city"
-            : reach === "LOCAL"
-              ? "Local"
-              : "Add both cities to classify the delivery."}
-      </Text>
-      <Choice label="Collect items I already paid for" selected={kind === "PRODUCT_COLLECTION" && !buyBlocked} onPress={() => { setKind("PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
-      <Choice label="Find items that are not listed" selected={kind === "CUSTOM_PRODUCT_REQUEST" && !buyBlocked} onPress={() => { setKind("CUSTOM_PRODUCT_REQUEST"); setBuyBlocked(false); }} />
-      <Choice
-        label="Buy this for me"
-        selected={buyOpen ? kind === "BUY_AND_DELIVER" : buyBlocked}
-        onPress={() => {
-          if (!buyOpen) {
-            setBuyBlocked(true);
-            return;
-          }
-          setKind("BUY_AND_DELIVER");
-          setBuyBlocked(false);
-        }}
-      />
-      {buyBlocked ? (
-        <Text className="text-sm leading-5 text-ink">
-          Purchasing stays unavailable. DUTS has no approved merchant payout and no funded reimbursement, so a Bigie is not asked to spend their own money. Choose collection or a find request instead.
-        </Text>
-      ) : null}
-      {buyOpen && kind === "BUY_AND_DELIVER" ? (
-        <Field label="Estimated product amount" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
-      ) : null}
-      <Field label="Products" value={items} onChangeText={setItems} placeholder="Rice, cooking oil, or a grocery list" />
-      <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />
-      <Field label="Preferred brand" value={brand} onChangeText={setBrand} placeholder="Optional" />
-      <Field label="Preferred shop" value={shop} onChangeText={setShop} placeholder="Optional" />
-      <Field label="Collection note" value={note} onChangeText={setNote} placeholder="Shared after you accept a Bigie" />
-      <Text className="text-base font-bold text-ink">Pickup</Text>
-      <Arrangement value={pickupKind} onChange={setPickupKind} />
-      <Field label="Pickup country" value={pickupCountry} onChangeText={setPickupCountry} placeholder="ZW" />
-      <Field label="Pickup area" value={pickupArea} onChangeText={setPickupArea} placeholder="Avondale or a shopping centre" />
-      <Field label="Pickup city" value={pickupCity} onChangeText={setPickupCity} placeholder="Harare" />
-      <Field label="Pickup detail" value={pickupDetail} onChangeText={setPickupDetail} placeholder="Street or meeting point. Kept private." />
-      <Text className="text-base font-bold text-ink">Delivery</Text>
-      <Arrangement value={dropKind} onChange={setDropKind} />
-      <Field label="Delivery country" value={dropCountry} onChangeText={setDropCountry} placeholder="ZW" />
-      <Field label="Delivery area" value={dropArea} onChangeText={setDropArea} placeholder="Belvedere or a bus station" />
-      <Field label="Delivery city" value={dropCity} onChangeText={setDropCity} placeholder="Harare" />
-      <Field label="Delivery detail" value={dropDetail} onChangeText={setDropDetail} placeholder="Street or meeting point. Kept private." />
-      <Text className="text-base font-bold text-ink">Size</Text>
-      <Text className="text-sm leading-5 text-muted">These are carrying limits, not a weighed parcel. Not sure is shown to a van, bakkie, or truck.</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {SIZE_CHOICES.map((option) => (
-          <Pressable key={option.id} onPress={() => setSizeChoice(option.id)} className="rounded-full border px-3 py-2" style={{ borderColor: sizeChoice === option.id ? DUTS.purple : DUTS.border }}>
-            <Text className="text-sm text-ink">{option.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text className="text-base font-bold text-ink">When</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {["As soon as possible", "Later today", "Tomorrow"].map((option) => (
-          <Pressable key={option} onPress={() => setWhen(option)} className="rounded-full border px-3 py-2" style={{ borderColor: when === option ? DUTS.purple : DUTS.border }}>
-            <Text className="text-sm text-ink">{option}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {international ? (
-        <>
-          <Field label="Declared value in USD" value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
-          <Pressable accessibilityRole="button" onPress={() => setCustoms((current) => !current)} className="min-h-[44px] justify-center">
-            <Text className="text-base text-ink">
-              {customs
-                ? "I declared the contents and value. Restricted goods are not included. I am responsible for customs charges."
-                : "Tap to confirm the contents, restricted goods, and customs responsibility."}
+      <Text className="text-2xl font-black text-ink">Request a delivery</Text>
+      <View className="flex-row gap-2">
+        {(["local", "international"] as const).map((key) => (
+          <Pressable
+            key={key}
+            accessibilityRole="button"
+            accessibilityLabel={key === "local" ? "Local" : "International"}
+            onPress={() => {
+              setScope(key);
+              if (key === "local") {
+                setPickupCountry("ZW");
+                setDropCountry("ZW");
+                setCorridorOpen(true);
+                setCorridorMessage(null);
+              } else {
+                setPickupCountry("");
+                setDropCountry("ZW");
+              }
+            }}
+            className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
+            style={{
+              backgroundColor: scope === key ? DUTS.purple : DUTS.card,
+              borderColor: scope === key ? DUTS.purple : DUTS.border
+            }}
+          >
+            <Text className="text-base font-bold" style={{ color: scope === key ? "#FFFFFF" : DUTS.ink }}>
+              {key === "local" ? "Local" : "International"}
             </Text>
           </Pressable>
+        ))}
+      </View>
+      {scope === "local" ? (
+        <Text className="text-sm leading-5 text-muted">
+          {reach === "CITY_TO_CITY" ? "City-to-city delivery is part of Local." : "Local delivery in Zimbabwe, including city-to-city."}
+        </Text>
+      ) : (
+        <Text className="text-sm leading-5 text-muted">International delivery uses the same request. One country must be Zimbabwe.</Text>
+      )}
+
+      {scope === "international" ? (
+        <>
+          <CountryPick label="Pickup country" value={pickupCountry} onChange={setPickupCountry} />
+          <CountryPick label="Delivery country" value={dropCountry} onChange={setDropCountry} />
+          {corridorMessage ? (
+            <View className="gap-2 rounded-2xl border border-border bg-white p-4">
+              <Text className="text-base text-ink">{corridorMessage}</Text>
+              <Text className="text-sm leading-5 text-muted">You can request a local delivery, or contact DUTS at {SUPPORT_EMAIL}.</Text>
+              <AppButton label="Request a local delivery" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local" })} />
+            </View>
+          ) : null}
         </>
       ) : null}
-      <DeliveryPriceOffer
-        guidance={guidance}
-        disabled={busy}
-        onConfirm={(amount) => {
-          const cents = parseBigieUsdToCents(amount);
-          if (cents != null) setFeeCents(cents);
-        }}
-      />
-      <Text className="text-sm text-muted">Proposed delivery fee {feeCents == null ? "Confirm an amount" : `$${(feeCents / 100).toFixed(2)}`}</Text>
-      {error ? <Text className="text-sm text-danger">{error}</Text> : null}
-      <AppButton label={busy ? "Sending…" : "Send request"} disabled={busy || buyBlocked || feeCents == null} onPress={() => void submit()} />
+
+      {scope === "local" || corridorOpen ? (
+        <>
+          <Text className="text-base font-bold text-ink">Pickup location</Text>
+          {scope === "local" ? <Arrangement value={pickupKind} onChange={setPickupKind} /> : null}
+          <Field label="Pickup area" value={pickupArea} onChangeText={setPickupArea} placeholder="Avondale or a shopping centre" />
+          <Field label="Pickup city" value={pickupCity} onChangeText={setPickupCity} placeholder="Harare" />
+          <Field label="Pickup detail" value={pickupDetail} onChangeText={setPickupDetail} placeholder="Street or meeting point. Kept private." />
+
+          <Text className="text-base font-bold text-ink">Delivery location</Text>
+          {scope === "local" ? <Arrangement value={dropKind} onChange={setDropKind} /> : null}
+          <Field label="Delivery area" value={dropArea} onChangeText={setDropArea} placeholder="Belvedere or a bus station" />
+          <Field label="Delivery city" value={dropCity} onChangeText={setDropCity} placeholder="Harare" />
+          <Field label="Delivery detail" value={dropDetail} onChangeText={setDropDetail} placeholder="Street or meeting point. Kept private." />
+
+          <Field label="Description of items" value={items} onChangeText={(value) => { setItems(value); setShowDetails(true); }} placeholder="Parcel, groceries, or a product list" />
+
+          {showDetails || items.trim().length > 1 ? (
+            <>
+              <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />
+              <Text className="text-base font-bold text-ink">Size and weight</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {SIZE_CHOICES.map((option) => (
+                  <Pressable key={option.id} onPress={() => setSizeChoice(option.id)} className="rounded-full border px-3 py-2" style={{ borderColor: sizeChoice === option.id ? DUTS.purple : DUTS.border }}>
+                    <Text className="text-sm text-ink">{option.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Field label="Weight in kilograms, if known" value={weightKg} onChangeText={setWeightKg} placeholder="Optional" />
+
+              <Text className="text-base font-bold text-ink">Should the Bigie buy the items?</Text>
+              <Choice label="Collect items that are ready" selected={kind !== "BUY_AND_DELIVER" && !buyBlocked} onPress={() => { setKind(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
+              <Choice
+                label="Buy the items for me"
+                selected={buyOpen ? kind === "BUY_AND_DELIVER" : buyBlocked}
+                onPress={() => {
+                  if (!buyOpen) {
+                    setBuyBlocked(true);
+                    return;
+                  }
+                  setKind("BUY_AND_DELIVER");
+                  setBuyBlocked(false);
+                }}
+              />
+              {buyBlocked ? (
+                <Text className="text-sm leading-5 text-ink">
+                  Purchasing is not open yet. Choose collection, or contact DUTS at {SUPPORT_EMAIL}.
+                </Text>
+              ) : null}
+              {buyOpen && kind === "BUY_AND_DELIVER" ? (
+                <Field label="Estimated product amount" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
+              ) : null}
+
+              <Field label="Collection and delivery note" value={note} onChangeText={setNote} placeholder="Shared after you accept a Bigie" />
+
+              <Text className="text-base font-bold text-ink">Delivery timing</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {["As soon as possible", "Later today", "Tomorrow"].map((option) => (
+                  <Pressable key={option} onPress={() => setWhen(option)} className="rounded-full border px-3 py-2" style={{ borderColor: when === option ? DUTS.purple : DUTS.border }}>
+                    <Text className="text-sm text-ink">{option}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {international ? (
+                <>
+                  <Field label="Declared value in USD" value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
+                  <Pressable accessibilityRole="button" onPress={() => setCustoms((current) => !current)} className="min-h-[44px] justify-center">
+                    <Text className="text-base text-ink">
+                      {customs
+                        ? "I declared the contents and value. Restricted goods are not included. I am responsible for customs charges."
+                        : "Tap to confirm the contents, restricted goods, and customs responsibility."}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
+
+              <DeliveryPriceOffer
+                guidance={guidance}
+                disabled={busy}
+                onConfirm={(amount) => {
+                  const cents = parseBigieUsdToCents(amount);
+                  if (cents != null) setFeeCents(cents);
+                }}
+              />
+              <Text className="text-sm text-muted">Proposed delivery fee {feeCents == null ? "Confirm an amount" : `$${(feeCents / 100).toFixed(2)}`}</Text>
+            </>
+          ) : null}
+
+          {error ? <Text className="text-sm text-danger">{error}</Text> : null}
+          <AppButton
+            label={busy ? "Sending…" : "Send request"}
+            disabled={busy || buyBlocked || feeCents == null || (scope === "international" && !corridorOpen)}
+            onPress={() => void submit()}
+          />
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -294,6 +432,30 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
   );
 }
 
+function CountryPick({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <View className="gap-2">
+      <Text className="text-sm font-semibold text-ink">{label}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {COUNTRY_CHOICES.map((country) => (
+          <Pressable
+            key={country.code}
+            accessibilityRole="button"
+            accessibilityLabel={country.name}
+            onPress={() => onChange(country.code)}
+            className="rounded-full border px-3 py-2"
+            style={{ borderColor: value === country.code ? DUTS.purple : DUTS.border, backgroundColor: value === country.code ? DUTS.purple : DUTS.card }}
+          >
+            <Text className="text-sm" style={{ color: value === country.code ? "#FFFFFF" : DUTS.ink }}>
+              {country.name}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function Arrangement({ value, onChange }: { value: PlaceKind; onChange: (value: PlaceKind) => void }) {
   return (
     <View className="flex-row gap-2">
@@ -303,11 +465,29 @@ function Arrangement({ value, onChange }: { value: PlaceKind; onChange: (value: 
   );
 }
 
-function Field({ label, value, onChangeText, placeholder }: { label: string; value: string; onChangeText: (value: string) => void; placeholder: string }) {
+function Field({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  autoCapitalize
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+}) {
   return (
     <View className="gap-1">
       <Text className="text-sm font-semibold text-ink">{label}</Text>
-      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} className="rounded-2xl border border-border bg-white px-4 py-3 text-base text-ink" />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        autoCapitalize={autoCapitalize}
+        className="rounded-2xl border border-border bg-white px-4 py-3 text-base text-ink"
+      />
     </View>
   );
 }

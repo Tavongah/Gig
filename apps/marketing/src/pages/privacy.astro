@@ -12,7 +12,7 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
     <div class="container">
       <p class="eyebrow">Privacy</p>
       <h1>Privacy Policy</h1>
-      <p>Last updated: December 17, 2026</p>
+      <p>Last updated: December 18, 2026</p>
     </div>
   </section>
 
@@ -45,6 +45,17 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
           Camera and photos, when you allow them: a profile photo you take or choose.
         </p>
         <p>
+          Identity verification, only when you choose to apply as a Bigie and document collection is open:
+          an image of your identity document and a profile photograph. DUTS is not collecting these documents yet.
+          When collection opens, the file is encrypted before it is stored in a private DigitalOcean Spaces bucket
+          in the United States. The bucket is not public, it has no CDN, and it is separate from marketplace images.
+          Access is limited to the verification review needed to approve or refuse Bigie work. Other customers,
+          shops, and Bigies do not receive the document. The proposed retention period is 365 days from upload,
+          after which the encrypted file is deleted. That period is an operating proposal, not a statutory retention period.
+          Storage outside Zimbabwe will not begin until the cross-border transfer conditions are met, including notice
+          to the data subject and any approval required by the Cyber and Data Protection Act.
+        </p>
+        <p>
           Payments: card payments are processed by Stripe. DUTS does not store full card numbers.
           We may store a Stripe customer identifier on your account until you delete the account.
         </p>
@@ -63,8 +74,9 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
         <h2 style="font-size:1.2rem;margin-bottom:0.5rem;">How we use information</h2>
         <p>
           We use this information to create and protect accounts, show shops and products, match a delivery
-          with an available Bigie or courier, record the price you accept, confirm cash delivery, prevent
-          fraud, and answer support requests. We do not sell your personal information.
+          with an available Bigie or courier, record the price you accept, confirm cash delivery, verify the
+          identity of a person who applies to carry deliveries, prevent fraud, and answer support requests.
+          We do not sell your personal information.
         </p>
       </article>
 
@@ -90,6 +102,13 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
           The account row is not erased. Orders, delivery records, cash confirmations, and messages can
           remain so a completed transaction can still be shown and so payment, fraud, and legal records
           can be kept. Those remaining records are no longer attached to a usable login.
+        </p>
+        <p>
+          You can ask to be told how your information is used, to see the information DUTS holds about you,
+          to object to processing, to correct information that is false or misleading, and to have false or
+          misleading information deleted. An identity document is deleted at the end of its retention period,
+          or sooner when it is no longer needed for the verification decision. Privacy requests go to the
+          contact below.
         </p>
       </article>
 

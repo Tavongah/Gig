@@ -238,13 +238,13 @@ function WorkerAccountScreen() {
           {bigieEnabled ? (
             <>
               <ProfileRow icon="basket-outline" label="Request a product" onPress={() => navigation.navigate("BigieProductRequest")} />
-              <ProfileRow icon="chatbubble-ellipses-outline" label="Send a parcel" onPress={() => navigation.navigate("BigieChat")} />
-              <ProfileRow icon="list-outline" label="My Requests" onPress={() => navigation.navigate("BigieRequests")} />
+              <ProfileRow icon="chatbubble-ellipses-outline" label="Request a delivery" onPress={() => navigation.navigate("BigieChat")} />
+              <ProfileRow icon="list-outline" label="My deliveries" onPress={() => navigation.navigate("BigieRequests")} />
               <ProfileRow
                 icon="briefcase-outline"
                 label={helperAccountLabel(helperStatus)}
                 onPress={() => {
-                  if (helperStatus === "APPROVED") navigation.navigate("HelperJobs");
+                  if (helperStatus === "APPROVED") navigation.navigate("BigieHelper");
                   else navigation.navigate("HelperApply");
                 }}
               />
