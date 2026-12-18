@@ -446,6 +446,13 @@ async function reviewHelper(
       where: { id: profileId },
       select: adminProfileSelect
     });
+    if (nextStatus === HelperStatus.APPROVED || nextStatus === HelperStatus.CORRECTIONS_REQUIRED) {
+      await (await import("../notifications/participant-notify.js")).noticeHelperDecision(tx, {
+        helperUserId: profile.userId,
+        profileId,
+        decision: nextStatus === HelperStatus.APPROVED ? "approved" : "corrections"
+      });
+    }
     return presentAdminHelper(saved);
   });
 }

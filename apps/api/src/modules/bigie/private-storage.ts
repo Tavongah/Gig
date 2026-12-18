@@ -1,7 +1,8 @@
 /**
- * Local private storage for Bigie documents.
- * Not served by Vite, Expo, or API static routes. Not DigitalOcean Spaces.
- * Production Spaces compatibility is prepared but not activated.
+ * Private storage for Bigie documents.
+ * The local driver is the default. The Spaces driver is implemented and stays
+ * refused on production, pilot, and staging until a later explicit approval.
+ * Documents are not served by Vite, Expo, or API static routes.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile, readFile } from "node:fs/promises";
@@ -9,6 +10,14 @@ import { dirname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError } from "../../lib/errors.js";
 import { malwareScanBlocksUpload, scanUploadedBytes } from "../../lib/malware-scan.js";
+import {
+  activePrivateStore,
+  backupPrivateDocument,
+  privateSpacesReady,
+  putPrivateDocument,
+  readPrivateSpacesConfig,
+  restorePrivateDocument
+} from "./private-spaces.js";
 
 export const BIGIE_DOC_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -19,14 +28,13 @@ export const BIGIE_DOC_MAX_BYTES = 5 * 1024 * 1024;
  */
 export const BIGIE_IDENTITY_RETENTION_DAYS = 365;
 
-const PUBLIC_MEDIA_BUCKETS = new Set(["gigflow-uploads"]);
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const here = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(here, "../../../.local-private-storage");
 
-export function bigiePrivateStorageDriver(): "local" | "spaces-not-activated" {
+export function bigiePrivateStorageDriver(): "local" | "spaces" | "spaces-not-activated" {
   const driver = (process.env.BIGIE_PRIVATE_STORAGE_DRIVER ?? "local").trim().toLowerCase();
-  if (driver === "spaces") return "spaces-not-activated";
+  if (driver === "spaces") return privateSpacesReady() ? "spaces" : "spaces-not-activated";
   return "local";
 }
 
@@ -52,10 +60,10 @@ function uploadsRequested(): boolean {
 }
 
 /**
- * Production cannot turn the Spaces driver on. The driver stays inactive in source.
- * A dedicated private bucket is required before a later approval may activate it.
- * This check refuses to start when an unsafe storage configuration is supplied.
- * It does not create a bucket and does not log credential values.
+ * Production, pilot, and staging refuse to start when uploads or the Spaces
+ * driver are requested. Outside those lanes, Spaces starts only with a
+ * dedicated bucket and a declared bucket-scoped key. Credential values are
+ * not logged.
  */
 export function assertBigiePrivateStorageConfiguration(): void {
   const driver = (process.env.BIGIE_PRIVATE_STORAGE_DRIVER ?? "local").trim().toLowerCase();
@@ -66,21 +74,7 @@ export function assertBigiePrivateStorageConfiguration(): void {
     );
   }
   if (driver === "spaces") {
-    const bucket = (process.env.BIGIE_PRIVATE_SPACES_BUCKET ?? "").trim();
-    const endpoint = (process.env.BIGIE_PRIVATE_SPACES_ENDPOINT ?? "").trim();
-    const publicBucket = (process.env.SPACES_BUCKET ?? process.env.S3_BUCKET ?? "").trim();
-    const missing: string[] = [];
-    if (!bucket) missing.push("BIGIE_PRIVATE_SPACES_BUCKET");
-    if (!endpoint.startsWith("https://")) missing.push("BIGIE_PRIVATE_SPACES_ENDPOINT");
-    if (!(process.env.BIGIE_PRIVATE_SPACES_ACCESS_KEY_ID ?? "").trim()) missing.push("BIGIE_PRIVATE_SPACES_ACCESS_KEY_ID");
-    if (!(process.env.BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY ?? "").trim()) missing.push("BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY");
-    if (missing.length) {
-      throw new Error(`[identity-storage] Private Spaces configuration is incomplete (${missing.join(", ")}). Refusing to start.`);
-    }
-    if (PUBLIC_MEDIA_BUCKETS.has(bucket) || (publicBucket && bucket === publicBucket)) {
-      throw new Error("[identity-storage] Identity documents require a dedicated private bucket. Refusing to start.");
-    }
-    throw new Error("[identity-storage] The Spaces driver is prepared and not activated. Refusing to start.");
+    readPrivateSpacesConfig();
   }
 }
 
@@ -184,18 +178,7 @@ function absolutePathForKey(objectKey: string): string {
   return absolute;
 }
 
-export async function writeBigiePrivateObject(input: {
-  userId: string;
-  buffer: Buffer;
-  claimedType?: string;
-}): Promise<{
-  id: string;
-  objectKey: string;
-  contentType: string;
-  byteSize: number;
-  sha256: string;
-}> {
-  assertLocalDriver();
+async function validatedDocument(input: { userId: string; buffer: Buffer; claimedType?: string }) {
   if (input.buffer.length > BIGIE_DOC_MAX_BYTES) {
     throw new AppError("This document is too large.", 413, "DOCUMENT_TOO_LARGE");
   }
@@ -213,26 +196,67 @@ export async function writeBigiePrivateObject(input: {
     );
   }
   const id = randomUUID();
-  const objectKey = makeBigieDocumentKey(input.userId, id);
-  const absolute = absolutePathForKey(objectKey);
-  await mkdir(dirname(absolute), { recursive: true });
-  try {
-    await writeFile(absolute, input.buffer, { flag: "wx" });
-  } catch {
-    throw new AppError("That document could not be stored.", 500, "DOCUMENT_STORE_FAILED");
-  }
   return {
     id,
-    objectKey,
+    objectKey: makeBigieDocumentKey(input.userId, id),
     contentType: sniffed.contentType,
     byteSize: input.buffer.length,
     sha256: createHash("sha256").update(input.buffer).digest("hex")
   };
 }
 
-export async function readBigiePrivateObject(objectKey: string): Promise<Buffer> {
+export async function writeBigiePrivateObject(input: {
+  userId: string;
+  buffer: Buffer;
+  claimedType?: string;
+}): Promise<{
+  id: string;
+  objectKey: string;
+  contentType: string;
+  byteSize: number;
+  sha256: string;
+}> {
+  const stored = await validatedDocument(input);
+  if (bigiePrivateStorageDriver() === "spaces") {
+    const config = readPrivateSpacesConfig();
+    const store = activePrivateStore();
+    await putPrivateDocument(store, {
+      bucket: config.bucket,
+      key: stored.objectKey,
+      body: input.buffer,
+      contentType: stored.contentType
+    });
+    try {
+      await backupPrivateDocument(store, config.bucket, config.backupBucket, stored.objectKey);
+    } catch (error) {
+      await store.delete({ bucket: config.bucket, key: stored.objectKey }).catch(() => undefined);
+      throw error;
+    }
+    return stored;
+  }
   assertLocalDriver();
+  const absolute = absolutePathForKey(stored.objectKey);
+  await mkdir(dirname(absolute), { recursive: true });
+  try {
+    await writeFile(absolute, input.buffer, { flag: "wx" });
+  } catch {
+    throw new AppError("That document could not be stored.", 500, "DOCUMENT_STORE_FAILED");
+  }
+  return stored;
+}
+
+export async function readBigiePrivateObject(objectKey: string): Promise<Buffer> {
   assertSafeObjectKey(objectKey);
+  if (bigiePrivateStorageDriver() === "spaces") {
+    const config = readPrivateSpacesConfig();
+    try {
+      return await activePrivateStore().get({ bucket: config.bucket, key: objectKey });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError("Document not found.", 404, "DOCUMENT_NOT_FOUND");
+    }
+  }
+  assertLocalDriver();
   try {
     return await readFile(absolutePathForKey(objectKey));
   } catch {
@@ -242,11 +266,26 @@ export async function readBigiePrivateObject(objectKey: string): Promise<Buffer>
 
 export async function deleteBigiePrivateObject(objectKey: string): Promise<void> {
   assertSafeObjectKey(objectKey);
+  if (bigiePrivateStorageDriver() === "spaces") {
+    const config = readPrivateSpacesConfig();
+    const store = activePrivateStore();
+    await store.delete({ bucket: config.bucket, key: objectKey }).catch(() => undefined);
+    return;
+  }
   try {
     await unlink(absolutePathForKey(objectKey));
   } catch {
     // Missing file after a failed DB write is already cleaned up.
   }
+}
+
+export async function restoreBigiePrivateObject(objectKey: string): Promise<void> {
+  assertSafeObjectKey(objectKey);
+  if (bigiePrivateStorageDriver() !== "spaces") {
+    throw new AppError("Private backup restoration is available for the dedicated Spaces bucket.", 503, "DOCUMENT_BACKUP_UNAVAILABLE");
+  }
+  const config = readPrivateSpacesConfig();
+  await restorePrivateDocument(activePrivateStore(), config.bucket, config.backupBucket, objectKey);
 }
 
 export async function deleteBigiePrivateObjects(keys: string[]): Promise<number> {

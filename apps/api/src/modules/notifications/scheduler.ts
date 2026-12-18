@@ -23,6 +23,10 @@ export async function runNotificationSchedulerPass(now = new Date()): Promise<{
       return { ran: false, skippedDuplicate: true, reminders: null, failure: null };
     }
     const reminders = await evaluateExpiredDocumentReminders(now);
+    if ((process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT ?? "") === "enabled") {
+      const { sweepExpiredIdentityDocuments } = await import("../bigie/identity.service.js");
+      await sweepExpiredIdentityDocuments(now);
+    }
     await afterOutboxCommit();
     await markSchedulerSuccess();
     return { ran: true, skippedDuplicate: false, reminders, failure: null };

@@ -37,7 +37,28 @@ export type InternationalCheckoutClient = {
   };
 };
 
+function paymentSheetRequested(): boolean {
+  return (process.env.STRIPE_PAYMENT_SHEET ?? "").trim().toLowerCase() === "enabled";
+}
+
+/**
+ * Live Checkout stays off unless a separate arm flag, live keys, a webhook
+ * secret, and the international checkout flag are all present. A live secret
+ * alone does not enable it. Native PaymentSheet keeps it off.
+ */
+export function internationalLiveCheckoutArmed(): boolean {
+  if ((process.env.BIGIE_INTERNATIONAL_CHECKOUT_LIVE ?? "").trim() !== "armed") return false;
+  if (process.env.BIGIE_INTERNATIONAL_CHECKOUT !== "enabled") return false;
+  if (paymentSheetRequested()) return false;
+  const key = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
+  const publishable = process.env.STRIPE_PUBLISHABLE_KEY?.trim() ?? "";
+  if (!key.startsWith("sk_live_") || !publishable.startsWith("pk_live_")) return false;
+  if (!isUsableStripeSecretKey(key) || !isUsableStripePublishableKey(publishable)) return false;
+  return Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim());
+}
+
 export function internationalCheckoutEnabled(): boolean {
+  if (internationalLiveCheckoutArmed()) return true;
   const key = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
   if (!key.startsWith("sk_test_") || !isUsableStripeSecretKey(key)) return false;
   if (process.env.BIGIE_INTERNATIONAL_CHECKOUT !== "enabled") return false;
@@ -184,6 +205,9 @@ export async function createInternationalCheckout(
   purposeInput: string,
   client: InternationalCheckoutClient
 ) {
+  if (paymentSheetRequested()) {
+    throw new AppError("International payment uses hosted Checkout.", 409, "PAYMENT_SHEET_DISABLED");
+  }
   const purpose = purposeOf(purposeInput);
   const eligible = await assertEligible(customerId, taskId, purpose);
   const existing = await prisma.bigieCardCharge.findUnique({ where: { taskId_purpose: { taskId, purpose } } });

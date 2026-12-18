@@ -2,15 +2,14 @@ import { BigieIdentityDocumentKind, BigieIdDocumentType, HelperStatus, type Pris
 import { bigieDocumentUploadsEnabled, normalizeCountryCode } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { activePrivateStore, backupObjectKey, identityRetentionUntil, readPrivateSpacesConfig } from "./private-spaces.js";
 import {
-  BIGIE_IDENTITY_RETENTION_DAYS,
+  bigiePrivateStorageDriver,
   deleteBigiePrivateObject,
   parseBigieDocumentBuffer,
   readBigiePrivateObject,
   writeBigiePrivateObject
 } from "./private-storage.js";
-
-const RETENTION_MS = BIGIE_IDENTITY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const IDENTITY_DISABLE_VALUES = new Set(["off", "false", "disabled", "0", "no", "none"]);
 
 function deployedIdentityLane(): boolean {
@@ -190,7 +189,7 @@ export async function uploadIdentityDocument(
       contentType: stored.contentType,
       byteSize: stored.byteSize,
       sha256: stored.sha256,
-      retentionUntil: new Date(Date.now() + RETENTION_MS)
+      retentionUntil: identityRetentionUntil()
     }
   });
   for (const row of previous) {
@@ -285,7 +284,7 @@ export async function releasePublicProfilePhoto(
       reviewStatus: "VERIFIED",
       reviewedAt: new Date(),
       reviewedById: adminId,
-      retentionUntil: new Date(Date.now() + RETENTION_MS)
+      retentionUntil: identityRetentionUntil()
     }
   });
   return copy.objectKey;
@@ -402,6 +401,28 @@ export async function streamPublicProfilePhoto(helperUserId: string) {
     select: { contentType: true }
   });
   return { buffer, contentType: stored?.contentType ?? "image/jpeg" };
+}
+
+export async function sweepExpiredIdentityDocuments(now = new Date()): Promise<number> {
+  if ((process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT ?? "") !== "enabled") return 0;
+  const rows = await prisma.bigieIdentityDocument.findMany({
+    where: { deletedAt: null, retentionUntil: { lt: now } },
+    select: { id: true, objectKey: true }
+  });
+  const spaces = bigiePrivateStorageDriver() === "spaces";
+  let removed = 0;
+  for (const row of rows) {
+    await deleteBigiePrivateObject(row.objectKey);
+    if (spaces) {
+      const config = readPrivateSpacesConfig();
+      await activePrivateStore()
+        .delete({ bucket: config.backupBucket, key: backupObjectKey(row.objectKey) })
+        .catch(() => undefined);
+    }
+    await prisma.bigieIdentityDocument.update({ where: { id: row.id }, data: { deletedAt: now } });
+    removed += 1;
+  }
+  return removed;
 }
 
 export function presentIdentityForAdmin(profile: IdentityProfile, docs: Array<{ id: string; kind: string; reviewStatus: string; contentType: string; byteSize: number }>) {

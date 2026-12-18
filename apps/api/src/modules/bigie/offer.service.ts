@@ -974,7 +974,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
         helperId,
         taskId,
         revision: updated.revision,
-        created: false
+        created: false,
+        kind
       });
       return { offer: presentOffer(updated), created: false as const, notice: revisedNotice };
       }
@@ -1017,7 +1018,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
         helperId,
         taskId,
         revision: 1,
-        created: true
+        created: true,
+        kind
       });
       return { offer: presentOffer(created), created: true as const, notice: submittedNotice };
     });

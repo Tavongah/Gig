@@ -31,6 +31,23 @@ export const NOTIFICATION_OFFER_UPDATED_COPY =
 
 export const NOTIFICATION_OFFER_ACCEPTED_COPY = "A customer accepted your offer.";
 
+export const NOTIFICATION_COUNTEROFFER_COPY =
+  "A helper sent a different price. Open DUTS to review it. This alert has no address.";
+
+export const NOTIFICATION_REQUEST_AVAILABLE_COPY =
+  "A new delivery request is open. Open DUTS if you can offer. This alert has no address.";
+
+export const NOTIFICATION_DELIVERY_STATUS_COPY =
+  "A delivery status changed. Open DUTS for the update. This alert has no address.";
+
+export const NOTIFICATION_ORDER_STATUS_COPY =
+  "An order status changed. Open DUTS for the update. This alert has no address.";
+
+export const NOTIFICATION_APPLICATION_APPROVED_COPY = "Your Bigie application was approved. Open DUTS to continue.";
+
+export const NOTIFICATION_APPLICATION_CORRECTIONS_COPY =
+  "Your Bigie application needs corrections. Open DUTS to update it. This alert has no document details.";
+
 export const NOTIFICATION_DOCUMENT_CHECK_COPY =
   "A DUTS document check was updated. Upload is not legal verification.";
 

@@ -191,6 +191,11 @@ export async function startBigieTask(helperId: string, taskId: string) {
         mismatch();
       }
       await writeTaskAudit(tx, { actorId: helperId, action: "bigie.task.start", taskId, status: "IN_PROGRESS" });
+      await (await import("../notifications/participant-notify.js")).noticeDeliveryStatus(tx, {
+        recipientUserId: task.customerId,
+        taskId,
+        eventKey: `bigie.delivery.started.${taskId}`
+      });
       return { task: await helperView(tx, taskId) };
     },
     { timeout: 15000 }
@@ -231,6 +236,11 @@ export async function finishBigieTask(helperId: string, taskId: string) {
         taskId,
         status: "AWAITING_CUSTOMER_CONFIRMATION"
       });
+      await (await import("../notifications/participant-notify.js")).noticeDeliveryStatus(tx, {
+        recipientUserId: task.customerId,
+        taskId,
+        eventKey: `bigie.delivery.finished.${taskId}`
+      });
       return { task: await helperView(tx, taskId) };
     },
     { timeout: 15000 }
@@ -270,6 +280,13 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
       await markDeliveryCompleted(tx, taskId);
       const { noteDeliveryCompletedForPurchase } = await import("./purchase-settlement.service.js");
       await noteDeliveryCompletedForPurchase(tx, taskId);
+      if (task.acceptedHelperId) {
+        await (await import("../notifications/participant-notify.js")).noticeDeliveryStatus(tx, {
+          recipientUserId: task.acceptedHelperId,
+          taskId,
+          eventKey: `bigie.delivery.completed.${taskId}`
+        });
+      }
       return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
     },
     { timeout: 15000 }
@@ -397,6 +414,13 @@ export async function cancelBigieTask(customerId: string, taskId: string, reason
         data: { status: "CANCELLED", reservedWeightGrams: 0, reservedParcels: 0 }
       });
       await writeTaskAudit(tx, { actorId: customerId, action: "bigie.task.cancel", taskId, status: "CANCELLED" });
+      if (task.acceptedHelperId) {
+        await (await import("../notifications/participant-notify.js")).noticeDeliveryStatus(tx, {
+          recipientUserId: task.acceptedHelperId,
+          taskId,
+          eventKey: `bigie.delivery.cancelled.${taskId}`
+        });
+      }
       return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
     },
     { timeout: 15000 }

@@ -1426,6 +1426,18 @@ export async function syncCommerceOrderFromGig(gigId: string, gigStatus: GigStat
           data: { status: CommerceCheckoutStatus.DELIVERED, deliveredAt: new Date() }
         });
       }
+      if (checkout.customerId) {
+        try {
+          const { noticeOrderStatus } = await import("../notifications/participant-notify.js");
+          await noticeOrderStatus(prisma, {
+            recipientUserId: checkout.customerId,
+            orderId: checkout.id,
+            status: String(gigStatus)
+          });
+        } catch {
+          console.warn("[notify] order status enqueue failed");
+        }
+      }
       return;
     }
     if (gigStatus === GigStatus.WORKER_ASSIGNED || gigStatus === GigStatus.WORKER_SELECTED) {
@@ -1471,6 +1483,18 @@ export async function syncCommerceOrderFromGig(gigId: string, gigStatus: GigStat
           where: { id: checkout.id },
           data: { status: CommerceCheckoutStatus.CANCELLED, cancelledAt: new Date() }
         });
+      }
+    }
+    if (checkout.customerId) {
+      try {
+        const { noticeOrderStatus } = await import("../notifications/participant-notify.js");
+        await noticeOrderStatus(prisma, {
+          recipientUserId: checkout.customerId,
+          orderId: checkout.id,
+          status: String(gigStatus)
+        });
+      } catch {
+        console.warn("[notify] order status enqueue failed");
       }
     }
     return;
@@ -1523,6 +1547,14 @@ export async function syncCommerceOrderFromGig(gigId: string, gigStatus: GigStat
       ...(next === CommerceOrderStatus.CANCELLED ? { cancelledAt: new Date() } : {})
     }
   });
+  if (order.customerId) {
+    try {
+      const { noticeOrderStatus } = await import("../notifications/participant-notify.js");
+      await noticeOrderStatus(prisma, { recipientUserId: order.customerId, orderId: order.id, status: next });
+    } catch {
+      console.warn("[notify] order status enqueue failed");
+    }
+  }
 
   if (next === CommerceOrderStatus.COURIER_ASSIGNED && order.customerWhatsAppPhone) {
     if (hasFulfillmentNote(order.notes, FULFILLMENT_NOTE.COURIER_SEARCH_WAITING)) {

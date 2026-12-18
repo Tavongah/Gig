@@ -10,22 +10,45 @@ import {
   NOTIFICATION_CUSTODY_REPORTED_HANDOVER_COPY,
   NOTIFICATION_CUSTODY_UNCERTAIN_COPY,
   NOTIFICATION_DOCUMENT_CHECK_COPY,
+  NOTIFICATION_APPLICATION_APPROVED_COPY,
+  NOTIFICATION_APPLICATION_CORRECTIONS_COPY,
+  NOTIFICATION_COUNTEROFFER_COPY,
+  NOTIFICATION_DELIVERY_STATUS_COPY,
   NOTIFICATION_OFFER_ACCEPTED_COPY,
   NOTIFICATION_OFFER_COPY,
   NOTIFICATION_OFFER_UPDATED_COPY,
-  NOTIFICATION_PROBLEM_REPORTED_COPY
+  NOTIFICATION_ORDER_STATUS_COPY,
+  NOTIFICATION_PROBLEM_REPORTED_COPY,
+  NOTIFICATION_REQUEST_AVAILABLE_COPY
 } from "@gigflow/shared";
 import type { DbClient } from "./inbox.service.js";
 import { enqueueOutboxEvent, shouldBoundOfferPush as boundFromOutbox } from "./outbox.service.js";
 import { sendPushToUser } from "./push.service.js";
 
+export function recipientCanReceiveRequest(input: {
+  eligible: boolean;
+  pushEnabled: boolean;
+  socketConnected: boolean;
+}): boolean {
+  return input.eligible && (input.pushEnabled || input.socketConnected);
+}
+
+export function deliveryRequestNotice(): { type: string; title: string; body: string } {
+  return {
+    type: "BIGIE_REQUEST_AVAILABLE",
+    title: "New delivery request",
+    body: NOTIFICATION_REQUEST_AVAILABLE_COPY
+  };
+}
+
 export async function noticeOfferSubmitted(
   db: DbClient,
-  input: { customerId: string; helperId: string; taskId: string; revision: number; created: boolean }
+  input: { customerId: string; helperId: string; taskId: string; revision: number; created: boolean; kind?: string }
 ) {
-  const title = "Helper offer";
-  const body = input.created ? NOTIFICATION_OFFER_COPY : NOTIFICATION_OFFER_UPDATED_COPY;
-  const type = input.created ? "BIGIE_OFFER" : "BIGIE_OFFER_UPDATED";
+  const counter = input.kind === "COUNTER";
+  const title = counter ? "New counteroffer" : "Helper offer";
+  const body = counter ? NOTIFICATION_COUNTEROFFER_COPY : input.created ? NOTIFICATION_OFFER_COPY : NOTIFICATION_OFFER_UPDATED_COPY;
+  const type = counter ? "BIGIE_COUNTEROFFER" : input.created ? "BIGIE_OFFER" : "BIGIE_OFFER_UPDATED";
   const queued = await enqueueOutboxEvent(
     {
       eventKey: `bigie.offer.${input.taskId}.${input.helperId}.${input.revision}`,
@@ -125,6 +148,59 @@ export async function noticeProblemReported(
       title: "Problem reported",
       body: NOTIFICATION_PROBLEM_REPORTED_COPY,
       screen: "BigieChat"
+    },
+    db
+  );
+}
+
+export async function noticeDeliveryStatus(
+  db: DbClient,
+  input: { recipientUserId: string; taskId: string; eventKey: string }
+) {
+  return enqueueOutboxEvent(
+    {
+      eventKey: input.eventKey,
+      type: "BIGIE_DELIVERY_STATUS",
+      recipientUserId: input.recipientUserId,
+      taskId: input.taskId,
+      title: "Delivery update",
+      body: NOTIFICATION_DELIVERY_STATUS_COPY,
+      screen: "BigieChat"
+    },
+    db
+  );
+}
+
+export async function noticeOrderStatus(
+  db: DbClient,
+  input: { recipientUserId: string; orderId: string; status: string }
+) {
+  return enqueueOutboxEvent(
+    {
+      eventKey: `commerce.order.${input.orderId}.${input.status}`,
+      type: "ORDER_STATUS",
+      recipientUserId: input.recipientUserId,
+      title: "Order update",
+      body: NOTIFICATION_ORDER_STATUS_COPY,
+      screen: "Orders"
+    },
+    db
+  );
+}
+
+export async function noticeHelperDecision(
+  db: DbClient,
+  input: { helperUserId: string; profileId: string; decision: "approved" | "corrections" }
+) {
+  const approved = input.decision === "approved";
+  return enqueueOutboxEvent(
+    {
+      eventKey: `bigie.helper.${input.profileId}.${input.decision}`,
+      type: approved ? "BIGIE_APPLICATION_APPROVED" : "BIGIE_APPLICATION_CORRECTIONS",
+      recipientUserId: input.helperUserId,
+      title: approved ? "Application approved" : "Corrections needed",
+      body: approved ? NOTIFICATION_APPLICATION_APPROVED_COPY : NOTIFICATION_APPLICATION_CORRECTIONS_COPY,
+      screen: "HelperApply"
     },
     db
   );

@@ -581,6 +581,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       where: { id: task.id, customerId },
       include: taskInclude
     });
+    const { enqueueEligibleDeliveryRequest } = await import("./bigie-request-notify.js");
+    await enqueueEligibleDeliveryRequest(tx, updated);
     return {
       task: presentBigieTask(updated, true),
       secrets: { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin }
