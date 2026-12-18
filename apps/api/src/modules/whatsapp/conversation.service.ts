@@ -140,6 +140,10 @@ export type ConversationContext = {
   draftQuotedAt?: string;
   /** Delivery fee last shown to this customer. Confirmation authorizes only this exact fee. */
   presentedDeliveryFeeCents?: number;
+  /** Customer-confirmed Bigie delivery fee. Absent until they accept a suggestion or type an amount. */
+  proposedDeliveryFeeCents?: number;
+  suggestedDeliveryFeeCents?: number;
+  awaitingDeliveryFee?: boolean;
   /** Order total last shown to this customer. A later quote must match before payment. */
   presentedTotalCents?: number;
   /**

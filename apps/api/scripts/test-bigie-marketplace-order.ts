@@ -38,6 +38,18 @@ async function main() {
   assert.equal(tooSmall.ok, false);
   check("20 percent with a 50 cent minimum is representable and cannot exceed the fee");
 
+  const { whatsAppDeliveryFeePrompt, whatsAppDeliveryFeeReply } = await import("../src/modules/commerce/marketplace-delivery.service.js");
+  assert.equal(whatsAppDeliveryFeeReply("1", 300), 300);
+  assert.equal(whatsAppDeliveryFeeReply("8.00", 300), 800);
+  assert.equal(whatsAppDeliveryFeeReply("yes", 300), null);
+  const handler = readFileSync(resolve(here, "../src/modules/whatsapp/customer-handler.ts"), "utf8");
+  const checkout = readFileSync(resolve(here, "../../mobile/src/screens/commerce/CommerceCheckoutScreen.tsx"), "utf8");
+  assert.ok(handler.includes("awaitingDeliveryFee"));
+  assert.equal(handler.split("proposedDeliveryFeeCents: ctx.proposedDeliveryFeeCents").length, 3);
+  assert.ok(checkout.includes("DeliveryPriceOffer"));
+  assert.ok(whatsAppDeliveryFeePrompt(300).includes("Reply 1"));
+  check("mobile, web, and WhatsApp confirm a delivery fee before a Bigie task is created");
+
   const importsDir = resolve(here, "../src/modules/cross-border");
   for (const name of readdirSync(importsDir)) {
     if (!name.endsWith(".ts")) continue;
@@ -218,7 +230,23 @@ async function main() {
     const legacyReady = await merchantMarkReadyForPickup(merchant.id, legacy.id, { to() { return this; }, emit() { return this; } } as never);
     assert.ok(legacyReady.order.linkedDeliveryGigId);
     assert.equal(await prisma.bigieTask.count({ where: { commerceOrderId: legacy.id } }), 0);
-    check("WhatsApp and older checkouts keep a courier gig and do not turn the calculated fee into a Bigie price");
+    check("an omitted delivery fee still keeps a courier gig for an older checkout");
+
+    const whatsapp = await createConfirmedCommerceOrder({
+      customerId: customer.id,
+      merchantId: merchant.id,
+      lines,
+      deliveryLabel: "Belvedere, Harare",
+      deliveryLatitude: lat,
+      deliveryLongitude: lng,
+      paymentMethod: "CASH",
+      orderSource: "WHATSAPP",
+      proposedDeliveryFeeCents: 800
+    });
+    assert.equal(whatsapp.proposedDeliveryFeeCents, 800);
+    assert.equal(whatsapp.linkedDeliveryGigId, null);
+    assert.equal(await prisma.bigieTask.count({ where: { commerceOrderId: whatsapp.id } }), 1);
+    check("a confirmed WhatsApp delivery fee creates one Bigie task");
 
     await assert.rejects(
       createConfirmedCommerceOrder({

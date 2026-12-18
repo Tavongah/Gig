@@ -19,6 +19,12 @@ import {
   getCustomerActiveOrders,
   quoteBasketTotals
 } from "../commerce/order.service.js";
+import {
+  bigieMarketplaceOrdersEnabled,
+  marketplaceCheckoutGuidance,
+  whatsAppDeliveryFeePrompt,
+  whatsAppDeliveryFeeReply
+} from "../commerce/marketplace-delivery.service.js";
 import { quoteCart } from "../commerce/customer-commerce.service.js";
 import { acceptUnresolvedProductRequest, acceptUnresolvedTextRequest } from "../commerce/unresolved-checkout.service.js";
 import { proposeMerchantPriceForCheckout } from "../commerce/quote-proposal.service.js";
@@ -587,6 +593,9 @@ export async function handleCustomerWhatsAppMessage(
     ctx.draftQuotedAt = undefined;
     ctx.presentedDeliveryFeeCents = undefined;
     ctx.presentedTotalCents = undefined;
+    ctx.proposedDeliveryFeeCents = undefined;
+    ctx.suggestedDeliveryFeeCents = undefined;
+    ctx.awaitingDeliveryFee = false;
     setExpected(ctx, ctx.requestedItems?.length ? "READY_TO_ORDER" : "PRODUCT_TEXT");
     await updateConversation(conv.id, { state: WhatsAppConversationState.BUILDING_CART, context: ctx });
     await wa.sendText(phone, "That price list expired. Tell me what you need and I'll check today's prices.");
@@ -1779,6 +1788,9 @@ async function buildAndPresentQuote(
   ctx.previousMerchantId = basket.merchant.id;
   ctx.presentedDeliveryFeeCents = totals.deliveryFeeCents;
   ctx.presentedTotalCents = totals.totalCents;
+  ctx.proposedDeliveryFeeCents = undefined;
+  ctx.suggestedDeliveryFeeCents = undefined;
+  ctx.awaitingDeliveryFee = false;
   setExpected(ctx, "ORDER_CONFIRMATION");
 
   if (opts?.compact && !basket.switchedFromPreferred) {
@@ -1918,6 +1930,17 @@ async function handleOrderReviewDecision(
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
 
+  if (ctx.awaitingDeliveryFee) {
+    const cents = whatsAppDeliveryFeeReply(trimmed, ctx.suggestedDeliveryFeeCents ?? null);
+    if (cents == null) {
+      await wa.sendText(phone, whatsAppDeliveryFeePrompt(ctx.suggestedDeliveryFeeCents ?? null));
+      return { handled: true };
+    }
+    ctx.proposedDeliveryFeeCents = cents;
+    ctx.awaitingDeliveryFee = false;
+    return confirmDraftOrder(phone, customerId, convId, ctx);
+  }
+
   const isConfirm =
     isReviewButton(buttonId, "confirm") ||
     trimmed === "1" ||
@@ -2020,6 +2043,9 @@ async function confirmDraftOrder(
     ctx.draftQuotedAt = undefined;
     ctx.presentedDeliveryFeeCents = undefined;
     ctx.presentedTotalCents = undefined;
+    ctx.proposedDeliveryFeeCents = undefined;
+    ctx.suggestedDeliveryFeeCents = undefined;
+    ctx.awaitingDeliveryFee = false;
     await updateConversation(convId, { state: WhatsAppConversationState.BUILDING_CART, context: ctx });
     await wa.sendText(phone, "Those prices expired. Tell me what you need and I'll check again.");
     return { handled: true };
@@ -2044,6 +2070,26 @@ async function confirmDraftOrder(
     totals = priced.totals;
   } catch (error) {
     return handleOrderCreateError(phone, customerId, convId, ctx, error);
+  }
+
+  if (bigieMarketplaceOrdersEnabled() && ctx.proposedDeliveryFeeCents == null) {
+    const guidance = await marketplaceCheckoutGuidance({
+      merchantId: ctx.merchantId,
+      deliveryLabel: ctx.originalTypedAddress || ctx.deliveryLabel || "",
+      deliveryLat: ctx.deliveryLat,
+      deliveryLng: ctx.deliveryLng,
+      subtotalCents: totals.subtotalCents
+    });
+    const suggestion = guidance?.guidance.suggestionCents ?? null;
+    ctx.suggestedDeliveryFeeCents = suggestion ?? undefined;
+    ctx.awaitingDeliveryFee = true;
+    setExpected(ctx, "ORDER_CONFIRMATION");
+    await updateConversation(convId, {
+      state: WhatsAppConversationState.AWAITING_ORDER_CONFIRMATION,
+      context: ctx
+    });
+    await wa.sendText(phone, whatsAppDeliveryFeePrompt(suggestion));
+    return { handled: true };
   }
 
   ctx.paymentPhase = "SELECT_METHOD";
@@ -2277,7 +2323,8 @@ async function finalizeCashPayment(
       customerWhatsAppPhone: phone,
       paymentMethod: CommercePaymentMethod.CASH,
       orderSource: OrderSource.WHATSAPP,
-      presented: presentedQuote(ctx)
+      presented: presentedQuote(ctx),
+      proposedDeliveryFeeCents: ctx.proposedDeliveryFeeCents
     });
 
     ctx.activeOrderId = order.id;
@@ -2392,7 +2439,8 @@ async function startMobileMoneyWithPayerPhone(
         customerWhatsAppPhone: phone,
         paymentMethod: method,
         orderSource: OrderSource.WHATSAPP,
-        presented: presentedQuote(ctx)
+        presented: presentedQuote(ctx),
+        proposedDeliveryFeeCents: ctx.proposedDeliveryFeeCents
       });
       orderId = order.id;
       ctx.draftLines = undefined;

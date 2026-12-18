@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { CommerceOrderStatus, type CommerceCheckout, type CommerceOrder } from "@prisma/client";
-import { classifyDeliveryReach, deliveryPriceGuidance, distanceKmBetween, parseBigieOfferCents, type PriceGuidance } from "@gigflow/shared";
+import { classifyDeliveryReach, deliveryPriceGuidance, distanceKmBetween, formatBigieUsd, parseBigieOfferCents, parseBigieUsdToCents, type PriceGuidance } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { issueBigiePins } from "../bigie/bigie-pins.js";
@@ -39,6 +39,21 @@ type ItemLine = { productNameSnapshot: string; quantity: number };
 export function explicitProposedDeliveryFee(value: unknown): number | null {
   if (!bigieMarketplaceOrdersEnabled()) return null;
   return parseBigieOfferCents(value);
+}
+
+/** Reply 1 accepts the suggestion. Any other reply must be a dollar amount. */
+export function whatsAppDeliveryFeeReply(text: string, suggestionCents: number | null): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "1" && suggestionCents != null && suggestionCents > 0) return suggestionCents;
+  return parseBigieUsdToCents(trimmed);
+}
+
+export function whatsAppDeliveryFeePrompt(suggestionCents: number | null): string {
+  if (suggestionCents == null) {
+    return "Confirm the delivery fee before this order is placed. Send an amount such as 3.00.";
+  }
+  const amount = formatBigieUsd(suggestionCents);
+  return `Confirm the delivery fee before this order is placed.\nSuggested fee: ${amount}.\nReply 1 to use ${amount}, or send your own amount such as 5.00.`;
 }
 
 function finite(value: unknown): number | null {

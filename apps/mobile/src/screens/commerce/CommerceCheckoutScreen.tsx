@@ -261,15 +261,24 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
     : null;
   const placing = checkoutMut.isPending;
   const ready = Boolean(quote) && !prepQuery.isFetching && !placing;
-  const shownTotal = updatedTotals?.totalCents ?? quote?.totalCents;
+  const negotiatedCheckout = quote?.marketplaceDelivery?.enabled === true;
+  const shownTotal = negotiatedCheckout
+    ? proposedCents != null && quote
+      ? quote.subtotalCents + proposedCents + quote.serviceFeeCents
+      : null
+    : updatedTotals?.totalCents ?? quote?.totalCents;
   const placeLabel =
     quote && shownTotal != null
       ? placing
         ? "Placing order…"
-        : updatedTotals
-          ? `CONFIRM TOTAL • ${moneyLabel(updatedTotals.totalCents)}`
-          : `PLACE ORDER • ${moneyLabel(shownTotal)}`
-      : "PLACE ORDER";
+        : negotiatedCheckout
+          ? `PLACE ORDER • ${moneyLabel(shownTotal)}`
+          : updatedTotals
+            ? `CONFIRM TOTAL • ${moneyLabel(updatedTotals.totalCents)}`
+            : `PLACE ORDER • ${moneyLabel(shownTotal)}`
+      : negotiatedCheckout
+        ? "CONFIRM DELIVERY FEE"
+        : "PLACE ORDER";
 
   return (
     <View className="flex-1 bg-background">
