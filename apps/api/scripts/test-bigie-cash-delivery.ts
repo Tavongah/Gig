@@ -59,7 +59,8 @@ async function main() {
   const email = readFileSync(resolve(here, "../src/lib/email.ts"), "utf8");
   assert.ok(deploy.includes('env.NODE_ENV !== "production"'));
   assert.ok(deploy.includes("production phone verification redaction is missing"));
-  assert.ok(deploy.includes("trap rollback ERR"));
+  assert.ok(deploy.includes("trap on_error ERR"));
+  assert.ok(deploy.includes("KNOWN_ROLLBACK_TAG"));
   assert.ok(workflow.includes("production phone verification redaction is missing"));
   assert.ok(verification.includes('env.NODE_ENV !== "production"'));
   assert.ok(email.includes('env.NODE_ENV !== "production"'));
