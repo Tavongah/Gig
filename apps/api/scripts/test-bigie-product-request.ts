@@ -185,19 +185,26 @@ async function main() {
       parcelSize: "SMALL",
       weightBand: "LIGHT",
       itemCategory: "PACKAGE",
-      customerOfferCents: 40,
+      customerOfferCents: 100,
       location: { label: "Avondale", area: "Avondale", city: "Harare", country: "ZW" },
       destination: { label: "Belvedere", area: "Belvedere", city: "Harare", country: "ZW" }
     });
     await confirmBigieTask(customer.id, feeDraft.id);
-    const offer = await submitBigieOffer(walker.id, feeDraft.id, {
-      amountCents: 40,
-      currency: "usd",
-      transportMethod: "WALKER",
-      kind: "MATCH",
-      coverageConfirmed: true,
-      arrangementsAccepted: true
+    await prisma.bigieTask.update({ where: { id: feeDraft.id }, data: { customerOfferCents: 40 } });
+    const historical = await prisma.bigieOffer.create({
+      data: {
+        taskId: feeDraft.id,
+        helperId: walker.id,
+        amountCents: 40,
+        currency: "usd",
+        status: "PROPOSED",
+        transportMethod: "WALKER",
+        kind: "MATCH",
+        acceptedPickupArrangement: "HOME",
+        acceptedDeliveryArrangement: "HOME"
+      }
     });
+    const offer = { offer: historical };
     assert.equal(offer.offer.acceptedPickupArrangement, "HOME");
     assert.equal(offer.offer.acceptedDeliveryArrangement, "HOME");
     const drafted = await createDraftPolicy(customer.id, {
@@ -217,7 +224,7 @@ async function main() {
         offerId: offer.offer.id,
         amountCents: 40,
         currency: "usd",
-        expectedRevision: offer.offer.revision,
+        expectedRevision: offer.offer.revision ?? 1,
         transportMethod: "WALKER",
         arrangementsAccepted: true
       }),

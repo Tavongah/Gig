@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { CommerceOrderStatus, type CommerceCheckout, type CommerceOrder } from "@prisma/client";
-import { classifyDeliveryReach, deliveryPriceGuidance, distanceKmBetween, formatBigieUsd, parseBigieOfferCents, parseBigieUsdToCents, type PriceGuidance } from "@gigflow/shared";
+import { classifyDeliveryReach, deliveryPriceGuidance, distanceKmBetween, formatBigieUsd, type PriceGuidance } from "@gigflow/shared";
+import { configuredMinDeliveryFeeCents, parseConfiguredNewDeliveryFeeCents, parseConfiguredNewDeliveryUsdToCents } from "../bigie/min-delivery-fee.js";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { issueBigiePins } from "../bigie/bigie-pins.js";
@@ -38,21 +39,24 @@ type ItemLine = { productNameSnapshot: string; quantity: number };
 
 export function explicitProposedDeliveryFee(value: unknown): number | null {
   if (!bigieMarketplaceOrdersEnabled()) return null;
-  return parseBigieOfferCents(value);
+  return parseConfiguredNewDeliveryFeeCents(value);
 }
 
 /** Reply 1 accepts the suggestion. Any other reply must be a dollar amount. */
 export function whatsAppDeliveryFeeReply(text: string, suggestionCents: number | null): number | null {
   const trimmed = text.trim();
-  if (trimmed === "1" && suggestionCents != null && suggestionCents > 0) return suggestionCents;
-  return parseBigieUsdToCents(trimmed);
+  const minCents = configuredMinDeliveryFeeCents();
+  if (trimmed === "1" && suggestionCents != null && suggestionCents >= minCents) return suggestionCents;
+  return parseConfiguredNewDeliveryUsdToCents(trimmed);
 }
 
 export function whatsAppDeliveryFeePrompt(suggestionCents: number | null): string {
-  if (suggestionCents == null) {
-    return "Confirm the delivery fee before this order is placed. Send an amount such as 3.00.";
+  const minCents = configuredMinDeliveryFeeCents();
+  const suggestion = suggestionCents != null && suggestionCents >= minCents ? suggestionCents : null;
+  if (suggestion == null) {
+    return `Confirm the delivery fee before this order is placed. Send an amount of at least ${formatBigieUsd(minCents)}.`;
   }
-  const amount = formatBigieUsd(suggestionCents);
+  const amount = formatBigieUsd(suggestion);
   return `Confirm the delivery fee before this order is placed.\nSuggested fee: ${amount}.\nReply 1 to use ${amount}, or send your own amount such as 5.00.`;
 }
 

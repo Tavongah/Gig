@@ -41,6 +41,7 @@ async function main() {
   const { whatsAppDeliveryFeePrompt, whatsAppDeliveryFeeReply } = await import("../src/modules/commerce/marketplace-delivery.service.js");
   assert.equal(whatsAppDeliveryFeeReply("1", 300), 300);
   assert.equal(whatsAppDeliveryFeeReply("8.00", 300), 800);
+  assert.equal(whatsAppDeliveryFeeReply("0.50", 300), null);
   assert.equal(whatsAppDeliveryFeeReply("yes", 300), null);
   const handler = readFileSync(resolve(here, "../src/modules/whatsapp/customer-handler.ts"), "utf8");
   const checkout = readFileSync(resolve(here, "../../mobile/src/screens/commerce/CommerceCheckoutScreen.tsx"), "utf8");

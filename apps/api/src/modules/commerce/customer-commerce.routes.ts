@@ -37,6 +37,7 @@ import { logDutsFlow } from "../../lib/flow-log.js";
 import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
 import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
+import { configuredMinDeliveryFeeCents } from "../bigie/min-delivery-fee.js";
 
 const geoQuery = z
   .object({
@@ -128,6 +129,7 @@ customerCommerceRouter.get("/public-config", optionalAuth, (req, res) => {
     unlistedItemRequestEnabled: parseUnlistedItemRequestEnabled(process.env.UNLISTED_ITEM_REQUEST_ENABLED),
     productFlavorOptionsEnabled: parseProductFlavorOptionsEnabled(process.env.PRODUCT_FLAVOR_OPTIONS_ENABLED),
     unlistedItemCodEnabled: parseUnlistedItemCodEnabled(process.env.UNLISTED_ITEM_COD_ENABLED),
+    minDeliveryFeeCents: configuredMinDeliveryFeeCents(),
     bigieEnabled,
     bigieAccess: publicCustomers ? "public" : "pilot",
     bigiePublicCustomers: publicCustomers,
@@ -488,7 +490,7 @@ const checkoutSchema = z.object({
   customerPhone: z.string().min(7).max(24).optional(),
   confirmFeeCents: z.number().int().nonnegative().optional(),
   confirmTotalCents: z.number().int().nonnegative().optional(),
-  proposedDeliveryFeeCents: z.number().int().positive().optional(),
+  proposedDeliveryFeeCents: z.number().int().min(1).optional(),
   idempotencyKey: z.string().trim().min(8).max(80).optional(),
   lines: z
     .array(

@@ -8,6 +8,7 @@ import {
   bigieOfferPricePosition,
   parseBigieContactNumber,
   parseBigieOfferCents,
+  parseNewDeliveryFeeCents,
   bigiePublicTextOrNull,
   BIGIE_CONFIRMED_COPY,
   BIGIE_HANDLING_UNSAFE,
@@ -20,6 +21,7 @@ import {
   classifyDeliveryReach
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
+import { configuredMinDeliveryFeeCents } from "./min-delivery-fee.js";
 import { assertApprovedInternationalCorridor, assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
 import { issueBigiePins } from "./bigie-pins.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
@@ -352,8 +354,14 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     if (patch.preferredMethod !== undefined) data.preferredMethod = patch.preferredMethod;
     if (patch.recommendTransport !== undefined) data.recommendTransport = patch.recommendTransport;
     if (patch.customerOfferCents !== undefined) {
-      const cents = parseBigieOfferCents(patch.customerOfferCents);
-      if (cents == null) throw new AppError("Enter how much you would like to pay.", 400, "INVALID_AMOUNT");
+      const cents = parseNewDeliveryFeeCents(patch.customerOfferCents, configuredMinDeliveryFeeCents());
+      if (cents == null) {
+        throw new AppError(
+          `Enter a delivery fee of at least $${(configuredMinDeliveryFeeCents() / 100).toFixed(2)}.`,
+          400,
+          "INVALID_AMOUNT"
+        );
+      }
       data.customerOfferCents = cents;
     }
     if (patch.parcelQuantity !== undefined) data.parcelQuantity = patch.parcelQuantity;
@@ -488,6 +496,13 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     const scope = classifyStoredBigieTask(task);
     if (!scope.ok) throw new AppError(scope.message, 400, scope.code);
     if (!verdict.ok) throw new AppError(verdict.message, 400, verdict.code);
+    if (parseNewDeliveryFeeCents(task.customerOfferCents, configuredMinDeliveryFeeCents()) == null) {
+      throw new AppError(
+        `Enter a delivery fee of at least $${(configuredMinDeliveryFeeCents() / 100).toFixed(2)}.`,
+        400,
+        "INVALID_AMOUNT"
+      );
+    }
     if (scope.scope === "INTERNATIONAL") {
       if (task.crossBorderAcknowledged !== true) {
         throw new AppError(

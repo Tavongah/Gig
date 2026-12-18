@@ -75,8 +75,10 @@ export const BIGIE_PRICE_INVALID = "Enter a dollar amount like 5.00. Zero, negat
 export const BIGIE_OFFER_CHANGED_COPY = "This offer has changed. Please review the updated price before accepting.";
 export const BIGIE_LEGACY_PRICE_COPY =
   "This request was created before customer pricing and cannot receive bids. You can cancel it if it is still open.";
-/** One cent. No higher pilot minimum is configured. */
+/** One cent. Historical offers and stored amounts stay readable at this floor. */
 export const BIGIE_MIN_OFFER_CENTS = 1;
+/** Default floor for new delivery proposals and counteroffers. Configurable in production. */
+export const BIGIE_DEFAULT_MIN_DELIVERY_FEE_CENTS = 100;
 export const BIGIE_OFFER_ACCEPTED_COPY = "You accepted this offer. The helper has not started.";
 export const BIGIE_HELPER_SELECTED_COPY = "Your helper has been selected. They'll let you know when they start.";
 export const BIGIE_IN_PROGRESS_COPY = "Your helper is working on your request.";
@@ -808,6 +810,33 @@ export function parseBigieUsdToCents(value: string): number | null {
   return Number(cents);
 }
 
+/** Parse a configured new-delivery minimum. Invalid values fall back to $1.00. */
+export function parseMinDeliveryFeeCents(raw?: string | number | null): number {
+  const n = typeof raw === "number" ? raw : Number(typeof raw === "string" ? raw.trim() : raw);
+  if (Number.isSafeInteger(n) && n >= BIGIE_MIN_OFFER_CENTS && n <= BIGIE_MAX_OFFER_CENTS) return n;
+  return BIGIE_DEFAULT_MIN_DELIVERY_FEE_CENTS;
+}
+
+/** New proposals and counteroffers only. Historical stored amounts still use parseBigieOfferCents. */
+export function parseNewDeliveryFeeCents(
+  value: unknown,
+  minCents: number = BIGIE_DEFAULT_MIN_DELIVERY_FEE_CENTS
+): number | null {
+  const cents = parseBigieOfferCents(value);
+  if (cents == null || cents < parseMinDeliveryFeeCents(minCents)) return null;
+  return cents;
+}
+
+/** Typed dollars for a new delivery proposal or counteroffer. Product budgets keep parseBigieUsdToCents. */
+export function parseNewDeliveryUsdToCents(
+  value: string,
+  minCents: number = BIGIE_DEFAULT_MIN_DELIVERY_FEE_CENTS
+): number | null {
+  const cents = parseBigieUsdToCents(value);
+  if (cents == null || cents < parseMinDeliveryFeeCents(minCents)) return null;
+  return cents;
+}
+
 /** Display cents without using a floating price as the stored value. */
 export function formatBigieUsd(cents: number): string {
   const negative = cents < 0;
@@ -1438,7 +1467,7 @@ export function applyBigieInput(
   }
 
   if (state.step === "price") {
-    const cents = parseBigieUsdToCents(text);
+    const cents = parseNewDeliveryUsdToCents(text);
     if (cents == null) {
       const customer = customerLine(state.step, text || "…", null);
       const reply = scriptLine(state.step, BIGIE_PRICE_INVALID);

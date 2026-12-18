@@ -475,6 +475,19 @@ function centsOrThrow(value: unknown) {
   return amountCents;
 }
 
+async function newOfferCentsOrThrow(value: unknown) {
+  const { configuredMinDeliveryFeeCents, parseConfiguredNewDeliveryFeeCents } = await import("./min-delivery-fee.js");
+  const amountCents = parseConfiguredNewDeliveryFeeCents(value);
+  if (amountCents == null) {
+    throw new AppError(
+      `Enter a delivery fee of at least $${(configuredMinDeliveryFeeCents() / 100).toFixed(2)}.`,
+      400,
+      "INVALID_AMOUNT"
+    );
+  }
+  return amountCents;
+}
+
 async function writeOfferAudit(
   tx: Prisma.TransactionClient,
   input: { actorId: string;       action: string;
@@ -775,7 +788,7 @@ async function existingProposed(taskId: string, helperId: string) {
 
 export async function submitBigieOffer(helperId: string, taskId: string, input: BigieOfferCreateInput) {
   await requireApprovedHelper(helperId);
-  const amountCents = centsOrThrow(input.amountCents);
+  const amountCents = await newOfferCentsOrThrow(input.amountCents);
   const currency = currencyOrThrow(input.currency);
 
   try {

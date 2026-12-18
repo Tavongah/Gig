@@ -469,6 +469,11 @@ async function dbSuite() {
   mock.clear();
   await send(customerPhone, { text: "1" });
   body = lastBody(customerPhone);
+  if (/Confirm the delivery fee/i.test(body)) {
+    mock.clear();
+    await send(customerPhone, { text: "1" });
+    body = lastBody(customerPhone);
+  }
   assert.match(body, /Choose payment/i);
   assert.doesNotMatch(body, /Did you mean/i);
   pass("F");
@@ -584,6 +589,9 @@ async function dbSuite() {
     await send(phoneEco, { location: { latitude: lat, longitude: lng, name: "Highfield" } });
   }
   await send(phoneEco, { text: "1" });
+  if (/Confirm the delivery fee/i.test(lastBody(phoneEco))) {
+    await send(phoneEco, { text: "1" });
+  }
   mock.clear();
   await send(phoneEco, { text: "1" });
   body = lastBody(phoneEco);

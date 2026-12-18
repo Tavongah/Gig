@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { formatBigieUsd, guidanceChoices, parseBigieUsdToCents, type PriceGuidance } from "@gigflow/shared";
+import { formatBigieUsd, guidanceChoices, parseNewDeliveryUsdToCents, type PriceGuidance } from "@gigflow/shared";
 import { DUTS } from "../../lib/theme";
 import { AppButton } from "../AppButton";
 
@@ -15,7 +15,7 @@ export function DeliveryPriceOffer({ guidance, disabled = false, onConfirm }: Pr
   const [selected, setSelected] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
   const choices = guidance ? guidanceChoices(guidance) : [];
-  const typed = custom.trim() ? parseBigieUsdToCents(custom) : null;
+  const typed = custom.trim() ? parseNewDeliveryUsdToCents(custom) : null;
   const amount = typed ?? selected;
   const range =
     guidance?.rangeLowCents != null && guidance.rangeHighCents != null
@@ -65,7 +65,7 @@ export function DeliveryPriceOffer({ guidance, disabled = false, onConfirm }: Pr
         className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
       />
       {custom.trim() && typed == null ? (
-        <Text className="text-sm leading-5 text-muted">Enter a dollar amount like 5.00.</Text>
+        <Text className="text-sm leading-5 text-muted">Enter a delivery fee of at least $1.00.</Text>
       ) : null}
       <AppButton
         label={amount != null ? `Offer ${formatBigieUsd(amount)}` : "Offer this amount"}

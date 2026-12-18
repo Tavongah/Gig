@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents } from "@gigflow/shared";
+import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents, parseNewDeliveryUsdToCents } from "@gigflow/shared";
 import { AppButton } from "../../components/AppButton";
 import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
 import { DUTS } from "../../lib/theme";
@@ -404,7 +404,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                 guidance={guidance}
                 disabled={busy}
                 onConfirm={(amount) => {
-                  const cents = parseBigieUsdToCents(amount);
+                  const cents = parseNewDeliveryUsdToCents(amount);
                   if (cents != null) setFeeCents(cents);
                 }}
               />

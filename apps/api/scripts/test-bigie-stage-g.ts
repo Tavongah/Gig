@@ -34,7 +34,9 @@ import {
   createBigieConversation,
   detectBigieRefusal,
   formatBigieUsd,
-  parseBigieUsdToCents
+  parseBigieUsdToCents,
+  parseNewDeliveryFeeCents,
+  parseNewDeliveryUsdToCents
 } from "@gigflow/shared";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +52,10 @@ function check(name: string) {
 
 assert.equal(BIGIE_MIN_OFFER_CENTS, 1);
 assert.equal(BIGIE_MAX_OFFER_CENTS, 10_000_000);
+assert.equal(parseBigieUsdToCents("0.50"), 50);
+assert.equal(parseNewDeliveryUsdToCents("0.50"), null);
+assert.equal(parseNewDeliveryUsdToCents("1.00"), 100);
+assert.equal(parseNewDeliveryFeeCents(50), null);
 assert.equal(parseBigieUsdToCents("5.00"), 500);
 assert.equal(parseBigieUsdToCents("$5.50"), 550);
 assert.equal(parseBigieUsdToCents("0"), null);
@@ -210,7 +216,9 @@ async function main() {
     await prisma.helperProfile.createMany({
       data: helpers.map((user) => ({
         userId: user.id,
-        status: user.id === suspendedHelper.id ? ("SUSPENDED" as const) : ("APPROVED" as const)
+        status: user.id === suspendedHelper.id ? ("SUSPENDED" as const) : ("APPROVED" as const),
+        identityVerifiedAt: new Date(),
+        dateOfBirth: new Date("1990-01-01T00:00:00.000Z")
       }))
     });
     const profiles = await prisma.helperProfile.findMany({ where: { userId: { in: helpers.map((user) => user.id) } } });

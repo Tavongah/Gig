@@ -13,7 +13,7 @@ import { useShopLocationStore } from "../../stores/shop-location.store";
 import { cartLineKey, useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { applyMerchantCatalogCart, toCheckoutLine } from "../../lib/storefront-cart";
 import { useDesiredBasketStore } from "../../stores/desired-basket.store";
-import { formatFlavorCustomerLine, parseBigieUsdToCents, resolveCustomerPrimaryMerchant } from "@gigflow/shared";
+import { formatFlavorCustomerLine, parseNewDeliveryUsdToCents, resolveCustomerPrimaryMerchant } from "@gigflow/shared";
 import { SellerPilotCheckout } from "./SellerPilotCheckout";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CommerceCheckout">;
@@ -358,7 +358,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
               guidance={quote.marketplaceDelivery.guidance}
               disabled={placing}
               onConfirm={(amount) => {
-                const cents = parseBigieUsdToCents(amount);
+                const cents = parseNewDeliveryUsdToCents(amount);
                 if (cents != null) setProposedCents(cents);
               }}
             />
