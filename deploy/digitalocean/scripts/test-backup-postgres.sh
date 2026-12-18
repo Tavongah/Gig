@@ -118,6 +118,9 @@ run_backup() {
       GIGFLOW_BACKUP_DIR="$backup_dir" \
       GIGFLOW_BACKUP_STATE_DIR="$state_dir" \
       GIGFLOW_BACKUP_EXTRA_PATH="$extra" \
+      GIGFLOW_BACKUP_ENV_FILE="${6:-}" \
+      GIGFLOW_BACKUP_REQUIRE_DEDICATED="${7:-}" \
+      GIGFLOW_BACKUP_REQUIRE_OFFSITE="${8:-}" \
       BACKUP_RETENTION_DAYS="$retention" \
       /usr/bin/bash "$BACKUP_SH"
   )
@@ -276,6 +279,66 @@ grep -q '^offsite=uploaded$' "$up_state/backup.status"
 [[ -s "$(find "$up_dir" -maxdepth 1 -type f -name 'gigflow_*.sql.gz' -print -quit)" ]] \
   || fail "local backup deleted after upload"
 pass "Spaces upload keeps local backup"
+
+# Dedicated backup credentials win, and they must not be the application bucket.
+app_secret="app-secret-do-not-log"
+backup_secret="backup-secret-do-not-log"
+write_env "$WORK/split.env" \
+  "POSTGRES_USER=gigflow" \
+  "POSTGRES_DB=gigflow" \
+  "SPACES_BUCKET=app-bucket" \
+  "SPACES_ACCESS_KEY_ID=app-key" \
+  "SPACES_SECRET_ACCESS_KEY=$app_secret" \
+  "SPACES_ENDPOINT=https://nyc3.example.invalid" \
+  "SPACES_REGION=nyc3"
+write_env "$WORK/backup.spaces.env" \
+  "BACKUP_SPACES_BUCKET=backup-bucket" \
+  "BACKUP_SPACES_ACCESS_KEY_ID=backup-key" \
+  "BACKUP_SPACES_SECRET_ACCESS_KEY=$backup_secret" \
+  "BACKUP_SPACES_ENDPOINT=https://sfo3.example.invalid" \
+  "BACKUP_SPACES_REGION=sfo3"
+split_bin="$WORK/bin-split"
+split_dir="$WORK/backups-split"
+split_state="$WORK/state-split"
+make_docker "$split_bin" ok
+cat > "$split_bin/aws" <<EOF
+#!/usr/bin/env bash
+if [[ "\${AWS_SECRET_ACCESS_KEY:-}" != "$backup_secret" ]]; then
+  exit 3
+fi
+exit 0
+EOF
+chmod 700 "$split_bin/aws"
+run_backup "$split_bin" "$WORK/split.env" "$split_dir" "$split_state" 14 \
+  "$WORK/backup.spaces.env" yes yes
+grep -q '^offsite=uploaded$' "$split_state/backup.status"
+if grep -R -F "$app_secret" "$split_state" "$split_dir" >/dev/null 2>&1; then
+  fail "application secret was written during dedicated upload"
+fi
+if grep -R -F "$backup_secret" "$split_state" "$split_dir" >/dev/null 2>&1; then
+  fail "backup secret was written during dedicated upload"
+fi
+pass "dedicated backup credentials stay separate"
+
+mixed_bin="$WORK/bin-mixed"
+mixed_dir="$WORK/backups-mixed"
+mixed_state="$WORK/state-mixed"
+make_docker "$mixed_bin" ok
+cat > "$mixed_bin/aws" <<'EOF'
+#!/usr/bin/env bash
+exit 9
+EOF
+chmod 700 "$mixed_bin/aws"
+set +e
+run_backup "$mixed_bin" "$WORK/spaces.env" "$mixed_dir" "$mixed_state" 14 "" yes yes
+mixed_rc=$?
+set -e
+[[ "$mixed_rc" -ne 0 ]] || fail "shared application credentials were accepted for a deploy backup"
+grep -q '^offsite=failed$' "$mixed_state/backup.status"
+grep -q 'backup-credentials-not-separate' "$mixed_state/backup.status"
+[[ -s "$(find "$mixed_dir" -maxdepth 1 -type f -name 'gigflow_*.sql.gz' -print -quit)" ]] \
+  || fail "local backup missing when dedicated credentials were required"
+pass "deploy backup refuses application Spaces credentials"
 
 # A second run while the lock is held must not start another dump.
 # The stub reports the lock as busy. Production uses /usr/bin/flock on the fd.

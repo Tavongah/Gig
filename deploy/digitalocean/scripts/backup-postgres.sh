@@ -137,21 +137,61 @@ chmod 600 "$FILE" || true
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'gigflow_*.sql.gz' \
   ! -name "$(basename "$FILE")" -mtime +"$RETENTION_DAYS" -delete
 
+choose_upload_target() {
+  UPLOAD_BUCKET=""
+  UPLOAD_KEY=""
+  UPLOAD_SECRET=""
+  UPLOAD_ENDPOINT=""
+  UPLOAD_REGION=""
+  UPLOAD_SOURCE=""
+  local backup_env="${GIGFLOW_BACKUP_ENV_FILE:-$STATE_DIR/backup.spaces.env}"
+  if [[ -f "$backup_env" ]]; then
+    # shellcheck disable=SC1090
+    source "$backup_env"
+  fi
+  if [[ -n "${BACKUP_SPACES_BUCKET:-}${BACKUP_SPACES_REGION:-}${BACKUP_SPACES_ENDPOINT:-}${BACKUP_SPACES_ACCESS_KEY_ID:-}${BACKUP_SPACES_SECRET_ACCESS_KEY:-}" ]]; then
+    if [[ -n "${BACKUP_SPACES_BUCKET:-}" && -n "${BACKUP_SPACES_REGION:-}" && -n "${BACKUP_SPACES_ENDPOINT:-}" && -n "${BACKUP_SPACES_ACCESS_KEY_ID:-}" && -n "${BACKUP_SPACES_SECRET_ACCESS_KEY:-}" ]]; then
+      UPLOAD_BUCKET="$BACKUP_SPACES_BUCKET"
+      UPLOAD_KEY="$BACKUP_SPACES_ACCESS_KEY_ID"
+      UPLOAD_SECRET="$BACKUP_SPACES_SECRET_ACCESS_KEY"
+      UPLOAD_ENDPOINT="$BACKUP_SPACES_ENDPOINT"
+      UPLOAD_REGION="$BACKUP_SPACES_REGION"
+      UPLOAD_SOURCE="dedicated"
+    else
+      UPLOAD_SOURCE="incomplete"
+    fi
+    return
+  fi
+  if [[ -n "${SPACES_BUCKET:-}" && -n "${SPACES_ACCESS_KEY_ID:-}" && -n "${SPACES_SECRET_ACCESS_KEY:-}" ]]; then
+    UPLOAD_BUCKET="$SPACES_BUCKET"
+    UPLOAD_KEY="$SPACES_ACCESS_KEY_ID"
+    UPLOAD_SECRET="$SPACES_SECRET_ACCESS_KEY"
+    UPLOAD_ENDPOINT="${SPACES_ENDPOINT:-https://nyc3.digitaloceanspaces.com}"
+    UPLOAD_REGION="${SPACES_REGION:-nyc3}"
+    UPLOAD_SOURCE="application"
+  fi
+}
+
+choose_upload_target
 offsite="disabled"
 detail="spaces-not-configured"
-if [[ -n "${SPACES_BUCKET:-}" && -n "${SPACES_ACCESS_KEY_ID:-}" && -n "${SPACES_SECRET_ACCESS_KEY:-}" ]]; then
+if [[ "${GIGFLOW_BACKUP_REQUIRE_DEDICATED:-}" == "yes" ]]; then
+  if [[ "$UPLOAD_SOURCE" != "dedicated" || -z "${SPACES_BUCKET:-}" || "$UPLOAD_BUCKET" == "$SPACES_BUCKET" ]]; then
+    offsite="failed"
+    detail="backup-credentials-not-separate"
+  fi
+fi
+if [[ "$offsite" != "failed" && -n "$UPLOAD_BUCKET" && -n "$UPLOAD_KEY" && -n "$UPLOAD_SECRET" ]]; then
   if ! command -v aws >/dev/null 2>&1; then
     offsite="skipped"
     detail="aws-cli-missing"
     log_line "Spaces upload skipped: aws CLI is not installed; local backup kept"
   else
-    ENDPOINT="${SPACES_ENDPOINT:-https://nyc3.digitaloceanspaces.com}"
-    REGION="${SPACES_REGION:-nyc3}"
     KEY="backups/postgres/$(basename "$FILE")"
-    if AWS_ACCESS_KEY_ID="$SPACES_ACCESS_KEY_ID" \
-      AWS_SECRET_ACCESS_KEY="$SPACES_SECRET_ACCESS_KEY" \
-      aws s3 cp "$FILE" "s3://${SPACES_BUCKET}/${KEY}" \
-      --endpoint-url "$ENDPOINT" --region "$REGION" >/dev/null 2>&1; then
+    if AWS_ACCESS_KEY_ID="$UPLOAD_KEY" \
+      AWS_SECRET_ACCESS_KEY="$UPLOAD_SECRET" \
+      aws s3 cp "$FILE" "s3://${UPLOAD_BUCKET}/${KEY}" \
+      --endpoint-url "$UPLOAD_ENDPOINT" --region "$UPLOAD_REGION" >/dev/null 2>&1; then
       offsite="uploaded"
       detail="ok"
       log_line "Spaces upload succeeded for $(basename "$FILE"); local backup kept"
@@ -166,3 +206,6 @@ fi
 log_line "result=success file=$(basename "$FILE") bytes=${bytes} offsite=${offsite} detail=${detail}"
 write_status success "$(basename "$FILE")" "$bytes" "$offsite" "$detail"
 echo "Backup saved: $FILE"
+if [[ "${GIGFLOW_BACKUP_REQUIRE_OFFSITE:-}" == "yes" && "$offsite" != "uploaded" ]]; then
+  exit 1
+fi

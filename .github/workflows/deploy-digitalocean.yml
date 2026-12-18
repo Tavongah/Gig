@@ -85,10 +85,19 @@ jobs:
           host: ${{ secrets.DO_HOST }}
           username: ${{ secrets.DO_SSH_USER }}
           key: ${{ secrets.DO_SSH_KEY }}
+          command_timeout: 60m
           script: |
-            set -euo pipefail
+            set -Eeuo pipefail
             cd /opt/gigflow
-            bash deploy/digitalocean/scripts/deploy.sh
+            git -c safe.directory=/opt/gigflow fetch origin main
+            previous="$(git -c safe.directory=/opt/gigflow rev-parse HEAD)"
+            git -c safe.directory=/opt/gigflow cat-file -e "${{ github.sha }}^{commit}"
+            git -c safe.directory=/opt/gigflow reset --hard "${{ github.sha }}"
+            test "$(git -c safe.directory=/opt/gigflow rev-parse HEAD)" = "${{ github.sha }}"
+            export GIGFLOW_RELEASE_SHA="${{ github.sha }}"
+            export GIGFLOW_PREVIOUS_COMMIT="$previous"
+            export GIGFLOW_DEPLOY_EXECED=1
+            exec bash deploy/digitalocean/scripts/deploy.sh
       - name: Smoke test API
         run: |
           curl -fsS "https://${{ secrets.API_DOMAIN }}/health" | grep -q '"ok":true'

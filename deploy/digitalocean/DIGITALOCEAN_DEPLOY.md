@@ -353,9 +353,9 @@ Workflow: `.github/workflows/deploy-digitalocean.yml`
 
 **GitHub environment:** `production` (optional approval gate)
 
-On push to `main`: typecheck → build → SSH deploy → smoke test `/health` and `/ready`.
+On push to `main`: typecheck → build → SSH deploy → smoke test `/health` and `/ready`. The workflow stays enabled. It checks out the pushed commit, builds the API, migration, and nginx images while the current API is still serving, then stops API writers, verifies a new private backup, applies migrations, and writes `RELEASE_SHA` only after health, readiness, and smoke tests pass.
 
-Rollback: `deploy.sh` resets git to previous commit on failure.
+Rollback: `deploy.sh` tags the preserved image back to `gigflow-api` and starts it with `--no-build`. It does not restore the database and does not write the release marker for a failed deploy.
 
 ---
 
@@ -395,7 +395,7 @@ docker compose --env-file /opt/gigflow/.env.production \
   /opt/gigflow/deploy/digitalocean/backups/gigflow_YYYYMMDD_HHMMSS.sql.gz
 ```
 
-Application rollback is `deploy.sh` previous git SHA. It does not reverse Prisma migrations and does not decrement `sessionVersion`.
+Application rollback is the preserved `gigflow-api:rollback-<previous-sha>` image. It does not reverse Prisma migrations and does not decrement `sessionVersion`.
 
 **Automatic:** cron runs `backup-postgres.sh` daily at 03:15 UTC.
 
@@ -412,7 +412,7 @@ Application rollback is `deploy.sh` previous git SHA. It does not reverse Prisma
   /opt/gigflow/deploy/digitalocean/backups/gigflow_YYYYMMDD_HHMMSS.sql.gz
 ```
 
-Off-site: install `awscli` on host; backups upload to Spaces when `SPACES_*` is set.
+Off-site: install `awscli` on the host. Deploy separates backup credentials into `/home/deploy/.gigflow/backup.spaces.env` (`BACKUP_SPACES_*`). Application uploads keep the `SPACES_*` values that were already in the running API. A deploy backup must record `offsite=uploaded` and must not use the application bucket.
 
 ---
 
