@@ -847,7 +847,12 @@ export const api = {
       },
       token
     ),
-  getStripeConfig: () => request<{ stripeConfigured: boolean; publishableKey: string | null }>("/payments/config"),
+  getStripeConfig: (platform: "ios" | "android" | "web" = "web") =>
+    request<{
+      stripeConfigured: boolean;
+      publishableKey: string | null;
+      wallets?: Array<{ id: "card" | "apple_pay" | "google_pay" | "payment_sheet"; available: boolean; reason: string }>;
+    }>(`/payments/config?platform=${platform}`),
   createCheckoutSession: (gigId: string, token: string) =>
     request<{ checkoutUrl: string | null; alreadyPaid: boolean; payment: PaymentStatusResponse }>(
       "/payments/checkout-session",

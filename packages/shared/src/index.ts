@@ -823,3 +823,4 @@ export * from "./delivery-estimate.js";
 export * from "./listing-delivery.js";
 export * from "./source-delivery.js";
 export * from "./notifications.js";
+export * from "./checkout-wallets.js";

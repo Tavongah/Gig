@@ -70,7 +70,7 @@ export function GigPaymentScreen({ navigation, route }: Props) {
 
   const configQuery = useQuery({
     queryKey: ["stripe-config"],
-    queryFn: () => api.getStripeConfig()
+    queryFn: () => api.getStripeConfig(Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web")
   });
 
   const checkoutMutation = useMutation({
@@ -115,7 +115,9 @@ export function GigPaymentScreen({ navigation, route }: Props) {
   });
 
   const summary = summaryQuery.data;
-  const stripeReady = configQuery.data?.stripeConfigured;
+  const cardWallet = configQuery.data?.wallets?.find((item) => item.id === "card");
+  const stripeReady = cardWallet ? cardWallet.available : Boolean(configQuery.data?.stripeConfigured);
+  const extraWallets = (configQuery.data?.wallets ?? []).filter((item) => item.available && item.id !== "card");
   const paymentConfirmed =
     paymentStatusQuery.data?.payment.isAuthorized || paymentStatusQuery.data?.payment.isPaid;
 
@@ -240,6 +242,10 @@ export function GigPaymentScreen({ navigation, route }: Props) {
         ) : null}
 
         {checkoutError ? <Text className="text-center text-sm text-danger">{checkoutError}</Text> : null}
+
+        {extraWallets.map((wallet) => (
+          <Text key={wallet.id} className="text-sm text-muted">{wallet.reason}</Text>
+        ))}
 
         {stripeReady ? (
           <AppButton

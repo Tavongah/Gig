@@ -13,7 +13,7 @@ export function useStripeCheckout() {
 
   const configQuery = useQuery({
     queryKey: ["stripe-config"],
-    queryFn: () => api.getStripeConfig()
+    queryFn: () => api.getStripeConfig(Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web")
   });
 
   const checkoutMutation = useMutation({
@@ -33,7 +33,9 @@ export function useStripeCheckout() {
   });
 
   function payWithStripe(gigId: string): void {
-    if (!configQuery.data?.stripeConfigured) {
+    const cardWallet = configQuery.data?.wallets?.find((item) => item.id === "card");
+    const cardAvailable = cardWallet ? cardWallet.available : Boolean(configQuery.data?.stripeConfigured);
+    if (!cardAvailable) {
       navigation.navigate("GigPayment", { gigId });
       return;
     }

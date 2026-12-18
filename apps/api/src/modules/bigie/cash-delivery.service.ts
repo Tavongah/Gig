@@ -321,21 +321,6 @@ export async function reconcileSendDeliverCommission(db: Db, taskId: string): Pr
   }
   if (snapshot.commissionMinor == null || snapshot.policyId == null) return earning;
   if (receipt?.status !== "CONFIRMED" || task?.status !== "COMPLETED") return earning;
-  const ready = await settlementReady(db, task.locationCountry, snapshot.currency);
-  if (!ready) {
-    return db.bigieEarning.update({
-      where: { id: earning.id },
-      data: {
-        obligationStatus: "CONFIRMED_OBLIGATION",
-        outstandingMinor: 0,
-        financiallySettled: false,
-        payoutAvailable: false,
-        commissionMinor: snapshot.commissionMinor,
-        grossMinor: snapshot.agreedServiceMinor,
-        netMinor: snapshot.grossEarningsMinor ?? snapshot.agreedServiceMinor - snapshot.commissionMinor
-      }
-    });
-  }
   return db.bigieEarning.update({
     where: { id: earning.id },
     data: {
@@ -412,40 +397,74 @@ export async function recordOutstandingLimit(
   return { limit: { ...row, enforcementEnabled: false, active: false } };
 }
 
+const PLACEHOLDER_REFERENCE = new Set(["paid", "cash", "test", "ok", "yes", "confirmed", "done", "complete", "payment"]);
+
+function commissionReferenceOrThrow(value: string | undefined, verified: boolean | undefined): string {
+  const reference = value?.trim() ?? "";
+  if (!verified || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{7,79}$/.test(reference) || PLACEHOLDER_REFERENCE.has(reference.toLowerCase())) {
+    throw new AppError("Commission cannot be marked settled without verified evidence.", 409, "COMMISSION_EVIDENCE_REQUIRED");
+  }
+  return reference;
+}
+
 export async function settleCommissionObligation(
   adminId: string,
   earningId: string,
   input: { reference?: string; verified?: boolean }
 ) {
+  const reference = commissionReferenceOrThrow(input.reference, input.verified);
   const earning = await prisma.bigieEarning.findUnique({ where: { id: earningId } });
   if (!earning) throw new AppError("Earning not found.", 404, "NOT_FOUND");
-  const reference = input.reference?.trim() ?? "";
-  if (!input.verified || reference.length < 8) {
-    throw new AppError("Commission cannot be marked settled without verified evidence.", 409, "COMMISSION_EVIDENCE_REQUIRED");
-  }
-  const snapshot = await prisma.bigieFinancialSnapshot.findUnique({ where: { id: earning.snapshotId } });
-  const task = snapshot?.taskId
-    ? await prisma.bigieTask.findUnique({ where: { id: snapshot.taskId }, select: { locationCountry: true } })
-    : null;
-  const ready = snapshot ? await settlementReady(prisma, task?.locationCountry, snapshot.currency) : false;
-  if (!ready) {
-    throw new AppError("No approved way to collect this commission is available.", 409, "COMMISSION_SETTLEMENT_UNAVAILABLE");
-  }
-  await prisma.bigieCommissionEvidence.upsert({
-    where: { earningId },
-    create: { earningId, reference, verified: true, recordedById: adminId },
-    update: { reference, verified: true, recordedById: adminId }
+  const reusedPurchase = await prisma.bigiePurchase.findFirst({
+    where: {
+      OR: [
+        { fundingPaymentReference: reference },
+        { reimbursementPaymentReference: reference },
+        { refundPaymentReference: reference }
+      ]
+    },
+    select: { id: true }
   });
-  await prisma.auditLog.create({
-    data: {
-      actorId: adminId,
-      action: "bigie.commission.settle_refused",
-      entity: "BigieEarning",
-      entityId: earningId,
-      metadata: { collected: false, financiallySettled: false }
+  if (reusedPurchase) throw new AppError("That payment reference is already recorded.", 409, "DUPLICATE_PAYMENT_REFERENCE");
+  const reusedEvidence = await prisma.bigieCommissionEvidence.findFirst({
+    where: { reference, earningId: { not: earningId } },
+    select: { id: true }
+  });
+  if (reusedEvidence) throw new AppError("That payment reference is already recorded.", 409, "DUPLICATE_PAYMENT_REFERENCE");
+
+  return prisma.$transaction(async (tx) => {
+    const current = await tx.bigieEarning.findUnique({ where: { id: earningId } });
+    if (!current) throw new AppError("Earning not found.", 404, "NOT_FOUND");
+    const evidence = await tx.bigieCommissionEvidence.findUnique({ where: { earningId } });
+    if (current.obligationStatus === "SETTLED" && evidence?.reference === reference) {
+      return { recorded: false, collectedRevenue: false, financiallySettled: false, obligationStatus: "SETTLED", outstandingMinor: 0 };
     }
+    if (evidence) throw new AppError("This commission already has a collection record.", 409, "DUPLICATE_COLLECTION");
+    if (current.obligationStatus === "DISPUTED") {
+      throw new AppError("A disputed commission cannot be recorded as collected.", 409, "COMMISSION_DISPUTED");
+    }
+    if (current.obligationStatus !== "OUTSTANDING" || current.outstandingMinor <= 0) {
+      throw new AppError("This commission is not outstanding.", 409, "COMMISSION_NOT_OUTSTANDING");
+    }
+    const moved = await tx.bigieEarning.updateMany({
+      where: { id: earningId, obligationStatus: "OUTSTANDING", outstandingMinor: { gt: 0 } },
+      data: { obligationStatus: "SETTLED", outstandingMinor: 0, financiallySettled: false, payoutAvailable: false }
+    });
+    if (moved.count !== 1) throw new AppError("This commission already has a collection record.", 409, "DUPLICATE_COLLECTION");
+    await tx.bigieCommissionEvidence.create({
+      data: { earningId, reference, verified: true, recordedById: adminId }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: "bigie.commission.manual_recorded",
+        entity: "BigieEarning",
+        entityId: earningId,
+        metadata: { collectedRevenue: false, financiallySettled: false, manual: true, outstandingMinor: 0 }
+      }
+    });
+    return { recorded: true, collectedRevenue: false, financiallySettled: false, obligationStatus: "SETTLED", outstandingMinor: 0 };
   });
-  throw new AppError("Commission collection is not available yet.", 409, "COMMISSION_COLLECTION_LOCKED");
 }
 
 export async function listCashReceiptsForAdmin() {
@@ -458,6 +477,11 @@ export async function listCashReceiptsForAdmin() {
 
 export async function listObligationsForAdmin() {
   const rows = await prisma.bigieEarning.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
+  const evidence = await prisma.bigieCommissionEvidence.findMany({
+    where: { earningId: { in: rows.map((row) => row.id) }, verified: true },
+    select: { earningId: true }
+  });
+  const recorded = new Set(evidence.map((row) => row.earningId));
   return {
     obligations: rows.map((row) => ({
       id: row.id,
@@ -470,7 +494,8 @@ export async function listObligationsForAdmin() {
       outstandingMinor: row.outstandingMinor,
       financiallySettled: false,
       payoutAvailable: false,
-      collectedRevenue: false
+      collectedRevenue: false,
+      manuallyRecorded: recorded.has(row.id) && row.obligationStatus === "SETTLED"
     }))
   };
 }

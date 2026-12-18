@@ -421,8 +421,8 @@ async function main() {
     await call(`/v1/bigie/tasks/${priced.taskId}/cash-receipt`, { method: "POST", headers: helperHeader, body: "{}" });
     const earning = await prisma.bigieEarning.findUniqueOrThrow({ where: { snapshotId: snapshot.id } });
     assert.equal(earning.commissionMinor, 150);
-    assert.equal(earning.obligationStatus, "CONFIRMED_OBLIGATION");
-    assert.equal(earning.outstandingMinor, 0);
+    assert.equal(earning.obligationStatus, "OUTSTANDING");
+    assert.equal(earning.outstandingMinor, 150);
     assert.equal(earning.financiallySettled, false);
     assert.equal(await prisma.bigieEarning.count({ where: { snapshotId: snapshot.id } }), 1);
     const kept = await prisma.bigieFinancialSnapshot.findUniqueOrThrow({ where: { id: snapshot.id } });
@@ -431,13 +431,13 @@ async function main() {
     const noEvidence = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, { method: "POST", headers: adminHeader, body: "{}" });
     assert.equal(noEvidence.status, 409);
     assert.equal(noEvidence.body?.code, "COMMISSION_EVIDENCE_REQUIRED");
-    const noRail = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
+    const placeholder = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
       method: "POST",
       headers: adminHeader,
-      body: JSON.stringify({ reference: "cash-evidence-1", verified: true })
+      body: JSON.stringify({ reference: "cash", verified: true })
     });
-    assert.equal(noRail.status, 409);
-    assert.equal(noRail.body?.code, "COMMISSION_SETTLEMENT_UNAVAILABLE");
+    assert.equal(placeholder.status, 409);
+    assert.equal(placeholder.body?.code, "COMMISSION_EVIDENCE_REQUIRED");
     await prisma.bigiePayoutProvider.upsert({
       where: { countryCode_currency_providerCode: { countryCode: "ZW", currency: "usd", providerCode: "CASH_COLLECTION_TEST" } },
       create: { countryCode: "ZW", currency: "usd", providerCode: "CASH_COLLECTION_TEST", providerApproved: true, operational: true, createdById: admin.id },
@@ -448,19 +448,13 @@ async function main() {
     assert.equal(outstanding.obligationStatus, "OUTSTANDING");
     assert.equal(outstanding.outstandingMinor, 150);
     assert.equal(outstanding.financiallySettled, false);
-    const locked = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
-      method: "POST",
-      headers: adminHeader,
-      body: JSON.stringify({ reference: "cash-evidence-1", verified: true })
-    });
-    assert.equal(locked.status, 409);
-    assert.equal(locked.body?.code, "COMMISSION_COLLECTION_LOCKED");
     assert.equal((await prisma.bigieEarning.findUniqueOrThrow({ where: { id: earning.id } })).obligationStatus, "OUTSTANDING");
     const obligations = await call("/v1/admin/commission-obligations", { headers: adminHeader });
     const listed = ((obligations.body?.obligations as Json[]) ?? []).find((row) => row.id === earning.id);
     assert.equal(listed?.collectedRevenue, false);
     assert.equal(listed?.financiallySettled, false);
-    check("commission follows the accepted snapshot and is not collected");
+    assert.equal(listed?.manuallyRecorded, false);
+    check("commission follows the accepted snapshot and is not collected revenue");
 
     const limitOn = await call("/v1/admin/outstanding-limits", {
       method: "POST",
@@ -518,6 +512,38 @@ async function main() {
     assert.equal(blockedAccept.status, 409, JSON.stringify(blockedAccept.body));
     assert.equal(blockedAccept.body?.code, "OUTSTANDING_COMMISSION_LIMIT");
     check("an outstanding limit does not stop an accepted delivery");
+
+    const recorded = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ reference: "cash-evidence-1", verified: true })
+    });
+    assert.equal(recorded.status, 200, JSON.stringify(recorded.body));
+    assert.equal(recorded.body?.collectedRevenue, false);
+    assert.equal(recorded.body?.financiallySettled, false);
+    assert.equal((await prisma.bigieEarning.findUniqueOrThrow({ where: { id: earning.id } })).obligationStatus, "SETTLED");
+    assert.equal((await prisma.bigieEarning.findUniqueOrThrow({ where: { id: earning.id } })).outstandingMinor, 0);
+    const replay = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ reference: "cash-evidence-1", verified: true })
+    });
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.equal(replay.body?.recorded, false);
+    const duplicate = await call(`/v1/admin/commission-obligations/${earning.id}/settle`, {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ reference: "cash-evidence-2", verified: true })
+    });
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.body?.code, "DUPLICATE_COLLECTION");
+    const after = await call("/v1/admin/commission-obligations", { headers: adminHeader });
+    const settled = ((after.body?.obligations as Json[]) ?? []).find((row) => row.id === earning.id);
+    assert.equal(settled?.collectedRevenue, false);
+    assert.equal(settled?.financiallySettled, false);
+    assert.equal(settled?.manuallyRecorded, true);
+    assert.equal(await prisma.bigieCommissionEvidence.count({ where: { earningId: earning.id } }), 1);
+    check("a manual commission reference is recorded once and is not collected revenue");
 
     const historical = await prisma.bigieTask.create({
       data: {

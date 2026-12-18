@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { requireAuth, requireApprovedWorker, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
+import { checkoutWalletAvailability, type CheckoutPlatform } from "@gigflow/shared";
 import { getStripe, getStripePublishableKey, isStripeConfigured } from "../../lib/stripe.js";
 import {
   createCheckoutSession,
@@ -28,10 +29,24 @@ const gigIdSchema = z.object({ gigId: z.string().uuid() });
 
 export const paymentRouter = Router();
 
-paymentRouter.get("/config", (_req, res) => {
+paymentRouter.get("/config", (req, res) => {
+  const requested = typeof req.query.platform === "string" ? req.query.platform : "web";
+  const platform: CheckoutPlatform = requested === "ios" || requested === "android" ? requested : "web";
+  const publishableKey = getStripePublishableKey();
   res.json({
     stripeConfigured: isStripeConfigured(),
-    publishableKey: getStripePublishableKey()
+    publishableKey,
+    wallets: checkoutWalletAvailability({
+      purpose: "COURIER_GIG",
+      platform,
+      stripeConfigured: isStripeConfigured(),
+      publishableKeyPresent: Boolean(publishableKey),
+      applePayEnabled: process.env.STRIPE_APPLE_PAY === "enabled",
+      googlePayEnabled: process.env.STRIPE_GOOGLE_PAY === "enabled",
+      paymentSheetEnabled: process.env.STRIPE_PAYMENT_SHEET === "enabled",
+      appleMerchantIdPresent: Boolean(process.env.STRIPE_APPLE_MERCHANT_ID?.trim()),
+      paymentSheetNativePresent: false
+    })
   });
 });
 

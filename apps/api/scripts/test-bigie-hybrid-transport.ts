@@ -54,8 +54,8 @@ async function main() {
   const cash = readFileSync(resolve(here, "../src/modules/bigie/cash-delivery.service.ts"), "utf8");
   assert.ok(cash.includes("CASH_TO_ASSIGNED_BIGIE"));
   assert.ok(cash.includes('dutsReceivedMinor" = 0') || cash.includes("dutsReceivedMinor"));
-  assert.ok(cash.includes("COMMISSION_COLLECTION_LOCKED"));
-  check("cash confirmation and commission collection stay locked");
+  assert.ok(cash.includes("collectedRevenue: false"));
+  check("cash confirmation stays with the Bigie and commission is not collected revenue");
 
   const express = (await import("express")).default;
   const jwt = (await import("jsonwebtoken")).default;
