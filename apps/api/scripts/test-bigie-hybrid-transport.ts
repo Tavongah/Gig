@@ -139,7 +139,13 @@ async function main() {
           defaultRole: "WORKER",
           accountStatus: "ACTIVE",
           country: "ZW",
-          helperProfile: { create: { status: "APPROVED" } },
+          helperProfile: {
+            create: {
+              status: "APPROVED",
+              identityVerifiedAt: new Date(),
+              dateOfBirth: new Date("1990-01-01T00:00:00.000Z")
+            }
+          },
           workerProfile: {
             create: {
               bio: "hybrid cover",
@@ -255,9 +261,14 @@ async function main() {
       destination: { label: "Bulawayo drop", city: "Bulawayo", country: "ZW", lat: bulawayo.lat, lng: bulawayo.lng }
     });
     assert.equal(intercity.confirmed.status, 200, JSON.stringify(intercity.confirmed.body));
+    const localJobs = await call("/v1/bigie/helpers/jobs?limit=50", { headers: riderHeader });
+    assert.equal(localJobs.status, 200, JSON.stringify(localJobs.body));
+    assert.equal(((localJobs.body?.jobs as Json[]) ?? []).some((job) => job.id === walkable.taskId), true);
     const nearJobs = await call("/v1/bigie/helpers/jobs?limit=50", { headers: riderHeader });
+    assert.equal(nearJobs.status, 200, JSON.stringify(nearJobs.body));
     assert.equal(((nearJobs.body?.jobs as Json[]) ?? []).some((job) => job.id === intercity.taskId), true);
     const farJobs = await call("/v1/bigie/helpers/jobs?limit=50", { headers: farHeader });
+    assert.equal(farJobs.status, 200, JSON.stringify(farJobs.body));
     assert.equal(((farJobs.body?.jobs as Json[]) ?? []).some((job) => job.id === intercity.taskId), false);
     const walkerIntercity = await call(`/v1/bigie/tasks/${intercity.taskId}/offers`, {
       method: "POST",

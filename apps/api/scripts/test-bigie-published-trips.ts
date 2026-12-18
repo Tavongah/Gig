@@ -359,26 +359,28 @@ async function main() {
       const header = authHeader(unapproved.id);
       const created = await call("/v1/bigie/trips", { method: "POST", headers: header, body: JSON.stringify(tripBody()) });
       assert.equal(created.status, 201, JSON.stringify(created.body));
-      const id = String((created.body?.trip as Json).id);
+      const draft = created.body?.trip as Json;
+      const id = String(draft.id);
       const published = await call(`/v1/bigie/trips/${id}/publish`, { method: "POST", headers: header, body: "{}" });
-      assert.equal(published.status, 200, JSON.stringify(published.body));
+      assert.equal(published.status, 403, JSON.stringify(published.body));
+      assert.equal(published.body?.code, "HELPER_NOT_APPROVED");
       const booked = await call(`/v1/bigie/trips/${id}/bookings`, {
         method: "POST",
         headers: customerHeader,
-        body: JSON.stringify(bookingBody(published.body?.trip as Json, "Harare", "Bulawayo"))
+        body: JSON.stringify(bookingBody(draft, "Harare", "Bulawayo"))
       });
       assert.equal(booked.status, 404);
       assert.equal(booked.body?.code, "NOT_FOUND");
       assert.equal(JSON.stringify(booked.body).includes("shop counter"), false);
-      const seeded = await historicalBook(customerA.id, id, bookingBody(published.body?.trip as Json, "Harare", "Bulawayo"));
-      assert.equal(seeded.status, 403);
-      assert.equal(seeded.body?.code, "HELPER_NOT_APPROVED");
+      const seeded = await historicalBook(customerA.id, id, bookingBody(draft, "Harare", "Bulawayo"));
+      assert.equal(seeded.status, 409);
+      assert.equal(seeded.body?.code, "TRIP_NOT_BOOKABLE");
       const roles = await prisma.user.findUniqueOrThrow({ where: { id: unapproved.id }, select: { roles: true } });
       assert.deepEqual(roles.roles, ["CLIENT"]);
       return id;
     })();
     assert.ok(closedTrip);
-    check("an unapproved traveller can publish but cannot accept a parcel");
+    check("an unapproved traveller cannot publish or accept a parcel");
 
     const fixture = await prisma.bigiePublishedTrip.create({
       data: {
