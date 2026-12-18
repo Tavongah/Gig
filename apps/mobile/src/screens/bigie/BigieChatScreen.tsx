@@ -745,6 +745,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
             {prompt.options.length > 0 ? (
               <BigieOptionChips options={prompt.options} disabled={busy} onSelect={(key) => void commit({ optionKey: key })} />
             ) : null}
+            {prompt.step === "description" ? (
+              <Text className="text-sm leading-5 text-muted">
+                Bigies read this before they bid. Name the items and quantities. Buying products for a customer is not available.
+              </Text>
+            ) : null}
             {prompt.input === "text" ? (
               <BigieComposer
                 key={prompt.step}

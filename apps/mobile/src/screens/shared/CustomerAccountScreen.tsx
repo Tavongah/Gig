@@ -386,12 +386,14 @@ export function CustomerAccountScreen() {
               <DashRow
                 icon="chatbubble-ellipses-outline"
                 label="Ask Bigie"
+                detail="Describe a delivery for Bigies"
                 iconColor={DUTS.bigieIcon}
                 onPress={() => navigation.navigate("BigieChat")}
               />
               <DashRow
                 icon="list-outline"
                 label="My Requests"
+                detail="Offers you receive"
                 iconColor={DUTS.bigieIcon}
                 onPress={() => navigation.navigate("BigieRequests")}
               />

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
@@ -10,9 +11,11 @@ import { Screen } from "../../../components/Screen";
 import { useBigieLocalSearch } from "../../../hooks/useBigieLocalSearch";
 import { api } from "../../../lib/api";
 import { courierMatchingLabel, todayConfirmedNet } from "../../../lib/bigie-helper-earnings";
+import { visibleJobIds } from "../../../lib/bigie-request-card";
 import { useBigieFlag } from "../../../lib/bigie-flag";
 import { DUTS } from "../../../lib/theme";
 import type { RootStackParamList } from "../../../navigation/types";
+import { useHiddenBigieRequests } from "../../../stores/bigie-hidden-requests.store";
 import { useSessionStore } from "../../../stores/session.store";
 import { BigieColumn } from "./BigieColumn";
 
@@ -37,6 +40,8 @@ export function BigieHelperHomeScreen() {
   });
   const approved = helper.data?.profile?.status === "APPROVED";
   const search = useBigieLocalSearch(session?.token, session?.user.id, Boolean(approved));
+  const hiddenIds = useHiddenBigieRequests((state) => state.ids);
+  const hydrateHidden = useHiddenBigieRequests((state) => state.hydrate);
   const transports = (helper.data?.profile?.transports ?? []).filter((row) => row.status === "APPROVED");
   const summary = earnings.data?.summary as
     | {
@@ -52,7 +57,11 @@ export function BigieHelperHomeScreen() {
       }
     | undefined;
   const today = todayConfirmedNet(summary?.receipts);
-  const requestCount = search.query.data?.jobs.length;
+  const requestCount = search.query.data ? visibleJobIds(search.query.data.jobs, hiddenIds).length : undefined;
+
+  useEffect(() => {
+    if (session?.user.id) void hydrateHidden(session.user.id);
+  }, [hydrateHidden, session?.user.id]);
 
   if (!ready || !session || helper.isLoading) {
     return (

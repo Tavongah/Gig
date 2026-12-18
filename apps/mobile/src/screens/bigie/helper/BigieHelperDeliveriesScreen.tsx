@@ -1,26 +1,22 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useEffect } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { bigieCategoryLabel, formatMoney, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
 import { ErrorMessage } from "../../../components/ErrorMessage";
 import { Screen } from "../../../components/Screen";
 import { useBigieLocalSearch } from "../../../hooks/useBigieLocalSearch";
-import { api, type BigieJobDto } from "../../../lib/api";
+import { api } from "../../../lib/api";
+import { visibleJobIds } from "../../../lib/bigie-request-card";
 import { useBigieFlag } from "../../../lib/bigie-flag";
 import { DUTS } from "../../../lib/theme";
 import type { RootStackParamList } from "../../../navigation/types";
+import { useHiddenBigieRequests } from "../../../stores/bigie-hidden-requests.store";
 import { useSessionStore } from "../../../stores/session.store";
 import { BigieColumn } from "./BigieColumn";
-
-function place(job: BigieJobDto): string {
-  const from = [job.area, job.city].filter(Boolean).join(", ");
-  const to = [job.destinationArea, job.destinationCity].filter(Boolean).join(", ");
-  if (from && to) return `${from} to ${to}`;
-  return from || to;
-}
+import { BigieRequestCard } from "./BigieRequestCard";
 
 export function BigieHelperDeliveriesScreen() {
   const session = useSessionStore((state) => state.session);
@@ -33,7 +29,20 @@ export function BigieHelperDeliveriesScreen() {
   });
   const approved = helper.data?.profile?.status === "APPROVED";
   const search = useBigieLocalSearch(session?.token, session?.user.id, Boolean(approved));
-  const jobs = search.query.data?.jobs ?? [];
+  const hiddenIds = useHiddenBigieRequests((state) => state.ids);
+  const hydrateHidden = useHiddenBigieRequests((state) => state.hydrate);
+  const hideRequest = useHiddenBigieRequests((state) => state.hide);
+  const vehicles = useQuery({
+    queryKey: ["bigie-helper-vehicles", session?.user.id],
+    enabled: Boolean(session && enabled && approved && search.searching),
+    queryFn: () => api.bigieMyVehicles(session!.token)
+  });
+  const jobs = visibleJobIds(search.query.data?.jobs ?? [], hiddenIds);
+  const hiddenSome = (search.query.data?.jobs.length ?? 0) > jobs.length;
+
+  useEffect(() => {
+    if (session?.user.id) void hydrateHidden(session.user.id);
+  }, [hydrateHidden, session?.user.id]);
 
   if (!ready || !session || helper.isLoading) {
     return (
@@ -72,37 +81,25 @@ export function BigieHelperDeliveriesScreen() {
         <ErrorMessage message={search.query.error instanceof Error ? search.query.error.message : null} />
 
         {search.searching && !search.paused && !search.query.isLoading && !search.query.error && jobs.length === 0 ? (
-          <DutsCard className="p-5">
+          <DutsCard className="gap-2 p-5">
             <Text className="text-lg font-black text-ink">No local requests</Text>
+            {hiddenSome ? (
+              <Text className="text-sm leading-5 text-muted">Requests you declined stay hidden on this phone.</Text>
+            ) : null}
           </DutsCard>
         ) : null}
 
-        {jobs.map((job) => {
-          const title = bigieCategoryLabel(
-            (job.category ?? null) as BigieCategory | null,
-            (job.otherKind ?? null) as BigieOtherKind | null
-          );
-          const parcel = [job.parcelSize, job.weightBand, job.parcelQuantity ? `${job.parcelQuantity}` : null]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <Pressable
-              key={job.id}
-              accessibilityRole="button"
-              accessibilityLabel={title}
-              onPress={() => navigation.navigate("HelperJob", { taskId: job.id })}
-            >
-              <DutsCard className="gap-2 p-5">
-                <Text className="text-lg font-black text-ink">{title}</Text>
-                {place(job) ? <Text className="text-base text-ink">{place(job)}</Text> : null}
-                {parcel ? <Text className="text-sm text-muted">{parcel}</Text> : null}
-                {job.customerOfferCents != null ? (
-                  <Text className="text-base font-black text-ink">{formatMoney(job.customerOfferCents)} · Cash</Text>
-                ) : null}
-              </DutsCard>
-            </Pressable>
-          );
-        })}
+        {jobs.map((job) => (
+          <BigieRequestCard
+            key={job.id}
+            job={job}
+            token={session.token}
+            userId={session.user.id}
+            vehicles={vehicles.data?.vehicles ?? []}
+            onOpen={() => navigation.navigate("HelperJob", { taskId: job.id })}
+            onHide={() => void hideRequest(job.id)}
+          />
+        ))}
 
         <AppButton label="Helper Jobs" variant="secondary" onPress={() => navigation.navigate("HelperJobs")} />
         <AppButton label="My Offers" variant="secondary" onPress={() => navigation.navigate("HelperOffers")} />
