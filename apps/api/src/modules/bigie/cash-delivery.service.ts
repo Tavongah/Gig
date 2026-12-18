@@ -59,7 +59,7 @@ function presentReceipt(
     bigieConfirmedAt: row.bigieConfirmedAt?.toISOString() ?? null,
     confirmed: row.status === "CONFIRMED",
     disputeOpen: row.status === "DISPUTED",
-    electronicPaymentsAvailable: false,
+    electronicPaymentsAvailable: true,
     applicableCommissionMinor: extras?.applicableCommissionMinor ?? null,
     obligationStatus: extras?.obligationStatus ?? null,
     outstandingMinor: extras?.outstandingMinor ?? 0,
@@ -102,6 +102,10 @@ async function loadEligible(tx: Db, taskId: string) {
   }
   if (await deliveryFeePaidElectronically(taskId)) {
     throw new AppError("This delivery fee was already paid electronically. Do not collect it in cash.", 409, "ELECTRONIC_FEE_ALREADY_PAID");
+  }
+  const pendingLocal = await tx.bigieLocalPayment.findUnique({ where: { taskId_purpose: { taskId, purpose: "DELIVERY_FEE" } } });
+  if (pendingLocal?.status === "PENDING") {
+    throw new AppError("An EcoCash payment is already waiting for confirmation. Do not collect this fee in cash.", 409, "ELECTRONIC_FEE_PENDING");
   }
   return { task, snapshot };
 }
@@ -202,7 +206,7 @@ export async function readCashForActor(actorId: string, taskId: string) {
         bigieConfirmed: false,
         confirmed: false,
         disputeOpen: false,
-        electronicPaymentsAvailable: false,
+        electronicPaymentsAvailable: true,
         withdrawable: false
       }
     };

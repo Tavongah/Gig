@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { formatMinorUnits } from "@gigflow/shared";
 import { ComingSoonCard } from "../../components/bigie/ComingSoonCard";
@@ -27,6 +27,7 @@ function deliveryStatusLabel(status: string | undefined) {
 
 type PurchaseView = {
   id: string;
+  taskId: string;
   productDescription: string;
   estimatedProductAmountMinor: number;
   approvedProductAmountMinor: number | null;
@@ -38,7 +39,7 @@ type PurchaseView = {
   execution: string;
   fundingDisposition: string;
   task?: { status: string };
-};
+}
 
 export function BigieBuyScreen({ route, navigation }: Props) {
   const session = useSessionStore((state) => state.session);
@@ -47,6 +48,7 @@ export function BigieBuyScreen({ route, navigation }: Props) {
   const [purchases, setPurchases] = useState<PurchaseView[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ecoCashPhone, setEcoCashPhone] = useState("");
 
   async function load() {
     if (!session) return;
@@ -92,9 +94,53 @@ export function BigieBuyScreen({ route, navigation }: Props) {
           <Text className="text-sm leading-5 text-muted">Confirmed product price {purchase.approvedProductAmountMinor == null ? "Not confirmed" : formatMinorUnits(purchase.approvedProductAmountMinor, purchase.currencyExponent)}</Text>
           <Text className="text-sm leading-5 text-muted">Delivery fee {formatMinorUnits(purchase.agreedDeliveryAmountMinor, purchase.currencyExponent)}</Text>
           <Text className="text-sm leading-5 text-muted">Customer-approved total {purchase.customerApprovedTotalMinor == null ? "Not approved" : formatMinorUnits(purchase.customerApprovedTotalMinor, purchase.currencyExponent)}</Text>
-          <Text className="text-sm leading-5 text-muted">Payment status: no payment is confirmed.</Text>
+          <Text className="text-sm leading-5 text-muted">
+            Payment status: {purchase.fundingDisposition === "FUNDING_VERIFIED" || purchase.fundingDisposition === "PURCHASE_AUTHORIZED" ? "Funding verified" : "No payment is confirmed."}
+          </Text>
           <Text className="text-sm leading-5 text-muted">Purchase status: {purchaseStatusLabel(purchase.execution, purchase.status)}</Text>
           <Text className="text-sm leading-5 text-muted">Delivery status: {deliveryStatusLabel(purchase.task?.status)}</Text>
+          {!international && purchase.approvedProductAmountMinor != null && purchase.fundingDisposition !== "FUNDING_VERIFIED" && purchase.fundingDisposition !== "PURCHASE_AUTHORIZED" ? (
+            <View className="mt-3 gap-2">
+              <Text className="text-sm leading-5 text-muted">Pay the approved product budget and delivery fee separately with EcoCash USD. A screenshot is not a payment.</Text>
+              <TextInput value={ecoCashPhone} onChangeText={setEcoCashPhone} keyboardType="phone-pad" placeholder="0772123456" accessibilityLabel="EcoCash number" />
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || !session || !ecoCashPhone.trim()}
+                onPress={() => {
+                  if (!session) return;
+                  setBusy(true);
+                  void api
+                    .bigieStartLocalEcoCash(session.token, purchase.taskId, ecoCashPhone, "PRODUCT_BUDGET")
+                    .then(() => api.bigieConfirmLocalEcoCash(session.token, purchase.taskId, "PRODUCT_BUDGET"))
+                    .then(() => load())
+                    .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "EcoCash could not be started."))
+                    .finally(() => setBusy(false));
+                }}
+                className="min-h-[48px] items-center justify-center rounded-2xl"
+                style={{ backgroundColor: DUTS.purple }}
+              >
+                <Text className="text-base font-bold text-white">Pay product budget with EcoCash</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || !session || !ecoCashPhone.trim()}
+                onPress={() => {
+                  if (!session) return;
+                  setBusy(true);
+                  void api
+                    .bigieStartLocalEcoCash(session.token, purchase.taskId, ecoCashPhone, "DELIVERY_FEE")
+                    .then(() => api.bigieConfirmLocalEcoCash(session.token, purchase.taskId, "DELIVERY_FEE"))
+                    .then(() => load())
+                    .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "EcoCash could not be started."))
+                    .finally(() => setBusy(false));
+                }}
+                className="min-h-[48px] items-center justify-center rounded-2xl"
+                style={{ backgroundColor: DUTS.purple }}
+              >
+                <Text className="text-base font-bold text-white">Pay delivery fee with EcoCash</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       ))}
     </ScrollView>

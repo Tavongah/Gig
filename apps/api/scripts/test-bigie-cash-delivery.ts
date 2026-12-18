@@ -634,7 +634,7 @@ async function main() {
     assert.equal(trip.status, 409);
     assert.equal(trip.body?.code, "CORRIDOR_NOT_APPROVED");
     const markets = await call("/v1/bigie/markets", { headers: customerHeader });
-    assert.equal((markets.body?.serviceAvailability as Json).electronicBigiePayment, false);
+    assert.equal((markets.body?.serviceAvailability as Json).electronicBigiePayment, true);
     assert.equal((markets.body?.serviceAvailability as Json).buyAndDeliverRequests, false);
     assert.equal((markets.body?.serviceAvailability as Json).publishedTripPayment, false);
     assert.equal(await prisma.payment.count(), paymentsBefore);

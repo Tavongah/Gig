@@ -52,7 +52,7 @@ Do not enable `BIGIE_DOCUMENT_UPLOADS_ENABLED` or `BIGIE_PRIVATE_STORAGE_DRIVER=
 
 ## Migrations since production `5a9e039`
 
-Apply these eleven additive migrations on the production database during the approved deploy. Do not apply them before that approval. Rollback of the application image does not reverse them.
+Production migration head is `20261218210000_reviewer_demonstration`. Apply these thirteen additive migrations on the production database during the approved deploy. Do not apply them before that approval. Rollback of the application image does not reverse them.
 
 - [ ] `20261218220000_bigie_trip_privacy_notes`
 - [ ] `20261218230000_bigie_offer_route`
@@ -65,6 +65,8 @@ Apply these eleven additive migrations on the production database during the app
 - [ ] `20261218310000_bigie_international_checkout`
 - [ ] `20261218320000_bigie_identity_verification`
 - [ ] `20261218330000_bigie_identity_draft_default`
+- [ ] `20261218340000_bigie_local_electronic_payment`
+- [ ] `20261218350000_bigie_manual_settlement`
 
 ## Mobile
 

@@ -60,7 +60,7 @@ export class ZbCommercePaymentProvider implements CommercePaymentProvider {
     }
     assertDutsUsdCurrency(input.currency);
     resolveZbCredentials();
-    const orderReference = buildZbOrderReference(input.orderNumber, input.attemptId);
+    const orderReference = input.merchantReference?.trim() || buildZbOrderReference(input.orderNumber, input.attemptId);
     const amount = zbAmountFromCents(input.amountCents);
     const ecocashMobile = formatZwLocalFromE164(input.payerPhoneE164);
 

@@ -88,6 +88,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [taskView, setTaskView] = useState<BigieTaskDto | null>(null);
   const [cashView, setCashView] = useState<CashView | null>(null);
   const [cashError, setCashError] = useState<string | null>(null);
+  const [ecoCashPhone, setEcoCashPhone] = useState("");
+  const [ecoCashStatus, setEcoCashStatus] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<BigieCustomerOfferDto | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
@@ -756,7 +758,68 @@ export function BigieChatScreen({ navigation, route }: Props) {
                 .then((saved) => setCashView(saved.cash as CashView))
                 .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "The disagreement could not be saved."));
             }}
+            ecoCashPhone={ecoCashPhone}
+            onEcoCashPhone={setEcoCashPhone}
+            ecoCashStatus={ecoCashStatus}
+            onPayEcoCash={() => {
+              if (!session || !taskView) return;
+              setCashError(null);
+              void api
+                .bigieStartLocalEcoCash(session.token, taskView.id, ecoCashPhone)
+                .then((saved) => setEcoCashStatus(saved.status))
+                .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "EcoCash could not be started."));
+            }}
+            onConfirmEcoCash={() => {
+              if (!session || !taskView) return;
+              setCashError(null);
+              void api
+                .bigieConfirmLocalEcoCash(session.token, taskView.id)
+                .then((saved) => setEcoCashStatus(saved.status))
+                .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "EcoCash could not be confirmed."));
+            }}
           />
+        ) : null}
+        {taskView && taskView.deliveryScope !== "INTERNATIONAL" && taskView.localPayment?.productBudget && !taskView.localPayment.productBudget.paid ? (
+          <DutsCard className="mb-3 gap-3 p-4">
+            <Text className="text-base font-black text-ink">Pay the approved product budget with EcoCash USD</Text>
+            <Text className="text-sm leading-6 text-muted">
+              The product budget stays separate from the delivery fee. DUTS confirms EcoCash only after Smile&Pay reports the payment.
+            </Text>
+            <TextInput
+              value={ecoCashPhone}
+              onChangeText={setEcoCashPhone}
+              keyboardType="phone-pad"
+              accessibilityLabel="EcoCash number for the product budget"
+              placeholder="0772123456"
+            />
+            <AppButton
+              label={`Pay product budget ${formatMoney(taskView.localPayment.productBudget.amountMinor)}`}
+              onPress={() => {
+                if (!session || !taskView) return;
+                setCashError(null);
+                void api
+                  .bigieStartLocalEcoCash(session.token, taskView.id, ecoCashPhone, "PRODUCT_BUDGET")
+                  .then((saved) => setEcoCashStatus(saved.status))
+                  .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "EcoCash could not be started."));
+              }}
+              loading={busy}
+              disabled={busy || !ecoCashPhone.trim()}
+            />
+            <AppButton
+              label="Check product budget payment"
+              variant="secondary"
+              onPress={() => {
+                if (!session || !taskView) return;
+                setCashError(null);
+                void api
+                  .bigieConfirmLocalEcoCash(session.token, taskView.id, "PRODUCT_BUDGET")
+                  .then((saved) => setEcoCashStatus(saved.status))
+                  .catch((error: unknown) => setCashError(error instanceof Error ? error.message : "EcoCash could not be confirmed."));
+              }}
+              disabled={busy}
+            />
+            {ecoCashStatus ? <Text className="text-sm text-ink">EcoCash status: {ecoCashStatus}</Text> : null}
+          </DutsCard>
         ) : null}
         {taskView ? (
           <BigieProgressCard

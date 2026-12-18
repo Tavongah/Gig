@@ -20,12 +20,37 @@ type ObligationRow = {
   manuallyRecorded?: boolean;
 };
 type LimitRow = { id: string; maxOutstandingMinor: number; enforcementEnabled: boolean; active: boolean };
+type LocalPaymentRow = {
+  id: string;
+  purpose: string;
+  provider: string;
+  amountReceivedMinor: number;
+  providerFeeMinor: number | null;
+  agreedDeliveryFeeMinor: number | null;
+  commissionMinor: number | null;
+  netBigieMinor: number | null;
+  productBudgetMinor: number;
+  purchaseReimbursementMinor: number;
+  purchaseReimbursementStatus: string | null;
+  purchaseReimbursementReference: string | null;
+  refundedMinor: number;
+  disputeOpen: boolean;
+  status: string;
+  settlementReference: string | null;
+  settled: boolean;
+  outstandingSettlement: boolean;
+};
 
 function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
   const queryClient = useQueryClient();
   const [earningId, setEarningId] = useState("");
   const [reference, setReference] = useState("");
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [paymentId, setPaymentId] = useState("");
+  const [settlementReference, setSettlementReference] = useState("");
+  const [refundReference, setRefundReference] = useState("");
+  const [refundAmount, setRefundAmount] = useState("");
+  const [disputeNote, setDisputeNote] = useState("");
   const recordCollection = useMutation({
     mutationFn: () =>
       apiRequest(`/admin/commission-obligations/${earningId.trim()}/settle`, {
@@ -51,6 +76,49 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
     queryKey: ["admin-outstanding-limits"],
     queryFn: () => apiRequest<{ limits: LimitRow[]; enforcementEnabled: boolean }>("/admin/outstanding-limits")
   });
+  const localPayments = useQuery({
+    queryKey: ["admin-local-payments"],
+    queryFn: () => apiRequest<{ payments: LocalPaymentRow[] }>("/admin/local-payments")
+  });
+  const settlePayment = useMutation({
+    mutationFn: () =>
+      apiRequest(`/admin/local-payments/${paymentId.trim()}/settle`, {
+        method: "POST",
+        body: JSON.stringify({ reference: settlementReference.trim() })
+      }),
+    onSuccess: () => {
+      setRecordError(null);
+      setSettlementReference("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-local-payments"] });
+    },
+    onError: (err: Error) => setRecordError(err.message)
+  });
+  const refundPayment = useMutation({
+    mutationFn: () =>
+      apiRequest(`/admin/local-payments/${paymentId.trim()}/refund`, {
+        method: "POST",
+        body: JSON.stringify({ reference: refundReference.trim(), amountMinor: Number(refundAmount) })
+      }),
+    onSuccess: () => {
+      setRecordError(null);
+      setRefundReference("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-local-payments"] });
+    },
+    onError: (err: Error) => setRecordError(err.message)
+  });
+  const disputePayment = useMutation({
+    mutationFn: () =>
+      apiRequest(`/admin/local-payments/${paymentId.trim()}/dispute`, {
+        method: "POST",
+        body: JSON.stringify({ note: disputeNote.trim() })
+      }),
+    onSuccess: () => {
+      setRecordError(null);
+      setDisputeNote("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-local-payments"] });
+    },
+    onError: (err: Error) => setRecordError(err.message)
+  });
   return (
     <>
       <p>
@@ -73,6 +141,58 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
         <button type="submit" disabled={recordCollection.isPending}>Record manual collection</button>
       </form>
       {recordError ? <p>{recordError}</p> : null}
+      <p>Electronic payments received by DUTS are settled to the Bigie manually. A settlement reference can be recorded only once.</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          settlePayment.mutate();
+        }}
+      >
+        <label>
+          Local payment id
+          <input value={paymentId} onChange={(event) => setPaymentId(event.target.value)} />
+        </label>
+        <label>
+          Settlement payment reference
+          <input value={settlementReference} onChange={(event) => setSettlementReference(event.target.value)} />
+        </label>
+        <button type="submit" disabled={settlePayment.isPending}>Record Bigie settlement</button>
+      </form>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          refundPayment.mutate();
+        }}
+      >
+        <label>
+          Refund payment reference
+          <input value={refundReference} onChange={(event) => setRefundReference(event.target.value)} />
+        </label>
+        <label>
+          Refund amount in cents
+          <input value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} />
+        </label>
+        <button type="submit" disabled={refundPayment.isPending}>Record local refund</button>
+      </form>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          disputePayment.mutate();
+        }}
+      >
+        <label>
+          Dispute note
+          <input value={disputeNote} onChange={(event) => setDisputeNote(event.target.value)} />
+        </label>
+        <button type="submit" disabled={disputePayment.isPending}>Record dispute</button>
+      </form>
+      <ul>
+        {(localPayments.data?.payments ?? []).map((row) => (
+          <li key={row.id}>
+            {row.id} · {row.provider} · {row.purpose} · {row.status} · received {row.amountReceivedMinor} · provider fee {row.providerFeeMinor ?? "unavailable"} · agreed fee {row.agreedDeliveryFeeMinor ?? "unavailable"} · commission {row.commissionMinor ?? "unavailable"} · Bigie net {row.netBigieMinor ?? "unavailable"} · product {row.productBudgetMinor} · reimbursement {row.purchaseReimbursementMinor} {row.purchaseReimbursementStatus ?? ""} {row.purchaseReimbursementReference ?? ""} · refunded {row.refundedMinor} · disputed {String(row.disputeOpen)} · outstanding settlement {String(row.outstandingSettlement)} · settled {String(row.settled)} · reference {row.settlementReference ?? "none"}
+          </li>
+        ))}
+      </ul>
       <p>Limits enforced: {String(limits.data?.enforcementEnabled ?? false)}</p>
       <ul>
         {(receipts.data?.receipts ?? []).map((row) => (

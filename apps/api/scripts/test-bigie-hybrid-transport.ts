@@ -54,7 +54,8 @@ async function main() {
   const cash = readFileSync(resolve(here, "../src/modules/bigie/cash-delivery.service.ts"), "utf8");
   assert.ok(cash.includes("CASH_TO_ASSIGNED_BIGIE"));
   assert.ok(cash.includes('dutsReceivedMinor" = 0') || cash.includes("dutsReceivedMinor"));
-  assert.ok(cash.includes("collectedRevenue: false"));
+  assert.ok(cash.includes("dutsReceivedMinor: 0"));
+  assert.ok(cash.includes("receivedByDuts: false"));
   check("cash confirmation stays with the Bigie and commission is not collected revenue");
 
   const express = (await import("express")).default;
@@ -382,7 +383,7 @@ async function main() {
     const availability = markets.body?.serviceAvailability as Json;
     assert.equal(availability.buyAndDeliverRequests, false);
     assert.equal(availability.publishedTripPayment, false);
-    assert.equal(availability.electronicBigiePayment, false);
+    assert.equal(availability.electronicBigiePayment, true);
     assert.equal(availability.internationalSendAndDeliver, false);
     assert.equal(availability.internationalBuyAndDeliver, false);
     assert.equal(availability.internationalPublishedTrips, false);

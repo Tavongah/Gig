@@ -359,6 +359,40 @@ bigieRouter.post("/tasks/:id/cash-receipt", ...requireProvider, validateBody(cas
   }
 });
 
+const localPaymentSchema = z
+  .object({
+    purpose: z.enum(["DELIVERY_FEE", "PRODUCT_BUDGET"]),
+    payerPhone: z.string().trim().min(9).max(20)
+  })
+  .strict();
+
+bigieRouter.get("/tasks/:id/local-payment", ...requireCustomer, async (req, res, next) => {
+  try {
+    const { describeLocalPayment } = await import("./local-electronic-payment.service.js");
+    res.json(await describeLocalPayment(req.auth!.userId, paramId(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/local-payment", ...requireCustomer, validateBody(localPaymentSchema), async (req, res, next) => {
+  try {
+    const { startLocalEcoCashPayment } = await import("./local-electronic-payment.service.js");
+    res.json(await startLocalEcoCashPayment(req.auth!.userId, paramId(req.params.id), req.body.purpose, req.body.payerPhone));
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.post("/tasks/:id/local-payment/confirm", ...requireCustomer, validateBody(checkoutPurposeSchema), async (req, res, next) => {
+  try {
+    const { pollLocalPayment } = await import("./local-electronic-payment.service.js");
+    res.json(await pollLocalPayment(req.auth!.userId, paramId(req.params.id), req.body.purpose));
+  } catch (error) {
+    next(error);
+  }
+});
+
 bigieRouter.post("/tasks/:id/cash-dispute", ...requireCustomer, validateBody(cashDisputeSchema), async (req, res, next) => {
   try {
     res.json(await disputeCash(req.auth!.userId, paramId(req.params.id), req.body.note));

@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { formatMoney } from "@gigflow/shared";
 import { AppButton } from "../AppButton";
 import { DutsCard } from "../DutsCard";
@@ -30,7 +30,12 @@ export function BigieCashCard({
   busy,
   error,
   onDeclare,
-  onDispute
+  onDispute,
+  ecoCashPhone,
+  onEcoCashPhone,
+  onPayEcoCash,
+  onConfirmEcoCash,
+  ecoCashStatus
 }: {
   agreedServiceMinor: number;
   cash: CashView | null;
@@ -39,6 +44,11 @@ export function BigieCashCard({
   error: string | null;
   onDeclare: () => void;
   onDispute: () => void;
+  ecoCashPhone?: string;
+  onEcoCashPhone?: (value: string) => void;
+  onPayEcoCash?: () => void;
+  onConfirmEcoCash?: () => void;
+  ecoCashStatus?: string | null;
 }) {
   const declared = role === "customer" ? cash?.customerDeclared : cash?.bigieConfirmed;
   const waiting = role === "customer" ? "I paid the Bigie in cash" : "I received the cash";
@@ -76,12 +86,28 @@ export function BigieCashCard({
       {role === "bigie" && cash && cash.applicableCommissionMinor == null ? (
         <Text className="text-sm leading-6 text-muted">No commission is due on this delivery.</Text>
       ) : null}
-      {!cash?.electronicPaymentsAvailable ? (
-        <ComingSoonCard
-          title="EcoCash, OneMoney, and card"
-          detail="These ways to pay are not available for this delivery yet. No electronic checkout is open."
-        />
+      {cash?.electronicPaymentsAvailable && role === "customer" && !cash.confirmed ? (
+        <View className="gap-2">
+          <Text className="text-sm font-semibold text-ink">Or pay the agreed fee with EcoCash USD</Text>
+          <Text className="text-sm leading-6 text-muted">
+            DUTS confirms EcoCash only after Smile&Pay reports the payment. A screenshot or payment reference is not enough.
+          </Text>
+          <TextInput
+            value={ecoCashPhone ?? ""}
+            onChangeText={onEcoCashPhone}
+            keyboardType="phone-pad"
+            accessibilityLabel="EcoCash number"
+            placeholder="0772123456"
+          />
+          <AppButton label="Pay with EcoCash" onPress={() => onPayEcoCash?.()} loading={busy} disabled={busy || !(ecoCashPhone ?? "").trim()} />
+          <AppButton label="Check EcoCash payment" variant="secondary" onPress={() => onConfirmEcoCash?.()} disabled={busy} />
+          {ecoCashStatus ? <Text className="text-sm text-ink">EcoCash status: {ecoCashStatus}</Text> : null}
+        </View>
       ) : null}
+      <ComingSoonCard
+        title="OneMoney and local card"
+        detail="OneMoney is not offered. Local card payment stays closed until ZB Smile&Pay confirms an official hosted card checkout."
+      />
     </DutsCard>
   );
 }

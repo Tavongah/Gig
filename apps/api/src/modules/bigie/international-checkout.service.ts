@@ -513,5 +513,7 @@ export async function refundInternationalCharge(
 
 export async function deliveryFeePaidElectronically(taskId: string): Promise<boolean> {
   const row = await prisma.bigieCardCharge.findUnique({ where: { taskId_purpose: { taskId, purpose: "DELIVERY_FEE" } } });
-  return row?.status === "PAID";
+  if (row?.status === "PAID") return true;
+  const local = await prisma.bigieLocalPayment.findUnique({ where: { taskId_purpose: { taskId, purpose: "DELIVERY_FEE" } } });
+  return local?.status === "PAID";
 }

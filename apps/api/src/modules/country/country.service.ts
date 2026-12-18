@@ -198,7 +198,7 @@ export async function bigieMarketView(userId: string) {
       internationalSendAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,
       internationalBuyAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,
       internationalPublishedTrips: INTERNATIONAL_BOOKING_AVAILABLE,
-      electronicBigiePayment: false
+      electronicBigiePayment: true
     }
   };
 }

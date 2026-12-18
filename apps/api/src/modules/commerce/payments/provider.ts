@@ -15,6 +15,8 @@ export type InitiatePaymentInput = {
   attemptId: string;
   /** Mobile-money rail when provider is Paynow (ECOCASH | ONEMONEY). */
   paymentMethod?: "ECOCASH" | "ONEMONEY";
+  /** When set, the provider must use this merchant reference instead of a marketplace order reference. */
+  merchantReference?: string;
 };
 
 export type InitiatePaymentResult = {

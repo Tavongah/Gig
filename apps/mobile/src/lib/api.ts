@@ -2220,6 +2220,18 @@ export const api = {
 
   bigieCash: (token: string, taskId: string) => request<{ cash: Record<string, unknown> }>(`/bigie/tasks/${taskId}/cash`, {}, token),
 
+  bigieStartLocalEcoCash: (token: string, taskId: string, payerPhone: string, purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET" = "DELIVERY_FEE") =>
+    request<{ status: string; amountMinor: number; awaitingConfirmation: boolean }>(`/bigie/tasks/${taskId}/local-payment`, {
+      method: "POST",
+      body: JSON.stringify({ purpose, payerPhone })
+    }, token),
+
+  bigieConfirmLocalEcoCash: (token: string, taskId: string, purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET" = "DELIVERY_FEE") =>
+    request<{ status: string }>(`/bigie/tasks/${taskId}/local-payment/confirm`, {
+      method: "POST",
+      body: JSON.stringify({ purpose })
+    }, token),
+
   bigieDeclareCash: (token: string, taskId: string) =>
     request<{ cash: Record<string, unknown> }>(`/bigie/tasks/${taskId}/cash-declaration`, { method: "POST", body: JSON.stringify({}) }, token),
 
@@ -2422,6 +2434,7 @@ export interface BigieMyOfferDto extends BigieOfferDto {
 
 export interface BigiePurchaseDto {
   id: string;
+  taskId: string;
   productDescription: string;
   estimatedProductAmountMinor: number;
   approvedProductAmountMinor: number | null;
@@ -2513,6 +2526,13 @@ export interface BigieTaskDto {
     deliveryFee: { amountMinor: number | null; currency: string; status: string; payable: boolean };
     productBudget: { amountMinor: number | null; currency: string; status: string; payable: boolean } | null;
   };
+  localPayment?: {
+    provider: string;
+    method: string;
+    cardPayments: boolean;
+    deliveryFee: { amountMinor: number; status: string; paid: boolean } | null;
+    productBudget: { amountMinor: number; status: string; paid: boolean } | null;
+  } | null;
   customerOfferCents?: number | null;
   legacyPricingMessage?: string | null;
   acceptedOfferId: string | null;

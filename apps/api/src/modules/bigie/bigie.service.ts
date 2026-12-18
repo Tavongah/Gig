@@ -28,6 +28,7 @@ import { classifyServiceability, scheduleFields } from "./serviceability.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
 import { loadCustodySummary } from "./custody.service.js";
 import { describeInternationalPayment } from "./international-checkout.service.js";
+import { describeLocalPayment } from "./local-electronic-payment.service.js";
 
 type CustomerOfferRow = {
   id: string;
@@ -659,7 +660,8 @@ export async function getOwnBigieTask(customerId: string, taskId: string) {
     acceptedVehicleId: task.acceptedVehicleId,
     acceptedVehicleNote: task.acceptedVehicleNote,
     custodyEvents: custody.events,
-    internationalPayment: await describeInternationalPayment(task.id)
+    internationalPayment: await describeInternationalPayment(task.id),
+    localPayment: task.deliveryScope === "INTERNATIONAL" ? null : await describeLocalPayment(customerId, task.id)
   });
 }
 

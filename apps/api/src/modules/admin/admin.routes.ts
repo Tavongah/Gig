@@ -761,6 +761,63 @@ adminRouter.get("/payout-readiness", async (_req, res, next) => {
   }
 });
 
+adminRouter.get("/local-payments", async (_req, res, next) => {
+  try {
+    const { listLocalPaymentsForAdmin } = await import("../bigie/local-electronic-payment.service.js");
+    res.json(await listLocalPaymentsForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/local-payments/:id/settle", async (req, res, next) => {
+  try {
+    const parsed = z.object({ reference: z.string().trim().min(8).max(80) }).strict().safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { settleLocalPayment } = await import("../bigie/local-electronic-payment.service.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await settleLocalPayment(req.auth!.userId, id, parsed.data.reference));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/local-payments/:id/refund", async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({ reference: z.string().trim().min(8).max(80), amountMinor: z.number().int().positive() })
+      .strict()
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { recordLocalRefund } = await import("../bigie/local-electronic-payment.service.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await recordLocalRefund(req.auth!.userId, id, parsed.data.reference, parsed.data.amountMinor));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/local-payments/:id/dispute", async (req, res, next) => {
+  try {
+    const parsed = z.object({ note: z.string().trim().min(3).max(500) }).strict().safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(422).json({ error: "VALIDATION_ERROR" });
+      return;
+    }
+    const { recordLocalDispute } = await import("../bigie/local-electronic-payment.service.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await recordLocalDispute(req.auth!.userId, id, parsed.data.note));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/cash-receipts", async (_req, res, next) => {
   try {
     const { listCashReceiptsForAdmin } = await import("../bigie/cash-delivery.service.js");

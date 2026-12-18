@@ -158,6 +158,12 @@ export function createCommercePaymentsRouter() {
         res.status(200).json({ ok: true });
         return;
       }
+      if ((parsed.merchantReference ?? "").startsWith("DUTSB-")) {
+        const { confirmLocalPaymentFromProvider } = await import("../../bigie/local-electronic-payment.service.js");
+        await confirmLocalPaymentFromProvider(parsed.merchantReference ?? "");
+        res.status(200).json({ ok: true });
+        return;
+      }
       try {
         const result = await applyProviderPaymentResult({
           ...parsed,

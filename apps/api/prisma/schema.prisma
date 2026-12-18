@@ -2393,6 +2393,7 @@ model BigieTask {
   purchase             BigiePurchase?
   cashReceipt          BigieCashReceipt?
   cardCharges          BigieCardCharge[]
+  localPayments        BigieLocalPayment[]
   /// One marketplace order. Null on standalone Bigie requests and on older rows.
   commerceOrderId      String?         @unique
   commerceOrder        CommerceOrder?  @relation("MarketplaceOrderTask", fields: [commerceOrderId], references: [id], onDelete: Cascade)
@@ -3465,8 +3466,41 @@ model BigieCardCharge {
   paidAt                  DateTime?
   refundedMinor           Int       @default(0)
   stripeRefundId          String?
+  settlementReference     String?   @unique
+  settledAt               DateTime?
+  settledById             String?
+  disputeOpen             Boolean   @default(false)
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
+
+  @@unique([taskId, purpose])
+  @@index([customerId, status])
+}
+
+/// EcoCash payment to DUTS for a local or city-to-city Bigie fee or product budget.
+/// A paid row does not pay the Bigie. Settlement stays a separate manual record.
+model BigieLocalPayment {
+  id                   String    @id @default(uuid())
+  taskId               String
+  task                 BigieTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  customerId           String
+  purpose              String
+  amountMinor          Int
+  currency             String
+  provider             String    @default("zb")
+  status               String    @default("PENDING")
+  merchantReference    String    @unique
+  providerReference    String?
+  idempotencyKey       String    @unique
+  paidAt               DateTime?
+  refundedMinor        Int       @default(0)
+  refundReference      String?
+  settlementReference  String?   @unique
+  settledAt            DateTime?
+  settledById          String?
+  disputeOpen          Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   @@unique([taskId, purpose])
   @@index([customerId, status])
