@@ -89,6 +89,22 @@ purchaseRouter.post("/:id/execute", ...requireCustomer, validateBody(emptySchema
   }
 });
 
+const goodsSchema = z
+  .object({
+    actualProductAmountMinor: z.number().int().min(0).max(100_000_000),
+    evidenceObjectKey: z.string().trim().min(8).max(200)
+  })
+  .strict();
+
+purchaseRouter.post("/:id/confirm-goods", ...requireProvider, validateBody(goodsSchema), async (req, res, next) => {
+  try {
+    const { confirmPurchasedGoods } = await import("./purchase-settlement.service.js");
+    res.json(await confirmPurchasedGoods(req.auth!.userId, param(req.params.id), req.body));
+  } catch (error) {
+    next(error);
+  }
+});
+
 purchaseRouter.post("/:id/receipt", ...requireCustomer, validateBody(bigiePurchaseReceiptSchema), async (req, res, next) => {
   try {
     res.json(await recordReceipt(req.auth!.userId, param(req.params.id), req.body.note));

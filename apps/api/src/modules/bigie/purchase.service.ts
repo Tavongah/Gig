@@ -47,10 +47,20 @@ function present(row: PurchaseRow) {
     execution: row.execution,
     executionBlockReason: row.executionBlockReason,
     fundingDisposition: row.fundingDisposition,
+    fundingVerifiedAt: row.fundingVerifiedAt,
+    fundingPaymentReference: row.fundingPaymentReference,
+    purchaseAuthorizedAt: row.purchaseAuthorizedAt,
+    purchaseConfirmedAt: row.purchaseConfirmedAt,
+    reimbursementMinor: row.reimbursementMinor,
+    reimbursementStatus: row.reimbursementStatus,
+    reimbursementRecordedAt: row.reimbursementRecordedAt,
+    reimbursementPaymentReference: row.reimbursementPaymentReference,
+    refundRecordedAt: row.refundRecordedAt,
+    refundPaymentReference: row.refundPaymentReference,
     refundableAmountMinor: row.refundableAmountMinor,
     adjustmentMinor: row.adjustmentMinor,
     cashAccepted: false,
-    purchasePermitted: false,
+    purchasePermitted: row.execution === "PERMITTED",
     chargeExecuted: false,
     task: row.task,
     quotes: row.quotes.map((quote) => ({
@@ -235,9 +245,9 @@ export async function approveQuote(customerId: string, purchaseId: string, quote
         approvedQuoteId: quoteId,
         adjustmentMinor: adjustment,
         refundableAmountMinor: refundable,
-        fundingDisposition: refundable > 0 ? "REFUND_REQUIRED" : "UNAVAILABLE",
+        fundingDisposition: "FUNDING_NOT_VERIFIED",
         execution: "NOT_PERMITTED",
-        executionBlockReason: BLOCK_REASON
+        executionBlockReason: "FUNDING_NOT_VERIFIED"
       }
     })
   ]);

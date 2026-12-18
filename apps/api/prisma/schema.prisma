@@ -2967,6 +2967,22 @@ model BigiePurchase {
   execution                   String              @default("NOT_PERMITTED")
   executionBlockReason        String?
   fundingDisposition          String              @default("UNAVAILABLE")
+  /// External payment the administrator matched to this budget. Not a status flag.
+  fundingVerifiedAt           DateTime?
+  fundingVerifiedById         String?
+  fundingPaymentReference     String?             @unique
+  purchaseAuthorizedAt        DateTime?
+  purchaseAuthorizedById      String?
+  purchaseConfirmedAt         DateTime?
+  purchaseConfirmedById       String?
+  reimbursementMinor          Int?
+  reimbursementStatus         String?
+  reimbursementRecordedAt     DateTime?
+  reimbursementRecordedById   String?
+  reimbursementPaymentReference String?           @unique
+  refundRecordedAt            DateTime?
+  refundRecordedById          String?
+  refundPaymentReference      String?             @unique
   refundableAmountMinor       Int                 @default(0)
   adjustmentMinor             Int                 @default(0)
   approvedQuoteId             String?

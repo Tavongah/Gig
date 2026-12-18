@@ -537,6 +537,44 @@ adminRouter.get("/purchases", async (_req, res, next) => {
   }
 });
 
+const manualPaymentSchema = z.object({ paymentReference: z.string().trim().min(6).max(80) }).strict();
+
+adminRouter.post("/purchases/:id/verify-funding", validateBody(manualPaymentSchema), async (req, res, next) => {
+  try {
+    const { verifyPurchaseFunding } = await import("../bigie/purchase-settlement.service.js");
+    res.json(await verifyPurchaseFunding(req.auth!.userId, String(req.params.id), req.body.paymentReference));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/purchases/:id/authorize", async (req, res, next) => {
+  try {
+    const { authorizePurchase } = await import("../bigie/purchase-settlement.service.js");
+    res.json(await authorizePurchase(req.auth!.userId, String(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/purchases/:id/reimbursement", validateBody(manualPaymentSchema), async (req, res, next) => {
+  try {
+    const { recordManualReimbursement } = await import("../bigie/purchase-settlement.service.js");
+    res.json(await recordManualReimbursement(req.auth!.userId, String(req.params.id), req.body.paymentReference));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/purchases/:id/refund", validateBody(manualPaymentSchema), async (req, res, next) => {
+  try {
+    const { recordManualRefund } = await import("../bigie/purchase-settlement.service.js");
+    res.json(await recordManualRefund(req.auth!.userId, String(req.params.id), req.body.paymentReference));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/traveller-verifications", async (_req, res, next) => {
   try {
     const { listVerificationsForAdmin } = await import("../bigie/readiness.service.js");

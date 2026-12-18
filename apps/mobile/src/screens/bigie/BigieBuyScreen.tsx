@@ -77,7 +77,7 @@ export function BigieBuyScreen({ route, navigation }: Props) {
         <>
           <ComingSoonCard
             title="Buy and Deliver"
-            detail="Buying on a customer's behalf is not open. DUTS has no approved merchant payout and no funded way to reimburse a Bigie, so nobody is asked to spend their own money. You can still request a product for collection. This screen does not place an order or take a payment."
+            detail="A Bigie does not buy anything until DUTS has verified the customer's payment and authorized the purchase. Reimbursement is recorded by an administrator after the receipt and delivery, using the external payment reference. This screen does not take a payment."
           />
           <Pressable accessibilityRole="button" accessibilityLabel="Request a product" onPress={() => navigation.navigate("BigieProductRequest")} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
             <Text className="text-base font-bold text-white">Request a product</Text>
