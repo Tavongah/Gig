@@ -107,10 +107,12 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
     const event = stripe.webhooks.constructEvent(req.body, signature, env.STRIPE_WEBHOOK_SECRET);
     console.info("[stripe] webhook_received", { type: event.type, id: event.id });
     const object = event.data.object as { metadata?: { bigieChargeId?: string } | null };
-    if (object.metadata?.bigieChargeId || event.type === "charge.dispute.created") {
-      await applyBigieCheckoutEvent(event as never);
-      res.json({ received: true });
-      return;
+    if (object.metadata?.bigieChargeId || event.type === "charge.dispute.created" || event.type === "charge.refunded") {
+      const result = await applyBigieCheckoutEvent(event as never);
+      if (result.handled || object.metadata?.bigieChargeId || event.type === "charge.dispute.created") {
+        res.json({ received: true });
+        return;
+      }
     }
 
     switch (event.type) {

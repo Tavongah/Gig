@@ -393,9 +393,38 @@ export async function applyBigieCheckoutEvent(event: { type: string; data: { obj
     return { handled: true, status: "DISPUTED" };
   }
   const chargeId = object.metadata?.bigieChargeId;
-  if (!chargeId) return { handled: false };
-  const charge = await prisma.bigieCardCharge.findUnique({ where: { id: chargeId } });
-  if (!charge) return { handled: true, ignored: true };
+  const paymentIntent = intentId(object.payment_intent);
+  const charge = chargeId
+    ? await prisma.bigieCardCharge.findUnique({ where: { id: chargeId } })
+    : event.type === "charge.refunded" && paymentIntent
+      ? await prisma.bigieCardCharge.findUnique({ where: { stripePaymentIntentId: paymentIntent } })
+      : null;
+  if (!charge) return { handled: false };
+  if (event.type === "charge.refunded") {
+    if (charge.refundedMinor >= charge.amountMinor) return { handled: true, status: "REFUNDED", duplicate: true };
+    const reported = (object as { amount_refunded?: number }).amount_refunded;
+    const refundedMinor = typeof reported === "number" ? Math.min(charge.amountMinor, reported) : charge.amountMinor;
+    const refunded = await prisma.bigieCardCharge.update({
+      where: { id: charge.id },
+      data: { refundedMinor }
+    });
+    if (refunded.refundedMinor >= refunded.amountMinor && refunded.purpose === "DELIVERY_FEE") {
+      await reverseRetainedCommission(refunded, refunded.customerId, "refund");
+    }
+    if (refunded.refundedMinor >= refunded.amountMinor && refunded.purpose === "PRODUCT_BUDGET") {
+      await reverseProductFunding(refunded, refunded.customerId);
+    }
+    await prisma.auditLog.create({
+      data: {
+        actorId: refunded.customerId,
+        action: "bigie.checkout.refund_webhook",
+        entity: "BigieCardCharge",
+        entityId: refunded.id,
+        metadata: { purpose: refunded.purpose, refundedMinor: refunded.refundedMinor }
+      }
+    });
+    return { handled: true, status: "REFUNDED" };
+  }
   if (event.type === "checkout.session.expired") {
     if (charge.status === "PENDING" && charge.stripeCheckoutSessionId === object.id) {
       await prisma.bigieCardCharge.update({ where: { id: charge.id }, data: { status: "CANCELLED" } });
@@ -433,10 +462,10 @@ export async function applyBigieCheckoutEvent(event: { type: string; data: { obj
     });
     return { handled: true, status: "FAILED" };
   }
-  const paymentIntent = intentId(object.payment_intent) ?? charge.stripePaymentIntentId;
+  const paidIntent = intentId(object.payment_intent) ?? charge.stripePaymentIntentId;
   const saved = await prisma.bigieCardCharge.update({
     where: { id: charge.id },
-    data: { status: "PAID", paidAt: new Date(), stripePaymentIntentId: paymentIntent }
+    data: { status: "PAID", paidAt: new Date(), stripePaymentIntentId: paidIntent }
   });
   if (saved.purpose === "DELIVERY_FEE") await retainCommission(saved);
   if (saved.purpose === "PRODUCT_BUDGET") await verifyProductFunding(saved);

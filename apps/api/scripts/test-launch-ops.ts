@@ -77,13 +77,29 @@ async function main() {
     checkout: process.env.BIGIE_INTERNATIONAL_CHECKOUT,
     live: process.env.BIGIE_INTERNATIONAL_CHECKOUT_LIVE,
     sheet: process.env.STRIPE_PAYMENT_SHEET,
-    retention: process.env.BIGIE_IDENTITY_RETENTION_DAYS
+    retention: process.env.BIGIE_IDENTITY_RETENTION_DAYS,
+    collection: process.env.BIGIE_DOCUMENT_COLLECTION,
+    retentionEnforcement: process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT
   };
 
   try {
     process.env.NODE_ENV = "production";
     process.env.APP_ENV = "production";
     process.env.BIGIE_PRIVATE_STORAGE_DRIVER = "spaces";
+    process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = "true";
+    assert.throws(() => storage.assertBigiePrivateStorageConfiguration(), /Refusing to start/);
+    process.env.BIGIE_DOCUMENT_COLLECTION = "authorized";
+    assert.throws(() => storage.assertBigiePrivateStorageConfiguration(), /Refusing to start/);
+    process.env.BIGIE_PRIVATE_SPACES_BUCKET = "duts-identity-private";
+    process.env.BIGIE_PRIVATE_SPACES_BACKUP_BUCKET = "duts-identity-backup";
+    process.env.BIGIE_PRIVATE_SPACES_ENDPOINT = "https://nyc3.digitaloceanspaces.com";
+    process.env.BIGIE_PRIVATE_SPACES_ACCESS_KEY_ID = "identity-bucket-key";
+    process.env.BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY = "identity-bucket-secret";
+    process.env.BIGIE_PRIVATE_SPACES_KEY_SCOPE = "bucket";
+    process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT = "enabled";
+    storage.assertBigiePrivateStorageConfiguration();
+    delete process.env.BIGIE_DOCUMENT_COLLECTION;
+    delete process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT;
     process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = "true";
     assert.throws(() => storage.assertBigiePrivateStorageConfiguration(), /Refusing to start/);
     check("production still refuses private document collection");
@@ -228,6 +244,12 @@ async function main() {
     process.env.STRIPE_PUBLISHABLE_KEY = "pk_test_abcdefghijklmnopqrstuvwxyz";
     assert.equal(checkout.internationalCheckoutEnabled(), true);
     assert.equal(bigieStripeChargePermitted({ key: "sk_live_abcdefghijklmnopqrstuvwxyz", network: "test", charges: "enabled" }), false);
+    const checkoutSource = readFileSync(resolve(here, "../src/modules/bigie/international-checkout.service.ts"), "utf8");
+    assert.equal(checkoutSource.includes('event.type === "charge.refunded"'), true);
+    assert.equal(checkoutSource.includes('event.type === "charge.dispute.created"'), true);
+    assert.equal(checkoutSource.includes('event.type !== "checkout.session.completed"'), true);
+    assert.equal(checkoutSource.includes("DELIVERY_FEE"), true);
+    assert.equal(checkoutSource.includes("PRODUCT_BUDGET"), true);
     check("live Checkout stays disarmed and hosted test Checkout is unchanged");
   } finally {
     const restore = (name: string, value: string | undefined) => {
@@ -253,6 +275,8 @@ async function main() {
     restore("BIGIE_INTERNATIONAL_CHECKOUT_LIVE", saved.live);
     restore("STRIPE_PAYMENT_SHEET", saved.sheet);
     restore("BIGIE_IDENTITY_RETENTION_DAYS", saved.retention);
+    restore("BIGIE_DOCUMENT_COLLECTION", saved.collection);
+    restore("BIGIE_IDENTITY_RETENTION_ENFORCEMENT", saved.retentionEnforcement);
     spaces.setPrivateObjectStoreForTests(null);
   }
 

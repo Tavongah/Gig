@@ -59,19 +59,39 @@ function uploadsRequested(): boolean {
   return value === "true" || value === "1" || value === "enabled";
 }
 
+/** Explicit production authorization. Any other value keeps collection closed. */
+export function documentCollectionAuthorized(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.BIGIE_DOCUMENT_COLLECTION ?? "").trim() === "authorized";
+}
+
 /**
  * Production, pilot, and staging refuse to start when uploads or the Spaces
- * driver are requested. Outside those lanes, Spaces starts only with a
- * dedicated bucket and a declared bucket-scoped key. Credential values are
- * not logged.
+ * driver are requested, unless document collection is explicitly authorized
+ * and every private-bucket requirement is present. Outside those lanes, Spaces
+ * starts only with a dedicated bucket and a declared bucket-scoped key.
+ * Credential values are not logged.
  */
 export function assertBigiePrivateStorageConfiguration(): void {
   const driver = (process.env.BIGIE_PRIVATE_STORAGE_DRIVER ?? "local").trim().toLowerCase();
   const deployed = deployedLane();
   if (deployed && (driver === "spaces" || uploadsRequested())) {
-    throw new Error(
-      "[identity-storage] Production document uploads are not approved. The Spaces driver stays inactive. Refusing to start."
-    );
+    if (!documentCollectionAuthorized()) {
+      throw new Error(
+        "[identity-storage] Production document uploads are not approved. The Spaces driver stays inactive. Refusing to start."
+      );
+    }
+    if (driver !== "spaces" || !uploadsRequested()) {
+      throw new Error(
+        "[identity-storage] Authorized collection requires the private Spaces driver and document uploads together. Refusing to start."
+      );
+    }
+    if ((process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT ?? "").trim() !== "enabled") {
+      throw new Error(
+        "[identity-storage] Authorized collection requires retention enforcement. Refusing to start."
+      );
+    }
+    readPrivateSpacesConfig();
+    return;
   }
   if (driver === "spaces") {
     readPrivateSpacesConfig();
