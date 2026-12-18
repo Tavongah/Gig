@@ -12,6 +12,14 @@ import { useSessionStore } from "../../stores/session.store";
 type Props = NativeStackScreenProps<RootStackParamList, "BigieProductRequest">;
 type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST";
 type PlaceKind = "HOME" | "MEETING_POINT";
+type SizeChoice = "UNSURE" | "SMALL" | "MEDIUM" | "LARGE";
+
+const SIZE_CHOICES: Array<{ id: SizeChoice; label: string }> = [
+  { id: "UNSURE", label: "Not sure" },
+  { id: "SMALL", label: "Small, light" },
+  { id: "MEDIUM", label: "Medium" },
+  { id: "LARGE", label: "Large, heavy" }
+];
 
 export function BigieProductRequestScreen({ route, navigation }: Props) {
   const session = useSessionStore((state) => state.session);
@@ -30,6 +38,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [dropDetail, setDropDetail] = useState("");
   const [dropKind, setDropKind] = useState<PlaceKind>("HOME");
   const [when, setWhen] = useState("As soon as possible");
+  const [sizeChoice, setSizeChoice] = useState<SizeChoice>("UNSURE");
   const [feeCents, setFeeCents] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +91,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         privateInstructions: note.trim() || null,
         preferredTime: when,
         recommendTransport: true,
-        sizeDeclared: false,
+        sizeDeclared: sizeChoice !== "UNSURE",
+        parcelSize: sizeChoice === "UNSURE" ? null : sizeChoice,
+        weightBand: sizeChoice === "SMALL" ? "LIGHT" : sizeChoice === "MEDIUM" ? "MEDIUM" : sizeChoice === "LARGE" ? "HEAVY" : null,
         itemCategory: "OTHER",
         customerOfferCents: feeCents,
         pickupArrangement: pickupKind,
@@ -166,6 +177,15 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       <Field label="Delivery area" value={dropArea} onChangeText={setDropArea} placeholder="Belvedere or a bus station" />
       <Field label="Delivery city" value={dropCity} onChangeText={setDropCity} placeholder="Harare" />
       <Field label="Delivery detail" value={dropDetail} onChangeText={setDropDetail} placeholder="Street or meeting point. Kept private." />
+      <Text className="text-base font-bold text-ink">Size</Text>
+      <Text className="text-sm leading-5 text-muted">These are carrying limits, not a weighed parcel. Not sure is shown to a van, bakkie, or truck.</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {SIZE_CHOICES.map((option) => (
+          <Pressable key={option.id} onPress={() => setSizeChoice(option.id)} className="rounded-full border px-3 py-2" style={{ borderColor: sizeChoice === option.id ? DUTS.purple : DUTS.border }}>
+            <Text className="text-sm text-ink">{option.label}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Text className="text-base font-bold text-ink">When</Text>
       <View className="flex-row flex-wrap gap-2">
         {["As soon as possible", "Later today", "Tomorrow"].map((option) => (
