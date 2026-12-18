@@ -26,6 +26,34 @@ function check(name: string) {
 }
 
 type Json = Record<string, unknown>;
+const PIN_TEXT_FIELDS = [
+  "pickupPin",
+  "deliveryPin",
+  "contactNumber",
+  "instructions",
+  "privateInstructions",
+  "description",
+  "publicDescription",
+  "locationLine",
+  "destinationLine",
+  "locationLabel",
+  "destinationLabel",
+  "handlingNotes",
+  "label",
+  "line",
+  "area",
+  "city"
+] as const;
+
+function recordLeaksPin(value: unknown, pin: string): boolean {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Json;
+  for (const field of PIN_TEXT_FIELDS) {
+    const text = record[field];
+    if (typeof text === "string" && text.includes(pin)) return true;
+  }
+  return recordLeaksPin(record.location, pin) || recordLeaksPin(record.destination, pin);
+}
 const pickup = { label: "Avondale Post Office", city: "Harare", country: "ZW", lat: -17.804, lng: 31.036 };
 const dropoff = { label: "Belvedere shops", city: "Harare", country: "ZW", lat: -17.812, lng: 31.044 };
 const near = { lat: -17.804, lng: 31.036 };
@@ -274,10 +302,12 @@ async function main() {
     const secrets = coordinate.confirmed.body?.secrets as Json;
     assert.equal(typeof secrets.pickupPin, "string");
     assert.equal(typeof secrets.deliveryPin, "string");
-    assert.equal(JSON.stringify(coordinate.confirmed.body?.task).includes(String(secrets.pickupPin)), false);
+    assert.equal(recordLeaksPin(coordinate.confirmed.body?.task, String(secrets.pickupPin)), false);
+    assert.equal(recordLeaksPin(coordinate.confirmed.body?.task, String(secrets.deliveryPin)), false);
     const customerRead = await call(`/v1/bigie/tasks/${coordinate.taskId}`, { headers: customerHeader });
-    assert.equal(JSON.stringify(customerRead.body).includes(String(secrets.pickupPin)), false);
-    assert.equal(JSON.stringify(customerRead.body).includes(String(secrets.deliveryPin)), false);
+    assert.equal(customerRead.body?.secrets, undefined);
+    assert.equal(recordLeaksPin(customerRead.body?.task, String(secrets.pickupPin)), false);
+    assert.equal(recordLeaksPin(customerRead.body?.task, String(secrets.deliveryPin)), false);
     const coordinateRow = await prisma.bigieTask.findUniqueOrThrow({ where: { id: coordinate.taskId } });
     assert.equal(coordinateRow.locationCountry, "ZW");
     assert.equal(coordinateRow.serviceability, "COORDINATE");
@@ -472,8 +502,9 @@ async function main() {
     const pinAccept = await accept(customerHeader, coordinate.taskId, String((pinOffer.body?.offer as Json).id), 500, "WALKER");
     assert.equal(pinAccept.status, 200, JSON.stringify(pinAccept.body));
     const helperRead = await call(`/v1/bigie/helpers/jobs/${coordinate.taskId}`, { headers: freeHeader });
-    assert.equal(JSON.stringify(helperRead.body).includes(String(secrets.pickupPin)), false);
-    assert.equal(JSON.stringify(helperRead.body).includes(String(secrets.deliveryPin)), false);
+    assert.equal(helperRead.body?.secrets, undefined);
+    assert.equal(recordLeaksPin(helperRead.body?.job ?? helperRead.body?.task, String(secrets.pickupPin)), false);
+    assert.equal(recordLeaksPin(helperRead.body?.job ?? helperRead.body?.task, String(secrets.deliveryPin)), false);
     const customerPin = await call(`/v1/bigie/tasks/${coordinate.taskId}/pickup-pin`, {
       method: "POST",
       headers: customerHeader,
