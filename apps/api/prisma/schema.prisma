@@ -2483,6 +2483,7 @@ model BigiePublishedTrip {
   traveller              User                  @relation("BigieTripTraveller", fields: [travellerId], references: [id], onDelete: Cascade)
   stops                  BigieTripStop[]
   bookings               BigieTripBooking[]
+  routeOffers            BigieOffer[]          @relation("OfferRouteTrip")
 
   @@index([travellerId, status])
   @@index([scope, status, departureAt])
@@ -2590,6 +2591,10 @@ model BigieOffer {
   kind        BigieOfferKind?
   /// Starts at 1. Advances only when a still-PROPOSED offer changes amount, kind, or transport.
   revision    Int              @default(1)
+  /// Set when the offer was made along the helper's own journey. Null on any-direction offers.
+  /// Customers do not receive this value. Older offers stay null.
+  tripId      String?
+  trip        BigiePublishedTrip? @relation("OfferRouteTrip", fields: [tripId], references: [id], onDelete: SetNull)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -2598,6 +2603,7 @@ model BigieOffer {
   @@index([helperId, createdAt])
   @@index([taskId, status])
   @@index([selectedVehicleId])
+  @@index([tripId])
   // One CONFIRMED row per task is BigieOffer_one_confirmed_per_task in SQL.
   // Prisma 6.19 cannot declare a partial unique index in the schema.
 }

@@ -23,7 +23,9 @@ import { boardCountryFor, localTaskMatchesBoard } from "../country/country.servi
 import { AppError } from "../../lib/errors.js";
 import { bigieTaskPlace, presentOwnedBigieTask } from "./bigie.service.js";
 import { requireApprovedHelper, requireHelperHistoricalRead } from "./helper.service.js";
-import { operationalMethods, assertVehicleEligibleForOffer } from "./eligibility.service.js";
+import { operationalMethods, assertVehicleEligibleForOffer, isPersonalTransportMethod } from "./eligibility.service.js";
+import { capacityMismatch, remainingCapacity, reservedGrams, routeMismatch } from "./route-match.js";
+import { reserveAcceptedRoute } from "./trip.service.js";
 import { loadCustodySummary } from "./custody.service.js";
 import { walkingUnsuitable } from "./serviceability.js";
 
@@ -362,7 +364,7 @@ function openWhere(
   helperId: string,
   cursor: Cursor | null,
   board: string,
-  serviceability: "board" | "manual" = "board"
+  serviceability: "board" | "manual" | "route" = "board"
 ): Prisma.BigieTaskWhereInput {
   return {
     AND: [
@@ -374,7 +376,9 @@ function openWhere(
       { OR: [{ destinationCountry: null }, { destinationCountry: board }] },
       serviceability === "manual"
         ? { serviceability: "MANUAL" }
-        : { OR: [{ serviceability: null }, { serviceability: "COORDINATE" }] },
+        : serviceability === "route"
+          ? { OR: [{ serviceability: null }, { serviceability: "MANUAL" }, { serviceability: "COORDINATE" }] }
+          : { OR: [{ serviceability: null }, { serviceability: "COORDINATE" }] },
       ...(cursor
         ? [
             {
@@ -455,8 +459,10 @@ async function writeOfferAudit(
   });
 }
 
-export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown; coverage?: unknown }) {
+export async function listHelperJobs(userId: string, query: { limit?: unknown; cursor?: unknown; coverage?: unknown; tripId?: unknown }) {
   await requireApprovedHelper(userId);
+  const tripId = typeof query.tripId === "string" ? query.tripId.trim() : "";
+  if (tripId) return listAlongRoute(userId, tripId, query);
   const board = await boardCountryFor(userId);
   if (!board) return { jobs: [], nextCursor: null };
   const manual = query.coverage === "manual";
@@ -501,6 +507,68 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
   return {
     jobs: jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved))),
     nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null
+  };
+}
+
+async function listAlongRoute(userId: string, tripId: string, query: { limit?: unknown; cursor?: unknown }) {
+  if (!/^[0-9a-f-]{36}$/i.test(tripId)) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+  const board = await boardCountryFor(userId);
+  if (!board) return { jobs: [], nextCursor: null, matching: "along-my-way" as const };
+  const trip = await prisma.bigiePublishedTrip.findUnique({
+    where: { id: tripId },
+    include: { stops: true, bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
+  });
+  if (!trip || trip.travellerId !== userId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+  const approved = await operationalMethods(userId);
+  const journeyMethod = isBigieTransportMethod(trip.transportMethod) ? trip.transportMethod : null;
+  const vehicleReady =
+    journeyMethod != null &&
+    (isPersonalTransportMethod(journeyMethod) ||
+      Boolean(
+        await prisma.bigieTransportVehicle.findFirst({
+          where: { userId, method: journeyMethod, status: "APPROVED" },
+          select: { id: true }
+        })
+      ));
+  const limit = parseLimit(query.limit);
+  const cursor = parseCursor(query.cursor);
+  const jobs: BigieTask[] = [];
+  let scan = cursor;
+  let hasMore = false;
+  for (let hop = 0; hop < 6 && jobs.length < limit; hop += 1) {
+    const batch = await prisma.bigieTask.findMany({
+      where: openWhere(userId, scan, board, "route"),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1
+    });
+    if (batch.length === 0) break;
+    const { demonstrationTaskIds } = await import("../safety/reviewer.service.js");
+    const demonstrations = await demonstrationTaskIds(batch.map((task) => task.id));
+    for (const task of batch) {
+      scan = { createdAt: task.createdAt, id: task.id };
+      if (demonstrations.has(task.id)) continue;
+      if (!localTaskMatchesBoard(task, board)) continue;
+      if (prohibited(task) || task.customerOfferCents == null) continue;
+      let allowed = methodsForHelper(task, approved);
+      if (!vehicleReady) allowed = allowed.filter((method) => method !== journeyMethod);
+      if (routeMismatch(trip, task, allowed)) continue;
+      const quantity = task.parcelQuantity ?? 1;
+      const grams = reservedGrams(task.weightBand, quantity);
+      if (grams == null || capacityMismatch(remainingCapacity(trip, trip.bookings), grams, quantity)) continue;
+      if (jobs.length === limit) {
+        hasMore = true;
+        break;
+      }
+      jobs.push(task);
+    }
+    if (hasMore || batch.length < limit + 1) break;
+  }
+  const mine = await offersFor(userId, jobs.map((job) => job.id));
+  const last = jobs[jobs.length - 1];
+  return {
+    jobs: jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved).filter((method) => method === journeyMethod))),
+    nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
+    matching: "along-my-way" as const
   };
 }
 
@@ -674,6 +742,35 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (manual && input.coverageConfirmed !== true) {
         throw new AppError("Confirm that you can cover the pickup and the destination.", 409, "COVERAGE_CONFIRMATION_REQUIRED");
       }
+      let routeTripId: string | null = null;
+      if (input.tripId) {
+        const trip = await tx.bigiePublishedTrip.findUnique({
+          where: { id: input.tripId },
+          include: { stops: true, bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
+        });
+        if (!trip || trip.travellerId !== helperId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+        if (trip.transportMethod !== method) {
+          throw new AppError("That transport method is not the one registered for this journey.", 409, "TRANSPORT_UNSUITABLE");
+        }
+        const journeyApproved = await operationalMethods(helperId, tx);
+        let allowed = methodsForHelper(task, journeyApproved);
+        if (!isPersonalTransportMethod(trip.transportMethod)) {
+          const ready = isBigieTransportMethod(trip.transportMethod)
+            ? await tx.bigieTransportVehicle.findFirst({
+                where: { userId: helperId, method: trip.transportMethod, status: "APPROVED" },
+                select: { id: true }
+              })
+            : null;
+          if (!ready) allowed = allowed.filter((item) => item !== trip.transportMethod);
+        }
+        const reason = routeMismatch(trip, task, allowed);
+        if (reason) throw new AppError("This request is not on that journey.", 409, reason);
+        const quantity = task.parcelQuantity ?? 1;
+        const grams = reservedGrams(task.weightBand, quantity);
+        const full = grams == null ? "PARCEL_NOT_ELIGIBLE" : capacityMismatch(remainingCapacity(trip, trip.bookings), grams, quantity);
+        if (full) throw new AppError("This trip does not have enough capacity left.", 409, full);
+        routeTripId = trip.id;
+      }
       const offerCoverage = await helperFulfillmentBlock(
         {
           helperId,
@@ -687,7 +784,7 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           destinationLongitude: task.destinationLng,
           assigning: false,
           method,
-          manual
+          manual: manual || routeTripId != null
         },
         tx
       );
@@ -713,10 +810,11 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           kind: string | null;
           revision: number;
           selectedVehicleId: string | null;
+          tripId: string | null;
         }>
       >`
         SELECT "id", "amountCents", "status"::text AS "status", "transportMethod"::text AS "transportMethod",
-               "kind"::text AS "kind", "revision", "selectedVehicleId"
+               "kind"::text AS "kind", "revision", "selectedVehicleId", "tripId"
         FROM "BigieOffer"
         WHERE "taskId" = ${taskId} AND "helperId" = ${helperId}
         FOR UPDATE
@@ -730,7 +828,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
         existing.amountCents === amountCents &&
         existing.transportMethod === method &&
         existing.kind === kind &&
-        (existing.selectedVehicleId ?? null) === (vehicle.vehicleId ?? null);
+        (existing.selectedVehicleId ?? null) === (vehicle.vehicleId ?? null) &&
+        (existing.tripId ?? null) === routeTripId;
       if (input.expectedRevision != null && (!existing || existing.revision !== input.expectedRevision) && !samePayload) {
         throw new AppError(BIGIE_OFFER_CHANGED_COPY, 409, "OFFER_CHANGED");
       }
@@ -747,6 +846,7 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
             kind,
             transportMethod: method,
             selectedVehicleId: vehicle.vehicleId,
+            tripId: routeTripId,
             revision: existing.revision + 1
           }
         });
@@ -781,6 +881,7 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           status: "PROPOSED",
           transportMethod: method,
           selectedVehicleId: vehicle.vehicleId,
+          tripId: routeTripId,
           kind,
           revision: 1
         }
@@ -877,10 +978,11 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
             transportMethod: string | null;
             revision: number;
             selectedVehicleId: string | null;
+            tripId: string | null;
           }>
         >`
           SELECT "id", "amountCents", "currency", "status"::text AS "status", "helperId",
-                 "transportMethod"::text AS "transportMethod", "revision", "selectedVehicleId"
+                 "transportMethod"::text AS "transportMethod", "revision", "selectedVehicleId", "tripId"
           FROM "BigieOffer"
           WHERE "id" = ${offerId} AND "taskId" = ${taskId}
           FOR UPDATE
@@ -975,7 +1077,7 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
               stored.scheduledStart.getTime() > Date.now()
             ),
             method: offer.transportMethod,
-            manual: stored.serviceability === "MANUAL"
+            manual: stored.serviceability === "MANUAL" || Boolean(offer.tripId)
           },
           tx
         );
@@ -1009,6 +1111,20 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
 
         const { assertNewPaidDeliveryAllowed } = await import("./cash-delivery.service.js");
         await assertNewPaidDeliveryAllowed(tx, offer.helperId, stored.locationCountry, offer.currency);
+
+        if (offer.tripId && offer.transportMethod) {
+          await reserveAcceptedRoute(tx, {
+            tripId: offer.tripId,
+            helperId: offer.helperId,
+            customerId,
+            taskId,
+            offerId: offer.id,
+            agreedCents: offer.amountCents,
+            currency: offer.currency,
+            transportMethod: offer.transportMethod,
+            task: stored
+          });
+        }
 
         const opened = await tx.bigieTask.updateMany({
           where: { id: taskId, customerId, status: "OPEN_FOR_OFFERS", acceptedOfferId: null },

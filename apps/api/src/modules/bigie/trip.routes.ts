@@ -13,7 +13,6 @@ import { requireActiveBigieAccount } from "./bigie-guard.js";
 import {
   acceptTripBooking,
   authorizeTripSettlementFixture,
-  bookTrip,
   cancelTrip,
   cancelTripBooking,
   closeTrip,
@@ -26,6 +25,7 @@ import {
   listOwnBookings,
   listOwnTrips,
   publishTrip,
+  replayOwnTripBooking,
   tripSettlementFixtureAllowed,
   updateTrip
 } from "./trip.service.js";
@@ -170,8 +170,12 @@ tripRouter.post("/:id/cancel", ...requireCustomer, validateBody(bigieTripCancelS
 
 tripRouter.post("/:id/bookings", ...requireCustomer, validateBody(bigieTripBookingSchema), async (req, res, next) => {
   try {
-    const result = await bookTrip(req.auth!.userId, param(req.params.id), req.body);
-    res.status(result.created ? 201 : 200).json(result);
+    const replay = await replayOwnTripBooking(req.auth!.userId, param(req.params.id), req.body.idempotencyKey);
+    if (replay) {
+      res.status(200).json(replay);
+      return;
+    }
+    res.status(404).json({ error: "Trip not found.", code: "NOT_FOUND" });
   } catch (error) {
     next(error);
   }

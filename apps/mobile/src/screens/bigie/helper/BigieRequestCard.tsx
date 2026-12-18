@@ -46,7 +46,8 @@ export function BigieRequestCard({
   userId,
   vehicles,
   onOpen,
-  onHide
+  onHide,
+  tripId
 }: {
   job: BigieJobDto;
   token: string;
@@ -54,6 +55,7 @@ export function BigieRequestCard({
   vehicles: BigieVehicleDto[];
   onOpen: () => void;
   onHide: () => void;
+  tripId?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [method, setMethod] = useState<BigieTransportMethod | null>(null);
@@ -109,7 +111,8 @@ export function BigieRequestCard({
         kind,
         expectedRevision: job.myOffer?.status === "PROPOSED" ? job.myOffer.revision : undefined,
         selectedVehicleId: selectedVehicle,
-        coverageConfirmed: job.serviceability === "MANUAL" ? true : undefined
+        coverageConfirmed: job.serviceability === "MANUAL" ? true : undefined,
+        tripId: tripId ?? undefined
       });
       setSent(result.created ? `Offer sent for ${formatMoney(result.offer.amountCents)}.` : `Your offer is ${formatMoney(result.offer.amountCents)}.`);
       setCounter(false);

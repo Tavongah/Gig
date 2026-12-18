@@ -38,6 +38,18 @@ import {
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { assertLocalDeliveryAvailable } from "../country/country.service.js";
+import {
+  ROUTE_RESERVED,
+  capacityMismatch,
+  countryCode,
+  covers,
+  matchingStops,
+  remainingCapacity,
+  reservedGrams,
+  routeMismatch,
+  sameCity,
+  type RouteTaskShape
+} from "./route-match.js";
 import { enqueueOutboxEvent, afterOutboxCommit } from "../notifications/outbox.service.js";
 import { issueBigiePins } from "./bigie-pins.js";
 import { confirmBigieDeliveryPin, confirmBigiePickupPin } from "./task-lifecycle.service.js";
@@ -106,10 +118,6 @@ const tripInclude = {
 
 type TripRow = Prisma.BigiePublishedTripGetPayload<{ include: typeof tripInclude }>;
 
-function sameCity(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
-}
-
 function parseInstant(value: string, label: string): Date {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) throw new AppError(`${label} is not a valid time.`, 422, "INVALID_TIME");
@@ -152,7 +160,7 @@ async function assertApprovedTraveller(tx: Prisma.TransactionClient, travellerId
 async function expireUnpaidBookings(tx: Prisma.TransactionClient, tripId: string, departureAt: Date) {
   const now = Date.now();
   const rows = await tx.bigieTripBooking.findMany({
-    where: { tripId, status: "ACCEPTED", settlementStatus: { not: "PROVIDER_AUTHORIZED" } }
+    where: { tripId, status: "ACCEPTED", settlementStatus: { notIn: ["PROVIDER_AUTHORIZED", ROUTE_RESERVED] } }
   });
   for (const row of rows) {
     const acceptedAt = row.acceptedAt ?? row.createdAt;
@@ -274,13 +282,6 @@ async function assertCapacity(tx: Prisma.TransactionClient, trip: CapacityTrip, 
   }
 }
 
-function covers(stops: Array<{ sequence: number; countryCode: string; city: string }>, originCountry: string, originCity: string, destinationCountry: string, destinationCity: string) {
-  const ordered = [...stops].sort((left, right) => left.sequence - right.sequence);
-  const pickup = ordered.findIndex((stop) => stop.countryCode === originCountry && sameCity(stop.city, originCity));
-  if (pickup < 0) return false;
-  return ordered.slice(pickup + 1).some((stop) => stop.countryCode === destinationCountry && sameCity(stop.city, destinationCity));
-}
-
 function remainingOf(trip: TripRow) {
   const usedWeight = trip.bookings.filter((booking) => RESERVED.has(booking.status)).reduce((sum, booking) => sum + booking.reservedWeightGrams, 0);
   const usedParcels = trip.bookings.filter((booking) => RESERVED.has(booking.status)).reduce((sum, booking) => sum + booking.reservedParcels, 0);
@@ -377,6 +378,9 @@ async function presentBooking(bookingId: string, viewerId: string) {
     }
   });
   if (!booking || (booking.customerId !== viewerId && booking.trip.travellerId !== viewerId)) {
+    throw new AppError("Booking not found.", 404, "NOT_FOUND");
+  }
+  if (booking.settlementStatus === ROUTE_RESERVED && booking.customerId === viewerId && booking.trip.travellerId !== viewerId) {
     throw new AppError("Booking not found.", 404, "NOT_FOUND");
   }
   const task = booking.taskId
@@ -643,13 +647,119 @@ export async function listOwnTrips(travellerId: string) {
 
 export async function listOwnBookings(customerId: string) {
   const rows = await prisma.bigieTripBooking.findMany({
-    where: { customerId },
+    where: { customerId, settlementStatus: { not: ROUTE_RESERVED } },
     orderBy: { createdAt: "desc" },
     select: { id: true }
   });
   const bookings = [];
   for (const row of rows) bookings.push(await presentBooking(row.id, customerId));
   return { bookings };
+}
+
+/** Returns an existing booking for this customer. Never creates one and never describes the trip. */
+export async function replayOwnTripBooking(customerId: string, tripId: string, idempotencyKey: string) {
+  if (!idempotencyKey.trim()) return null;
+  const booking = await prisma.bigieTripBooking.findUnique({
+    where: { tripId_idempotencyKey: { tripId, idempotencyKey } }
+  });
+  if (!booking || booking.customerId !== customerId || booking.settlementStatus === ROUTE_RESERVED) return null;
+  return { booking: await presentBooking(booking.id, customerId), secrets: null, created: false as const };
+}
+
+function taskForRoute(task: RouteTaskShape): RouteTaskShape {
+  return {
+    ...task,
+    locationCountry: countryCode(task.locationCountry) || null,
+    destinationCountry: countryCode(task.destinationCountry) || null
+  };
+}
+
+/** Holds journey capacity for an accepted cash delivery. Does not create a second price snapshot. */
+export async function reserveAcceptedRoute(
+  tx: Prisma.TransactionClient,
+  input: {
+    tripId: string;
+    helperId: string;
+    customerId: string;
+    taskId: string;
+    offerId: string;
+    agreedCents: number;
+    currency: string;
+    transportMethod: string;
+    task: RouteTaskShape & { fragile: boolean | null; publicDescription: string | null; description: string | null };
+  }
+) {
+  await lockTrip(tx, input.tripId);
+  const trip = await tx.bigiePublishedTrip.findUnique({
+    where: { id: input.tripId },
+    include: { stops: true, bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
+  });
+  if (!trip || trip.travellerId !== input.helperId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+  const activeTasks = await tx.bigieTask.findMany({
+    where: {
+      acceptedHelperId: input.helperId,
+      id: { not: input.taskId },
+      status: { in: ["OFFER_ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_CONFIRMATION"] }
+    },
+    select: { id: true }
+  });
+  const other = activeTasks.length
+    ? await tx.bigieTripBooking.findFirst({
+        where: {
+          taskId: { in: activeTasks.map((task) => task.id) },
+          status: { in: ["ACCEPTED", "COLLECTED"] },
+          settlementStatus: ROUTE_RESERVED,
+          tripId: { not: input.tripId }
+        },
+        select: { id: true }
+      })
+    : null;
+  if (other) throw new AppError("That Bigie already has a delivery on another journey.", 409, "SCHEDULE_CONFLICT");
+  const reason = routeMismatch(trip, taskForRoute(input.task), [input.transportMethod]);
+  if (reason) throw new AppError("This request is not on that journey.", 409, reason);
+  const quantity = input.task.parcelQuantity ?? 1;
+  const grams = reservedGrams(input.task.weightBand, quantity);
+  if (grams == null) throw new AppError("This request is not on that journey.", 409, "PARCEL_NOT_ELIGIBLE");
+  const left = remainingCapacity(trip, trip.bookings);
+  const full = capacityMismatch(left, grams, quantity);
+  if (full) throw new AppError("This trip does not have enough capacity left.", 409, full);
+  const stops = matchingStops(
+    trip.stops,
+    countryCode(input.task.locationCountry),
+    input.task.locationCity?.trim() ?? "",
+    countryCode(input.task.destinationCountry),
+    input.task.destinationCity?.trim() ?? ""
+  );
+  if (!stops?.pickup.id || !stops.dropoff.id) throw new AppError("This request is not on that journey.", 409, "ROUTE_ORDER");
+  if (trip.currency.toLowerCase() !== input.currency.toLowerCase()) {
+    throw new AppError("This request is not on that journey.", 409, "CURRENCY_UNAVAILABLE");
+  }
+  const description = (input.task.publicDescription ?? input.task.description ?? "Delivery request").trim().slice(0, 280);
+  await tx.bigieTripBooking.create({
+    data: {
+      tripId: trip.id,
+      customerId: input.customerId,
+      pickupStopId: stops.pickup.id,
+      dropoffStopId: stops.dropoff.id,
+      taskId: input.taskId,
+      status: "ACCEPTED",
+      parcelDescription: description || "Delivery request",
+      parcelQuantity: quantity,
+      weightGrams: grams,
+      parcelSize: input.task.parcelSize as BigieParcelSize,
+      category: input.task.itemCategory ?? "PACKAGE",
+      fragile: input.task.fragile ?? false,
+      reservedWeightGrams: grams,
+      reservedParcels: quantity,
+      askingPriceCents: input.agreedCents,
+      proposedPriceCents: input.agreedCents,
+      agreedPriceCents: input.agreedCents,
+      currency: trip.currency,
+      idempotencyKey: `route-offer-${input.offerId}`,
+      settlementStatus: ROUTE_RESERVED,
+      acceptedAt: new Date()
+    }
+  });
 }
 
 export type TripSearchInput = {

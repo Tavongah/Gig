@@ -310,22 +310,18 @@ async function main() {
     assert.equal(published.status, 200);
     assert.equal(await prisma.bigieEarning.count({ where: { helperId: traveller.id } }), beforePublish);
     const stops = (trip.body?.trip as { stops: Array<{ id: string }> }).stops;
-    const booking = await call(`/v1/bigie/trips/${tripId}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify({
-        pickupStopId: stops[0]?.id,
-        dropoffStopId: stops[1]?.id,
-        parcelDescription: "Sealed documents",
-        parcelQuantity: 1,
-        weightGrams: 500,
-        parcelSize: "SMALL",
-        category: "PACKAGE",
-        idempotencyKey: `phase7-book-${Date.now()}`
-      })
+    const { bookTrip } = await import("../src/modules/bigie/trip.service.js");
+    const booking = await bookTrip(customer.id, tripId, {
+      pickupStopId: stops[0]?.id ?? "",
+      dropoffStopId: stops[1]?.id ?? "",
+      parcelDescription: "Sealed documents",
+      parcelQuantity: 1,
+      weightGrams: 500,
+      parcelSize: "SMALL",
+      category: "PACKAGE",
+      idempotencyKey: `phase7-book-${Date.now()}`
     });
-    assert.equal(booking.status, 201, JSON.stringify(booking.body));
-    const bookingId = String((booking.body?.booking as Json).id);
+    const bookingId = booking.booking.id;
     const snapshot = await prisma.bigieFinancialSnapshot.findFirstOrThrow({ where: { bookingId } });
     assert.equal(snapshot.agreedServiceMinor, 1000);
     assert.equal(snapshot.commissionMinor, 150);

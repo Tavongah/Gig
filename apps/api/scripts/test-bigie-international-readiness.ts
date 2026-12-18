@@ -202,25 +202,21 @@ async function main() {
     const published = await call(`/v1/bigie/trips/${tripId}/publish`, { method: "POST", headers: travellerHeader, body: "{}" });
     assert.equal(published.status, 200);
     async function book(key: string) {
-      return call(`/v1/bigie/trips/${tripId}/bookings`, {
-        method: "POST",
-        headers: customerHeader,
-        body: JSON.stringify({
-          pickupStopId: stops[0]?.id,
-          dropoffStopId: stops[1]?.id,
-          parcelDescription: "Sealed documents",
-          parcelQuantity: 1,
-          weightGrams: 500,
-          parcelSize: "SMALL",
-          category: "PACKAGE",
-          idempotencyKey: key
-        })
+      const { bookTrip } = await import("../src/modules/bigie/trip.service.js");
+      return bookTrip(customer.id, tripId, {
+        pickupStopId: stops[0]?.id ?? "",
+        dropoffStopId: stops[1]?.id ?? "",
+        parcelDescription: "Sealed documents",
+        parcelQuantity: 1,
+        weightGrams: 500,
+        parcelSize: "SMALL",
+        category: "PACKAGE",
+        idempotencyKey: key
       });
     }
     const booking = await book(`phase6-book-${Date.now()}`);
-    assert.equal(booking.status, 201, JSON.stringify(booking.body));
-    const bookingId = String((booking.body?.booking as Json).id);
-    const pin = String((booking.body?.secrets as Json).pickupPin);
+    const bookingId = booking.booking.id;
+    const pin = String(booking.secrets?.pickupPin ?? "");
     const unpaid = await call(`/v1/bigie/trips/bookings/${bookingId}/pickup-pin`, { method: "POST", headers: travellerHeader, body: JSON.stringify({ pin }) });
     assert.equal(unpaid.status, 409);
     assert.equal(unpaid.body?.code, "SETTLEMENT_NOT_READY");
@@ -444,8 +440,7 @@ async function main() {
     check("customs acknowledgement does not collect duties");
 
     const second = await book(`phase6-book-2-${Date.now()}`);
-    assert.equal(second.status, 201, JSON.stringify(second.body));
-    const secondId = String((second.body?.booking as Json).id);
+    const secondId = second.booking.id;
     await prisma.bigieTripBooking.update({ where: { id: bookingId }, data: { status: "COLLECTED" } });
     const collectedRefusal = await call(`/v1/bigie/readiness/bookings/${bookingId}/refuse`, {
       method: "POST",

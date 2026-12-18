@@ -56,6 +56,7 @@ async function lockTask(tx: Prisma.TransactionClient, taskId: string): Promise<L
 async function assertTripSettlement(tx: Prisma.TransactionClient, taskId: string) {
   const booking = await tx.bigieTripBooking.findFirst({ where: { taskId } });
   if (!booking) return;
+  if (booking.settlementStatus === "ROUTE_RESERVED") return;
   if (booking.status === "EXPIRED" || booking.status === "CANCELLED" || booking.status === "REJECTED") {
     throw new AppError("This parcel is not ready to dispatch.", 409, "SETTLEMENT_NOT_READY");
   }
@@ -383,6 +384,10 @@ export async function cancelBigieTask(customerId: string, taskId: string, reason
         }
         mismatch();
       }
+      await tx.bigieTripBooking.updateMany({
+        where: { taskId, status: "ACCEPTED", settlementStatus: "ROUTE_RESERVED" },
+        data: { status: "CANCELLED", reservedWeightGrams: 0, reservedParcels: 0 }
+      });
       await writeTaskAudit(tx, { actorId: customerId, action: "bigie.task.cancel", taskId, status: "CANCELLED" });
       return { task: await presentOwnedBigieTask(customerId, taskId, tx) };
     },

@@ -34,6 +34,11 @@ export function BigieHelperDeliveriesScreen() {
   const hiddenIds = useHiddenBigieRequests((state) => state.ids);
   const hydrateHidden = useHiddenBigieRequests((state) => state.hydrate);
   const hideRequest = useHiddenBigieRequests((state) => state.hide);
+  const trips = useQuery({
+    queryKey: ["bigie-my-trips", session?.user.id],
+    enabled: Boolean(session && enabled && approved && search.mode === "along"),
+    queryFn: () => api.bigieMyTrips(session!.token)
+  });
   const vehicles = useQuery({
     queryKey: ["bigie-helper-vehicles", session?.user.id],
     enabled: Boolean(session && enabled && approved && search.searching),
@@ -66,7 +71,17 @@ export function BigieHelperDeliveriesScreen() {
     <Screen>
       <BigieColumn>
         <Text className="text-3xl font-black text-ink">Deliveries</Text>
-        <Text className="text-base text-muted">Any direction · local requests</Text>
+        <Text className="text-base text-muted">{search.mode === "along" ? "Along my way" : "Any direction · local requests"}</Text>
+        {approved ? (
+          <View className="flex-row gap-2">
+            <Pressable accessibilityRole="button" accessibilityLabel="Any direction" onPress={() => search.setMode("any")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: search.mode === "any" ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+              <Text className="text-sm font-bold" style={{ color: search.mode === "any" ? "#FFFFFF" : DUTS.ink }}>Any direction</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Along my way" onPress={() => search.setMode("along")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: search.mode === "along" ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+              <Text className="text-sm font-bold" style={{ color: search.mode === "along" ? "#FFFFFF" : DUTS.ink }}>Along my way</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {approved ? <Text className="text-sm font-bold text-muted">Active</Text> : null}
         {accepted.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
@@ -95,6 +110,22 @@ export function BigieHelperDeliveriesScreen() {
             </Pressable>
           );
         })}
+
+        {approved && search.mode === "along" ? (
+          <DutsCard className="gap-2 p-5">
+            <Text className="text-lg font-black text-ink">Your journey</Text>
+            <Text className="text-sm leading-5 text-muted">Only you and DUTS administrators can read the trip notes. Customers see their own request.</Text>
+            {(trips.data?.trips ?? []).filter((trip) => trip.status === "PUBLISHED").map((trip) => (
+              <Pressable key={trip.id} accessibilityRole="button" accessibilityLabel={`${trip.originCity} to ${trip.destinationCity}`} onPress={() => search.setTripId(trip.id)} className="min-h-[44px] justify-center rounded-2xl border px-3 py-2" style={{ borderColor: search.tripId === trip.id ? DUTS.purple : DUTS.border }}>
+                <Text className="text-base font-bold text-ink">{trip.originCity} to {trip.destinationCity}</Text>
+                {trip.description ? <Text className="text-sm leading-5 text-ink">{trip.description}</Text> : null}
+                {trip.collectionConditions ? <Text className="text-sm leading-5 text-muted">{trip.collectionConditions}</Text> : null}
+              </Pressable>
+            ))}
+            <AppButton label="Publish a Trip" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "local" })} />
+            {!search.tripId ? <Text className="text-sm leading-5 text-muted">Choose a published journey before Along my way can show requests.</Text> : null}
+          </DutsCard>
+        ) : null}
 
         {search.paused ? (
           <DutsCard className="gap-2 p-5" testID="bigie-offline">
@@ -134,6 +165,7 @@ export function BigieHelperDeliveriesScreen() {
             vehicles={vehicles.data?.vehicles ?? []}
             onOpen={() => navigation.navigate("HelperJob", { taskId: job.id })}
             onHide={() => void hideRequest(job.id)}
+            tripId={search.mode === "along" ? search.tripId : null}
           />
         ))}
 

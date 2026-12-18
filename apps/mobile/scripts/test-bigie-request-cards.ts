@@ -48,7 +48,7 @@ assert.ok(deliveries.includes("This phone is offline"));
 assert.equal(deliveries.includes("distance"), false);
 assert.ok(hidden.includes("AsyncStorage"));
 assert.ok(hidden.includes("Nothing is sent to the customer"));
-assert.equal(home.includes("Along my way"), false);
+assert.ok(home.includes("Along my way"));
 assert.ok(chat.includes("Bigies read this before they bid."));
 assert.ok(chat.includes("Buying products for a customer is not available."));
 assert.ok(chat.includes("Public summary"));

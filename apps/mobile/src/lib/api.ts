@@ -2045,10 +2045,11 @@ export const api = {
 
   bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null }>("/bigie/helpers/me", {}, token),
 
-  bigieHelperJobs: (token: string, cursor?: string | null, coverage?: "manual") => {
+  bigieHelperJobs: (token: string, cursor?: string | null, coverage?: "manual", tripId?: string | null) => {
     const params = new URLSearchParams();
     if (cursor) params.set("cursor", cursor);
     if (coverage) params.set("coverage", coverage);
+    if (tripId) params.set("tripId", tripId);
     const query = params.toString();
     return request<{ jobs: BigieJobDto[]; nextCursor: string | null }>(
       `/bigie/helpers/jobs${query ? `?${query}` : ""}`,
@@ -2065,7 +2066,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2078,7 +2079,8 @@ export const api = {
           ...(extra?.kind ? { kind: extra.kind } : {}),
           ...(extra?.expectedRevision != null ? { expectedRevision: extra.expectedRevision } : {}),
           ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {}),
-          ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {})
+          ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {}),
+          ...(extra?.tripId ? { tripId: extra.tripId } : {})
         })
       },
       token

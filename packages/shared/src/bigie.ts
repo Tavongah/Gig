@@ -649,7 +649,8 @@ export const bigieOfferCreateSchema = z
     selectedVehicleId: z.string().uuid().optional(),
     kind: z.enum(["MATCH", "COUNTER"]).optional(),
     expectedRevision: z.number().int().positive().max(1_000_000).optional(),
-    coverageConfirmed: z.boolean().optional()
+    coverageConfirmed: z.boolean().optional(),
+    tripId: z.string().uuid().optional()
   })
   .strict();
 

@@ -510,23 +510,19 @@ async function main() {
     const tripId = String((trip.body?.trip as Json).id);
     await call(`/v1/bigie/trips/${tripId}/publish`, { method: "POST", headers: travellerHeader, body: "{}" });
     const stops = ((trip.body?.trip as Json).stops as Json[]) ?? [];
-    const booking = await call(`/v1/bigie/trips/${tripId}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify({
-        pickupStopId: stops[0]?.id,
-        dropoffStopId: stops[1]?.id,
-        parcelDescription: "Sealed documents",
-        parcelQuantity: 1,
-        weightGrams: 500,
-        parcelSize: "SMALL",
-        category: "PACKAGE",
-        idempotencyKey: nextKey()
-      })
+    const { bookTrip } = await import("../src/modules/bigie/trip.service.js");
+    const booking = await bookTrip(customer.id, tripId, {
+      pickupStopId: String(stops[0]?.id ?? ""),
+      dropoffStopId: String(stops[1]?.id ?? ""),
+      parcelDescription: "Sealed documents",
+      parcelQuantity: 1,
+      weightGrams: 500,
+      parcelSize: "SMALL",
+      category: "PACKAGE",
+      idempotencyKey: nextKey()
     });
-    assert.equal(booking.status, 201, JSON.stringify(booking.body));
-    const bookingId = String((booking.body?.booking as Json).id);
-    const pickupPin = String((booking.body?.secrets as Json).pickupPin);
+    const bookingId = booking.booking.id;
+    const pickupPin = String(booking.secrets?.pickupPin ?? "");
     const unpaid = await call(`/v1/bigie/trips/bookings/${bookingId}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
@@ -570,21 +566,17 @@ async function main() {
     check("a failed provider event cannot authorize pickup");
 
     await prisma.bigieTripBooking.update({ where: { id: bookingId }, data: { acceptedAt: new Date(Date.now() - 31 * 60 * 1000) } });
-    const expiredAttempt = await call(`/v1/bigie/trips/${tripId}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify({
-        pickupStopId: stops[0]?.id,
-        dropoffStopId: stops[1]?.id,
-        parcelDescription: "Second parcel",
-        parcelQuantity: 1,
-        weightGrams: 500,
-        parcelSize: "SMALL",
-        category: "PACKAGE",
-        idempotencyKey: nextKey()
-      })
+    const expiredAttempt = await bookTrip(customer.id, tripId, {
+      pickupStopId: String(stops[0]?.id ?? ""),
+      dropoffStopId: String(stops[1]?.id ?? ""),
+      parcelDescription: "Second parcel",
+      parcelQuantity: 1,
+      weightGrams: 500,
+      parcelSize: "SMALL",
+      category: "PACKAGE",
+      idempotencyKey: nextKey()
     });
-    assert.equal(expiredAttempt.status, 201, JSON.stringify(expiredAttempt.body));
+    assert.equal(expiredAttempt.created, true);
     const expiredRow = await prisma.bigieTripBooking.findUniqueOrThrow({ where: { id: bookingId } });
     assert.equal(expiredRow.status, "EXPIRED");
     assert.equal(expiredRow.reservedWeightGrams, 0);
@@ -620,7 +612,7 @@ async function main() {
     const unapprovedId = String((unapprovedTrip.body?.trip as Json).id);
     await call(`/v1/bigie/trips/${unapprovedId}/publish`, { method: "POST", headers: unapprovedHeader, body: "{}" });
     const unapprovedStops = (unapprovedTrip.body?.trip as Json).stops as Json[];
-    const rejected = await call(`/v1/bigie/trips/${unapprovedId}/bookings`, {
+    const hiddenUnapproved = await call(`/v1/bigie/trips/${unapprovedId}/bookings`, {
       method: "POST",
       headers: customerHeader,
       body: JSON.stringify({
@@ -634,8 +626,22 @@ async function main() {
         idempotencyKey: nextKey()
       })
     });
-    assert.equal(rejected.status, 403);
-    assert.equal(rejected.body?.code, "HELPER_NOT_APPROVED");
+    assert.equal(hiddenUnapproved.status, 404);
+    assert.equal(hiddenUnapproved.body?.code, "NOT_FOUND");
+    const { AppError } = await import("../src/lib/errors.js");
+    await assert.rejects(
+      () => bookTrip(customer.id, unapprovedId, {
+        pickupStopId: String(unapprovedStops[0]?.id ?? ""),
+        dropoffStopId: String(unapprovedStops[1]?.id ?? ""),
+        parcelDescription: "Unapproved parcel",
+        parcelQuantity: 1,
+        weightGrams: 200,
+        parcelSize: "SMALL",
+        category: "PACKAGE",
+        idempotencyKey: nextKey()
+      }),
+      (error: unknown) => error instanceof AppError && error.code === "HELPER_NOT_APPROVED"
+    );
     const travellerRoles = await prisma.user.findUniqueOrThrow({ where: { id: traveller.id }, select: { roles: true } });
     assert.deepEqual(travellerRoles.roles, ["CLIENT"]);
     check("an unapproved traveller cannot accept a binding parcel");

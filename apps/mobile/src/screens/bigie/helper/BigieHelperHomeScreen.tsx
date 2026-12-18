@@ -78,7 +78,7 @@ export function BigieHelperHomeScreen() {
       <BigieColumn>
         <View className="gap-1">
           <Text className="text-3xl font-black text-ink">Bigie</Text>
-          <Text className="text-base text-muted">Any direction</Text>
+          <Text className="text-base text-muted">{search.mode === "along" ? "Along my way" : "Any direction"}</Text>
         </View>
 
         <DutsCard className="gap-4 p-5">

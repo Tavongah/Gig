@@ -30,7 +30,7 @@ assert.ok(home.includes("Any direction"));
 assert.ok(home.includes("Switch to Shopping"));
 assert.ok(home.includes("Courier matching"));
 assert.ok(home.includes("This phone"));
-assert.equal(home.includes("Along my way"), false);
+assert.ok(home.includes("Along my way"));
 assert.equal(home.includes("useWorkerOnline"), false);
 assert.ok(deliveries.includes("This phone is offline"));
 assert.ok(deliveries.includes("Helper Jobs"));

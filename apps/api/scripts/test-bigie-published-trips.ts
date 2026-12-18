@@ -261,6 +261,18 @@ async function main() {
       };
     }
 
+    async function historicalBook(customerId: string, tripId: string, body: Record<string, unknown>) {
+      const { bookTrip } = await import("../src/modules/bigie/trip.service.js");
+      const { AppError } = await import("../src/lib/errors.js");
+      try {
+        const result = await bookTrip(customerId, tripId, body as never);
+        return { status: result.created ? 201 : 200, body: result as unknown as Json };
+      } catch (error) {
+        if (error instanceof AppError) return { status: error.statusCode, body: { error: error.message, code: error.code } as Json };
+        throw error;
+      }
+    }
+
     const untrusted = await call("/v1/bigie/trips", {
       method: "POST",
       headers: travellerHeader,
@@ -355,8 +367,12 @@ async function main() {
         headers: customerHeader,
         body: JSON.stringify(bookingBody(published.body?.trip as Json, "Harare", "Bulawayo"))
       });
-      assert.equal(booked.status, 403);
-      assert.equal(booked.body?.code, "HELPER_NOT_APPROVED");
+      assert.equal(booked.status, 404);
+      assert.equal(booked.body?.code, "NOT_FOUND");
+      assert.equal(JSON.stringify(booked.body).includes("shop counter"), false);
+      const seeded = await historicalBook(customerA.id, id, bookingBody(published.body?.trip as Json, "Harare", "Bulawayo"));
+      assert.equal(seeded.status, 403);
+      assert.equal(seeded.body?.code, "HELPER_NOT_APPROVED");
       const roles = await prisma.user.findUniqueOrThrow({ where: { id: unapproved.id }, select: { roles: true } });
       assert.deepEqual(roles.roles, ["CLIENT"]);
       return id;
@@ -419,8 +435,10 @@ async function main() {
         category: "PACKAGE"
       })
     });
-    assert.equal(fixtureBook.status, 409);
-    assert.equal(fixtureBook.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+    assert.equal(fixtureBook.status, 404);
+    assert.equal(fixtureBook.body?.code, "NOT_FOUND");
+    assert.equal(fixtureBook.body?.trips, undefined);
+    assert.equal(JSON.stringify(fixtureBook.body).includes("New York"), false);
     check("international search and booking stay closed");
 
     const ownerTrip = await call(`/v1/bigie/trips/${routeTrip.id}`, { headers: travellerHeader });
@@ -445,11 +463,7 @@ async function main() {
     assert.equal((customerList.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
     check("customers cannot search or open another Bigie's trip");
 
-    const priced = await call(`/v1/bigie/trips/${routeTrip.id}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify(bookingBody(routeTrip, "Harare", "Bulawayo", { weightGrams: 2000, parcelDescription: "Per kilogram parcel" }))
-    });
+    const priced = await historicalBook(customerA.id, String(routeTrip.id), bookingBody(routeTrip, "Harare", "Bulawayo", { weightGrams: 2000, parcelDescription: "Per kilogram parcel" }));
     assert.equal(priced.status, 201, JSON.stringify(priced.body));
     assert.equal((priced.body?.booking as Json).agreedPriceCents, 500);
     assert.equal((priced.body?.booking as Json).currency, currency);
@@ -462,11 +476,7 @@ async function main() {
     check("per-kilogram price uses integer cents and a manual scheduled parcel");
 
     const parcelTrip = await publish({ pricingModel: "PER_PARCEL", askingPriceCents: 1000, transportMethod: "CAR" });
-    const proposed = await call(`/v1/bigie/trips/${parcelTrip.id}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify(bookingBody(parcelTrip, "Harare", "Gweru", { proposedPriceCents: 800, parcelDescription: "Negotiated parcel" }))
-    });
+    const proposed = await historicalBook(customerA.id, String(parcelTrip.id), bookingBody(parcelTrip, "Harare", "Gweru", { proposedPriceCents: 800, parcelDescription: "Negotiated parcel" }));
     assert.equal(proposed.status, 201, JSON.stringify(proposed.body));
     assert.equal((proposed.body?.booking as Json).status, "PROPOSED");
     assert.equal((proposed.body?.booking as Json).agreedPriceCents, null);
@@ -509,16 +519,8 @@ async function main() {
       weightCapacityGrams: 1000,
       parcelCapacity: 2
     });
-    const firstProposal = await call(`/v1/bigie/trips/${capacityTrip.id}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify(bookingBody(capacityTrip, "Harare", "Bulawayo", { proposedPriceCents: 700, weightGrams: 1000, parcelDescription: "Capacity A" }))
-    });
-    const secondProposal = await call(`/v1/bigie/trips/${capacityTrip.id}/bookings`, {
-      method: "POST",
-      headers: otherHeader,
-      body: JSON.stringify(bookingBody(capacityTrip, "Gweru", "Bulawayo", { proposedPriceCents: 700, weightGrams: 1000, parcelDescription: "Capacity B" }))
-    });
+    const firstProposal = await historicalBook(customerA.id, String(capacityTrip.id), bookingBody(capacityTrip, "Harare", "Bulawayo", { proposedPriceCents: 700, weightGrams: 1000, parcelDescription: "Capacity A" }));
+    const secondProposal = await historicalBook(customerB.id, String(capacityTrip.id), bookingBody(capacityTrip, "Gweru", "Bulawayo", { proposedPriceCents: 700, weightGrams: 1000, parcelDescription: "Capacity B" }));
     assert.equal(firstProposal.status, 201);
     assert.equal(secondProposal.status, 201);
     const firstId = String((firstProposal.body?.booking as Json).id);
@@ -553,10 +555,15 @@ async function main() {
     assert.equal(afterRelease._sum.reservedWeightGrams ?? 0, 0);
     const replayKey = nextKey();
     const replayBody = bookingBody(capacityTrip, "Harare", "Bulawayo", { weightGrams: 1000, parcelDescription: "Replay parcel", idempotencyKey: replayKey });
+    const seededReplay = await historicalBook(customerA.id, String(capacityTrip.id), replayBody);
+    assert.equal(seededReplay.status, 201, JSON.stringify(seededReplay.body));
     const replayFirst = await call(`/v1/bigie/trips/${capacityTrip.id}/bookings`, { method: "POST", headers: customerHeader, body: JSON.stringify(replayBody) });
     const replaySecond = await call(`/v1/bigie/trips/${capacityTrip.id}/bookings`, { method: "POST", headers: customerHeader, body: JSON.stringify(replayBody) });
-    assert.equal(replayFirst.status, 201, JSON.stringify(replayFirst.body));
+    const strangerReplay = await call(`/v1/bigie/trips/${capacityTrip.id}/bookings`, { method: "POST", headers: strangerHeader, body: JSON.stringify(replayBody) });
+    assert.equal(replayFirst.status, 200, JSON.stringify(replayFirst.body));
     assert.equal(replaySecond.status, 200, JSON.stringify(replaySecond.body));
+    assert.equal(strangerReplay.status, 404);
+    assert.equal(JSON.stringify(strangerReplay.body).includes("Replay parcel"), false);
     assert.equal((replayFirst.body?.booking as Json).id, (replaySecond.body?.booking as Json).id);
     assert.equal(replaySecond.body?.created, false);
     const replayTasks = await prisma.bigieTask.count({ where: { id: String(((replayFirst.body?.booking as Json).task as Json).id) } });
@@ -564,7 +571,7 @@ async function main() {
     check("cancellation before collection releases capacity and a replay does not book twice");
 
     const collectedId = String((replayFirst.body?.booking as Json).id);
-    const collectedSecrets = replayFirst.body?.secrets as Json;
+    const collectedSecrets = seededReplay.body?.secrets as Json;
     const unpaid = await call(`/v1/bigie/trips/bookings/${collectedId}/pickup-pin`, {
       method: "POST",
       headers: travellerHeader,
@@ -602,16 +609,8 @@ async function main() {
     check("an unpaid parcel cannot dispatch, and a collected parcel keeps its capacity");
 
     const pinTrip = await publish({ weightCapacityGrams: 10000, parcelCapacity: 4, pricingModel: "PER_PARCEL", askingPriceCents: 400 });
-    const pinA = await call(`/v1/bigie/trips/${pinTrip.id}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify(bookingBody(pinTrip, "Harare", "Gweru", { parcelDescription: "Customer A private parcel" }))
-    });
-    const pinB = await call(`/v1/bigie/trips/${pinTrip.id}/bookings`, {
-      method: "POST",
-      headers: otherHeader,
-      body: JSON.stringify(bookingBody(pinTrip, "Gweru", "Bulawayo", { parcelDescription: "Customer B private parcel" }))
-    });
+    const pinA = await historicalBook(customerA.id, String(pinTrip.id), bookingBody(pinTrip, "Harare", "Gweru", { parcelDescription: "Customer A private parcel" }));
+    const pinB = await historicalBook(customerB.id, String(pinTrip.id), bookingBody(pinTrip, "Gweru", "Bulawayo", { parcelDescription: "Customer B private parcel" }));
     assert.equal(pinA.status, 201, JSON.stringify(pinA.body));
     assert.equal(pinB.status, 201, JSON.stringify(pinB.body));
     const secretsA = pinA.body?.secrets as Json;
@@ -678,16 +677,8 @@ async function main() {
     check("completing one parcel leaves the other booking and the trip open");
 
     const cancelJourney = await publish({ weightCapacityGrams: 10000, pricingModel: "PER_PARCEL", askingPriceCents: 300 });
-    const stay = await call(`/v1/bigie/trips/${cancelJourney.id}/bookings`, {
-      method: "POST",
-      headers: customerHeader,
-      body: JSON.stringify(bookingBody(cancelJourney, "Harare", "Gweru", { parcelDescription: "Already collected" }))
-    });
-    const drop = await call(`/v1/bigie/trips/${cancelJourney.id}/bookings`, {
-      method: "POST",
-      headers: otherHeader,
-      body: JSON.stringify(bookingBody(cancelJourney, "Gweru", "Bulawayo", { parcelDescription: "Not collected" }))
-    });
+    const stay = await historicalBook(customerA.id, String(cancelJourney.id), bookingBody(cancelJourney, "Harare", "Gweru", { parcelDescription: "Already collected" }));
+    const drop = await historicalBook(customerB.id, String(cancelJourney.id), bookingBody(cancelJourney, "Gweru", "Bulawayo", { parcelDescription: "Not collected" }));
     const stayId = String((stay.body?.booking as Json).id);
     const staySecrets = stay.body?.secrets as Json;
     await authorizeBooking(stayId, customerHeader);
@@ -712,12 +703,15 @@ async function main() {
     assert.equal(dropRow.reservedWeightGrams, 0);
     const notice = await prisma.outboxEvent.findFirst({ where: { recipientUserId: customerB.id, type: "bigie.trip.cancelled" } });
     assert.ok(notice);
-    const blocked = await call(`/v1/bigie/trips/${cancelJourney.id}/bookings`, {
+    const blocked = await historicalBook(customerA.id, String(cancelJourney.id), bookingBody(cancelJourney, "Harare", "Bulawayo"));
+    assert.equal(blocked.status, 409);
+    const hiddenBook = await call(`/v1/bigie/trips/${cancelJourney.id}/bookings`, {
       method: "POST",
       headers: customerHeader,
       body: JSON.stringify(bookingBody(cancelJourney, "Harare", "Bulawayo"))
     });
-    assert.equal(blocked.status, 409);
+    assert.equal(hiddenBook.status, 404);
+    assert.equal(hiddenBook.body?.code, "NOT_FOUND");
     check("cancelling a trip keeps collected parcels and notifies the other customer");
 
     const adminList = await call("/v1/admin/trips", { headers: adminHeader });

@@ -195,7 +195,8 @@ bigieRouter.get("/helpers/jobs", ...requireProvider, async (req, res, next) => {
     const jobs = await listHelperJobs(req.auth!.userId, {
       limit: req.query.limit,
       cursor: req.query.cursor,
-      coverage: req.query.coverage
+      coverage: req.query.coverage,
+      tripId: req.query.tripId
     });
     res.json(jobs);
   } catch (error) {
