@@ -39,7 +39,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
-import { assertLocalDeliveryAvailable } from "../country/country.service.js";
+import { assertApprovedInternationalCorridor, assertLocalDeliveryAvailable } from "../country/country.service.js";
 import {
   ROUTE_RESERVED,
   capacityMismatch,
@@ -535,6 +535,7 @@ async function createParcelTask(
 export async function createTrip(travellerId: string, input: BigieTripDraftInput) {
   const journey = validateJourney(input);
   await assertCurrency(journey.origin, journey.currency, journey.destination);
+  if (journey.origin !== journey.destination) await assertApprovedInternationalCorridor(journey.origin, journey.destination);
   const trip = await prisma.bigiePublishedTrip.create({
     data: {
       ...tripData(travellerId, input, journey),
@@ -601,6 +602,7 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
   };
   const journey = validateJourney(merged);
   await assertCurrency(journey.origin, journey.currency, journey.destination);
+  if (journey.origin !== journey.destination) await assertApprovedInternationalCorridor(journey.origin, journey.destination);
   const trip = await prisma.$transaction(async (tx) => {
     await tx.bigieTripStop.deleteMany({ where: { tripId } });
     return tx.bigiePublishedTrip.update({
@@ -616,6 +618,9 @@ export async function publishTrip(travellerId: string, tripId: string) {
   const existing = await loadTrip(tripId);
   if (!existing || existing.travellerId !== travellerId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
   if (existing.scope !== "INTERNATIONAL") assertInternationalClosed(existing);
+  if (existing.originCountryCode !== existing.destinationCountryCode) {
+    await assertApprovedInternationalCorridor(existing.originCountryCode, existing.destinationCountryCode);
+  }
   if (existing.status === "PUBLISHED") return { trip: presentOwner(existing) };
   if (existing.status !== "DRAFT") throw new AppError("This trip cannot be published.", 409, "TRIP_NOT_BOOKABLE");
   if (existing.departureAt.getTime() <= Date.now() - DEPARTURE_SKEW_MS) {

@@ -35,6 +35,7 @@ import { SafetyScreen } from "../screens/support/SafetyScreen";
 import { FaqScreen } from "../screens/support/FaqScreen";
 import { AboutDutsScreen } from "../screens/support/AboutDutsScreen";
 import { PrivacyPolicyScreen } from "../screens/support/PrivacyPolicyScreen";
+import { ReviewDemonstrationScreen } from "../screens/commerce/ReviewDemonstrationScreen";
 import { TermsOfServiceScreen } from "../screens/support/TermsOfServiceScreen";
 import { ProductSearchScreen } from "../screens/commerce/ProductSearchScreen";
 import { RequestUnlistedItemScreen } from "../screens/commerce/RequestUnlistedItemScreen";
@@ -125,6 +126,7 @@ export function AppNavigator() {
       <Stack.Screen name="Faq" component={FaqScreen} options={{ title: "FAQ" }} />
       <Stack.Screen name="AboutDuts" component={AboutDutsScreen} options={{ title: `About ${APP_NAME}` }} />
       <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: "Privacy Policy" }} />
+      <Stack.Screen name="ReviewDemonstration" component={ReviewDemonstrationScreen} options={{ title: "Review demonstration" }} />
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} options={{ title: "Terms of Service" }} />
       <Stack.Screen name="Chat" component={ChatScreen} options={({ route }) => ({ title: route.params.title })} />
       <Stack.Screen name="Review" component={ReviewScreen} options={{ title: "Leave a review" }} />

@@ -407,6 +407,7 @@ export async function listEarningsForAdmin() {
     earnings: rows.map((row) => ({
       id: row.id,
       currency: row.currency,
+      grossMinor: row.grossMinor,
       netMinor: row.netMinor,
       commissionMinor: row.commissionMinor,
       stage: row.stage,

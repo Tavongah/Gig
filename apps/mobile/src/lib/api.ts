@@ -1617,6 +1617,14 @@ export const api = {
       } | null;
     }>("/commerce/cart/checkout", { method: "POST", body: JSON.stringify(payload) }, token),
 
+  commerceReviewSession: (token: string) => request<{ reviewer: boolean }>("/commerce/review/session", {}, token),
+
+  commerceReviewCatalog: (token: string) =>
+    request<{
+      demonstration: boolean;
+      products: Array<{ productId: string; name: string; priceCents: number; merchantId: string; merchantName: string }>;
+    }>("/commerce/review/catalog", {}, token),
+
   commerceCatalogDemand: (
     payload: {
       lat: number;

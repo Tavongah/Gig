@@ -96,8 +96,9 @@ startOutboxWorker();
 startNotificationScheduler();
 
 const port = Number(process.env.PORT || env.PORT || 4000);
-httpServer.listen(port, "127.0.0.1", () => {
-  console.log(`DUTS local API listening on 127.0.0.1:${port}`);
+const bindHost = process.env.LOCAL_BIND_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
+httpServer.listen(port, bindHost, () => {
+  console.log(`DUTS local API listening on ${bindHost}:${port}`);
 });
 
 async function shutdown(): Promise<void> {

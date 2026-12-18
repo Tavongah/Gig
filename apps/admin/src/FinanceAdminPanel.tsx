@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type ApiRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
 
-type PolicyRow = { id: string; service: string; status: string; version: number; currency: string; percentageBps: number; liveChargeEnabled: boolean };
-type SnapshotRow = { id: string; service: string; commissionStatus: string; customerTotalMinor: number; financiallySettled: boolean };
-type EarningRow = { id: string; stage: string; netMinor: number; payoutAvailable: boolean; financiallySettled: boolean };
+type PolicyRow = { id: string; service: string; status: string; version: number; currency: string; percentageBps: number; minimumMinor: number | null; liveChargeEnabled: boolean };
+type SnapshotRow = { id: string; service: string; commissionStatus: string; agreedServiceMinor: number; commissionMinor: number | null; productAmountMinor: number; customerTotalMinor: number; financiallySettled: boolean };
+type EarningRow = { id: string; stage: string; grossMinor: number; commissionMinor: number; netMinor: number; outstandingMinor: number; obligationStatus: string; payoutAvailable: boolean; financiallySettled: boolean };
 type ProviderRow = { id: string; countryCode: string; currency: string; providerCode: string; payoutAvailable: boolean; transferCreated: boolean };
 type CashRow = { id: string; status: string; agreedServiceMinor: number; receivedByDuts: boolean; disputeOpen: boolean };
 type ObligationRow = { id: string; obligationStatus: string; outstandingMinor: number; financiallySettled: boolean; collectedRevenue: boolean };
@@ -26,7 +26,7 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
   });
   return (
     <>
-      <p>Inspection only. Cash received by a Bigie is not cash received by DUTS. This screen cannot mark cash or commission as paid.</p>
+      <p>Cash received by a Bigie is not cash received by DUTS. Outstanding commission is not collected revenue. Recording a collection stays locked until that collection is explicitly approved.</p>
       <p>Limits enforced: {String(limits.data?.enforcementEnabled ?? false)}</p>
       <ul>
         {(receipts.data?.receipts ?? []).map((row) => (
@@ -38,7 +38,7 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
       <ul>
         {(obligations.data?.obligations ?? []).map((row) => (
           <li key={row.id}>
-            {row.obligationStatus} · outstanding {row.outstandingMinor} · settled {String(row.financiallySettled)} · collected {String(row.collectedRevenue)}
+            {row.obligationStatus} · commission owed {row.outstandingMinor} · collected revenue {String(row.collectedRevenue)} · settled {String(row.financiallySettled)}
           </li>
         ))}
       </ul>
@@ -56,7 +56,8 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
 export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const queryClient = useQueryClient();
   const [service, setService] = useState("SEND_AND_DELIVER");
-  const [percentageBps, setPercentageBps] = useState("1500");
+  const [percentageBps, setPercentageBps] = useState("2000");
+  const [minimumMinor, setMinimumMinor] = useState("50");
   const policies = useQuery({
     queryKey: ["admin-commission-policies"],
     queryFn: () => apiRequest<{ policies: PolicyRow[] }>("/admin/commission-policies")
@@ -79,9 +80,10 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
         method: "POST",
         body: JSON.stringify({
           service,
-          basis: "PERCENTAGE",
+          basis: "PERCENTAGE_WITH_MINIMUM",
           currency: "usd",
           percentageBps: Number(percentageBps),
+          minimumMinor: Number(minimumMinor),
           version: (policies.data?.policies.length ?? 0) + 1,
           effectiveFrom: new Date().toISOString()
         })
@@ -92,7 +94,10 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   return (
     <section>
       <h2>Pricing and earnings</h2>
-      <p>Draft policies and inspection only. This screen cannot mark a payment or payout successful, and it cannot turn on a live charge.</p>
+      <p>
+        The proposed draft is 20 percent of the agreed delivery fee, with a 50 cent minimum. Saving a draft does not activate it.
+        Activation stays locked. Outstanding commission is not money DUTS has received. Product reimbursement is recorded on Buy & Deliver, not in this commission total.
+      </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -107,13 +112,17 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
           Percentage basis points
           <input value={percentageBps} onChange={(event) => setPercentageBps(event.target.value)} />
         </label>
+        <label>
+          Minimum commission in cents
+          <input value={minimumMinor} onChange={(event) => setMinimumMinor(event.target.value)} />
+        </label>
         <button type="submit">Save draft policy</button>
       </form>
       <h3>Policies</h3>
       <ul>
         {(policies.data?.policies ?? []).map((row) => (
           <li key={row.id}>
-            {row.service} · v{row.version} · {row.status} · {row.percentageBps} bps {row.currency} · live charge {String(row.liveChargeEnabled)}
+            {row.service} · v{row.version} · {row.status} · {row.percentageBps} bps · minimum {row.minimumMinor ?? "none"} {row.currency} · live charge {String(row.liveChargeEnabled)}
           </li>
         ))}
       </ul>
@@ -121,7 +130,7 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       <ul>
         {(snapshots.data?.snapshots ?? []).map((row) => (
           <li key={row.id}>
-            {row.service} · {row.commissionStatus} · total {row.customerTotalMinor} · settled {String(row.financiallySettled)}
+            {row.service} · agreed fee {row.agreedServiceMinor} · commission {row.commissionMinor ?? "unavailable"} · product {row.productAmountMinor} · {row.commissionStatus} · settled {String(row.financiallySettled)}
           </li>
         ))}
       </ul>
@@ -129,7 +138,7 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       <ul>
         {(earnings.data?.earnings ?? []).map((row) => (
           <li key={row.id}>
-            {row.stage} · net {row.netMinor} · payout available {String(row.payoutAvailable)} · settled {String(row.financiallySettled)}
+            {row.stage} · fee {row.grossMinor} · commission owed {row.commissionMinor} · Bigie net {row.netMinor} · outstanding {row.outstandingMinor} · {row.obligationStatus} · collected revenue false · settled {String(row.financiallySettled)}
           </li>
         ))}
       </ul>

@@ -103,6 +103,39 @@ async function main() {
     assert.equal(unsupported.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
     check("a route that does not touch Zimbabwe stays closed");
 
+    const unapproved = await call("/v1/bigie/trips", {
+      method: "POST",
+      headers: bigieHeader,
+      body: JSON.stringify({
+        originCountryCode: "ZW",
+        originCity: "Harare",
+        destinationCountryCode: "GB",
+        destinationCity: "London",
+        originTimezone: "Africa/Harare",
+        destinationTimezone: "UTC",
+        departureAt: departure.toISOString(),
+        arrivalAt: arrival.toISOString(),
+        transportMethod: "BUS",
+        weightCapacityGrams: 5000,
+        parcelCapacity: 1,
+        maxParcelSize: "MEDIUM",
+        acceptedCategories: ["PACKAGE"],
+        pricingModel: "PER_PARCEL",
+        askingPriceCents: 2000,
+        currency: "USD",
+        stops: [
+          { countryCode: "ZW", city: "Harare" },
+          { countryCode: "GB", city: "London" }
+        ]
+      })
+    });
+    assert.equal(unapproved.status, 409);
+    assert.equal(unapproved.body?.code, "CORRIDOR_NOT_APPROVED");
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "GB", activated: true, operational: true, currencies: ["USD"] }
+    });
+    check("a Zimbabwe corridor stays closed until an administrator approves it");
+
     const created = await call("/v1/bigie/trips", {
       method: "POST",
       headers: bigieHeader,
@@ -293,6 +326,7 @@ async function main() {
     console.log(`\n${passed.length} checks passed`);
   } finally {
     const { prisma } = await import("../src/config/prisma.js");
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "GB" } }).catch(() => undefined);
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);
     if (ids.length > 0) {

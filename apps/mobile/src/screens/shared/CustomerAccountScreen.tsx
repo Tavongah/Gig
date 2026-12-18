@@ -197,6 +197,10 @@ export function CustomerAccountScreen() {
     queryKey: ["account-capabilities", session.user.id],
     queryFn: () => api.accountCapabilities(session.token)
   });
+  const reviewQuery = useQuery({
+    queryKey: ["review-session", session.user.id],
+    queryFn: () => api.commerceReviewSession(session.token)
+  });
 
   const refreshAccount = useCallback(async () => {
     const epoch = useSessionStore.getState().sessionEpoch;
@@ -372,6 +376,16 @@ export function CustomerAccountScreen() {
           </DutsCard>
         ) : null}
 
+        {reviewQuery.data?.reviewer ? (
+          <DutsCard className="gap-3 p-5">
+            <Text className="text-base font-black text-ink">App Store review demonstration</Text>
+            <Text className="text-sm leading-5 text-muted">
+              Open the isolated demonstration. It does not create an order, a payment, or a dispatch.
+            </Text>
+            <AppButton label="Open demonstration" onPress={() => navigation.navigate("ReviewDemonstration")} />
+          </DutsCard>
+        ) : null}
+
         <Section title="Shopping and services">
           <Text className="mb-2 text-sm leading-5 text-muted">Shop DUTS stays available where Zimbabwe shopping is open. From another country, send a parcel, request a product, or register a journey into or out of Zimbabwe.</Text>
           {summaryPending ? <ActivityIndicator color={DUTS.purple} /> : null}
@@ -539,6 +553,8 @@ export function CustomerAccountScreen() {
           <DashRow icon="card-outline" label="Payment methods" onPress={() => navigation.navigate("PaymentMethods")} />
           <DashRow icon="key-outline" label="Password" onPress={() => navigation.navigate("ChangePassword")} />
           <DashRow icon="help-circle-outline" label="Help and support" onPress={() => navigation.navigate("Faq")} />
+          <DashRow icon="document-outline" label="Privacy Policy" onPress={() => navigation.navigate("PrivacyPolicy")} />
+          <DashRow icon="document-text-outline" label="Terms of Service" onPress={() => navigation.navigate("TermsOfService")} />
           <DashRow icon="settings-outline" label="Settings" onPress={() => navigation.navigate("Security")} />
           <DashRow icon="log-out-outline" label="Log out" onPress={handleSignOut} />
           <DashRow icon="trash-outline" label="Delete account" onPress={handleDeleteAccount} />

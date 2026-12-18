@@ -4,9 +4,11 @@
  * Local, city-to-city, and international use this one task, offer, matching,
  * commission, and delivery lifecycle. Pickup and handover may each be a home
  * or a meeting point once both parties confirm it. A price or location change
- * needs the same mutual agreement. A Zimbabwe-linked country pair can be
- * requested. Other country pairs stay closed. A configuration flag cannot
- * open those pairs or turn on card payment.
+ * needs the same mutual agreement. Any ISO country paired with Zimbabwe can
+ * be represented. A request is available only when an administrator has
+ * approved that directional corridor. Other country pairs stay closed.
+ * INTERNATIONAL_BOOKING_AVAILABLE stays false and controls card booking,
+ * not manual delivery requests.
  */
 
 export const INTERNATIONAL_BOOKING_AVAILABLE = false;

@@ -3,7 +3,8 @@ import {
   INTERNATIONAL_BOOKING_AVAILABLE,
   classifyBigieCountries,
   normalizeCountryCode,
-  normalizeCurrencyCode
+  normalizeCurrencyCode,
+  zimbabweLinkedRoute
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
@@ -209,6 +210,22 @@ export async function setBrowsingCountry(userId: string, country: string) {
   return bigieMarketView(userId);
 }
 
+/** Manual delivery for one approved Zimbabwe corridor. Card payment is a separate flag. */
+export async function assertApprovedInternationalCorridor(origin: string, destination: string, db: Db = prisma): Promise<void> {
+  const pickup = normalizeCountryCode(origin);
+  const dropoff = normalizeCountryCode(destination);
+  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) {
+    throw new AppError("This country pair is not available yet. This route cannot be booked.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  }
+  const route = await db.internationalRoute.findUnique({
+    where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
+  });
+  const currencies = route?.currencies.map((item) => item.toUpperCase()) ?? [];
+  if (!route?.activated || !route.operational || !currencies.includes("USD")) {
+    throw new AppError("This Zimbabwe route is not approved for booking yet.", 409, "CORRIDOR_NOT_APPROVED");
+  }
+}
+
 export async function describeInternationalRoute(origin: string, destination: string) {
   const originCountry = normalizeCountryCode(origin);
   const destinationCountry = normalizeCountryCode(destination);
@@ -235,6 +252,12 @@ export async function describeInternationalRoute(origin: string, destination: st
     currencies: forward?.currencies ?? [],
     reverseActivated: reverse?.activated ?? false,
     reverseOperational: reverse?.operational ?? false,
+    requestAvailable: Boolean(
+      forward?.activated &&
+        forward.operational &&
+        zimbabweLinkedRoute(originCountry, destinationCountry) &&
+        forward.currencies.some((item) => item.toUpperCase() === "USD")
+    ),
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
     liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
     configured: Boolean(forward),
@@ -248,7 +271,8 @@ export async function describeInternationalRoute(origin: string, destination: st
       supportReady: forward?.supportReady ?? false
     },
     trips: [],
-    message: "International Bigie booking is not available yet. This route cannot be booked."
+    message:
+      "Card payment is not available. A delivery request opens only when this directional Zimbabwe corridor is activated, operational, and priced in US dollars."
   };
 }
 
@@ -336,7 +360,16 @@ export async function listInternationalRoutes() {
   });
   return {
     internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
-    routes: rows.map((row) => ({ ...row, bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE }))
+    routes: rows.map((row) => ({
+      ...row,
+      requestAvailable: Boolean(
+        row.activated &&
+          row.operational &&
+          zimbabweLinkedRoute(row.originCountry, row.destinationCountry) &&
+          row.currencies.some((item) => item.toUpperCase() === "USD")
+      ),
+      bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
+    }))
   };
 }
 
@@ -348,6 +381,9 @@ export async function saveInternationalRoute(input: InternationalRouteInput, act
   }
   if (originCountry === destinationCountry) {
     throw new AppError("An international route needs two different countries.", 422, "VALIDATION_ERROR");
+  }
+  if (!zimbabweLinkedRoute(originCountry, destinationCountry)) {
+    throw new AppError("Only a route with Zimbabwe at one end can be saved.", 422, "INTERNATIONAL_BOOKING_UNAVAILABLE");
   }
   if (input.operational && !input.activated) {
     throw new AppError("A route cannot be operational before it is activated.", 422, "VALIDATION_ERROR");

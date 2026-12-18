@@ -44,6 +44,7 @@ export type RootStackParamList = {
   Faq: undefined;
   AboutDuts: undefined;
   PrivacyPolicy: undefined;
+  ReviewDemonstration: undefined;
   TermsOfService: undefined;
   Chat: { gigId: string; title: string };
   Review: { gigId: string; workerName: string };

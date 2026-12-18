@@ -287,8 +287,8 @@ async function main() {
         { countryCode: "US", city: "New York" }
       ] }))
     });
-    assert.equal(foreign.status, 201, JSON.stringify(foreign.body));
-    assert.equal((foreign.body?.trip as Json | undefined)?.scope, "INTERNATIONAL");
+    assert.equal(foreign.status, 409);
+    assert.equal(foreign.body?.code, "CORRIDOR_NOT_APPROVED");
     const quietMarket = await call("/v1/bigie/trips", {
       method: "POST",
       headers: travellerHeader,

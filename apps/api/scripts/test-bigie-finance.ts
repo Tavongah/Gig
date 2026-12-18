@@ -263,9 +263,9 @@ async function main() {
         ]
       })
     });
-    assert.equal(closed.status, 201, JSON.stringify(closed.body));
-    assert.equal((closed.body?.trip as Json | undefined)?.scope, "INTERNATIONAL");
-    check("a Zimbabwe journey can be registered without activating commission");
+    assert.equal(closed.status, 409);
+    assert.equal(closed.body?.code, "CORRIDOR_NOT_APPROVED");
+    check("an unapproved Zimbabwe journey stays closed without activating commission");
 
     const tripPolicy = await draft({
       service: "DOMESTIC_PUBLISHED_TRIP",

@@ -21,6 +21,7 @@ type RouteRow = {
   destinationCountry: string;
   activated: boolean;
   operational: boolean;
+  requestAvailable?: boolean;
   currencies: string[];
   bookingAvailable: boolean;
 };
@@ -99,7 +100,10 @@ export function CountryMarketsPanel({ apiRequest }: { apiRequest: ApiRequest }) 
   return (
     <section className="panel">
       <h2>Markets</h2>
-      <p>International booking stays off. Saving a country or a route does not open booking.</p>
+      <p>
+        Card payment stays off. A directional route opens a manually settled Zimbabwe delivery only when it is activated,
+        operational, and includes USD. Saving a country does not open a corridor, and no corridor starts operational.
+      </p>
       {error ? <p className="notice">{error}</p> : null}
       <p>Booking available: {String(countries.data?.internationalBookingAvailable ?? false)}</p>
       <table className="data-table">
@@ -184,7 +188,8 @@ export function CountryMarketsPanel({ apiRequest }: { apiRequest: ApiRequest }) 
             <th>Activated</th>
             <th>Operational</th>
             <th>Currencies</th>
-            <th>Booking</th>
+            <th>Requests</th>
+            <th>Card payment</th>
           </tr>
         </thead>
         <tbody>
@@ -196,6 +201,7 @@ export function CountryMarketsPanel({ apiRequest }: { apiRequest: ApiRequest }) 
               <td>{row.activated ? "Yes" : "No"}</td>
               <td>{row.operational ? "Ready" : "Not ready"}</td>
               <td>{row.currencies.join(", ") || "—"}</td>
+              <td>{row.requestAvailable ? "Open" : "Closed"}</td>
               <td>{row.bookingAvailable ? "On" : "Off"}</td>
             </tr>
           ))}
