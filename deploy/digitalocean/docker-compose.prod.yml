@@ -65,6 +65,8 @@ services:
       CATALOG_MEDIA_DIR: /data/catalog-media
       DATABASE_URL: postgresql://${POSTGRES_USER:-gigflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gigflow}?schema=public
       REDIS_URL: redis://redis:6379
+      CLAMD_HOST: clamav
+      CLAMD_PORT: "3310"
     volumes:
       - catalog_media:/data/catalog-media
     depends_on:
@@ -87,6 +89,18 @@ services:
       options:
         max-size: "50m"
         max-file: "10"
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    mem_limit: 1200m
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   migrate:
     profiles: ["migrate"]

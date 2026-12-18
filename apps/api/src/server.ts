@@ -108,6 +108,16 @@ async function bootstrap(): Promise<void> {
   const { startNotificationScheduler } = await import("./modules/notifications/scheduler-runtime.js");
   startOutboxWorker();
   startNotificationScheduler();
+  if ((process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT ?? "") === "enabled") {
+    setInterval(() => {
+      void import("./modules/bigie/identity.service.js").then(({ sweepExpiredIdentityDocuments }) =>
+        sweepExpiredIdentityDocuments().catch(() => undefined)
+      );
+    }, 60 * 60 * 1000);
+    void import("./modules/bigie/identity.service.js").then(({ sweepExpiredIdentityDocuments }) =>
+      sweepExpiredIdentityDocuments().catch(() => undefined)
+    );
+  }
 
   setInterval(() => {
     void import("./modules/gigs/gig-workflow.service.js").then(async ({ checkTimerThreshold }) => {

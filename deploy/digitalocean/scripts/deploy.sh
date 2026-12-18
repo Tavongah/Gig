@@ -368,6 +368,9 @@ orders_after="$(trim "$(psql_at 'SELECT count(*) FROM "CommerceOrder"')")"
 payments_after="$(trim "$(psql_at 'SELECT count(*) FROM "Payment"')")"
 [[ "$orders_after" == "$orders_before" && "$payments_after" == "$payments_before" ]] || die "order or payment count changed during migration"
 
+echo "Starting the malware scanner if the compose service is present..."
+compose up -d --no-build --no-deps clamav || echo "ClamAV service is not available yet. Production uploads stay fail-closed."
+
 echo "Starting the new API..."
 compose up -d --no-build --no-deps api
 spaces_ok=0
