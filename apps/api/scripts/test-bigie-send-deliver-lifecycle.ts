@@ -8,7 +8,12 @@ import "./local-regression-isolate.js";
 import { assertLocalRegressionDatabase, closeLocalTestResources } from "./local-regression-guard.js";
 import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

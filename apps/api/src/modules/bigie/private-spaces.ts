@@ -14,8 +14,12 @@ import {
   S3Client
 } from "@aws-sdk/client-s3";
 import { AppError } from "../../lib/errors.js";
-
-export const PRIVATE_SSE = "AES256";
+import {
+  decryptPrivateDocument,
+  encryptPrivateDocument,
+  isEncryptedDocument,
+  readDocumentEncryptionConfig
+} from "./private-document-crypto.js";
 const PUBLIC_MEDIA_BUCKETS = new Set(["gigflow-uploads"]);
 
 export type PrivateObjectHead = {
@@ -45,12 +49,12 @@ export function setPrivateObjectStoreForTests(store: PrivateObjectStore | null):
   testStore = store;
 }
 
-export function privateObjectPutFields(): { ACL: "private"; ServerSideEncryption: "AES256" } {
-  return { ACL: "private", ServerSideEncryption: PRIVATE_SSE };
+export function privateObjectPutFields(): { ACL: "private" } {
+  return { ACL: "private" };
 }
 
-export function assertEncryptedAtRest(head: PrivateObjectHead): void {
-  if (head.serverSideEncryption !== PRIVATE_SSE) {
+export function assertEncryptedEnvelope(body: Buffer): void {
+  if (!isEncryptedDocument(body)) {
     throw new AppError("Private document storage did not confirm encryption at rest.", 503, "DOCUMENT_ENCRYPTION_UNCONFIRMED");
   }
 }
@@ -150,7 +154,6 @@ function liveStore(): PrivateObjectStore {
           Key: input.toKey,
           CopySource: `${input.sourceBucket}/${input.fromKey}`,
           ACL: "private",
-          ServerSideEncryption: PRIVATE_SSE,
           MetadataDirective: "REPLACE"
         })
       );
@@ -175,9 +178,16 @@ export async function putPrivateDocument(
   store: PrivateObjectStore,
   input: { bucket: string; key: string; body: Buffer; contentType: string }
 ): Promise<void> {
-  const head = await store.put(input);
+  readDocumentEncryptionConfig();
+  const envelope = encryptPrivateDocument(input.body, input.key);
+  await store.put({ ...input, body: envelope, contentType: "application/octet-stream" });
   try {
-    assertEncryptedAtRest(head);
+    const stored = await store.get({ bucket: input.bucket, key: input.key });
+    assertEncryptedEnvelope(stored);
+    const opened = decryptPrivateDocument(stored, input.key);
+    if (!opened.equals(input.body)) {
+      throw new AppError("Private document storage did not confirm encryption at rest.", 503, "DOCUMENT_ENCRYPTION_UNCONFIRMED");
+    }
   } catch (error) {
     await store.delete({ bucket: input.bucket, key: input.key }).catch(() => undefined);
     throw error;
@@ -191,9 +201,11 @@ export async function backupPrivateDocument(
   objectKey: string
 ): Promise<string> {
   const backupKey = backupObjectKey(objectKey);
-  const head = await store.copy({ sourceBucket, destBucket, fromKey: objectKey, toKey: backupKey });
+  await store.copy({ sourceBucket, destBucket, fromKey: objectKey, toKey: backupKey });
   try {
-    assertEncryptedAtRest(head);
+    const stored = await store.get({ bucket: destBucket, key: backupKey });
+    assertEncryptedEnvelope(stored);
+    decryptPrivateDocument(stored, objectKey);
   } catch (error) {
     await store.delete({ bucket: destBucket, key: backupKey }).catch(() => undefined);
     throw error;
@@ -208,8 +220,10 @@ export async function restorePrivateDocument(
   objectKey: string
 ): Promise<void> {
   const backupKey = backupObjectKey(objectKey);
-  const head = await store.copy({ sourceBucket: destBucket, destBucket: sourceBucket, fromKey: backupKey, toKey: objectKey });
-  assertEncryptedAtRest(head);
+  await store.copy({ sourceBucket: destBucket, destBucket: sourceBucket, fromKey: backupKey, toKey: objectKey });
+  const stored = await store.get({ bucket: sourceBucket, key: objectKey });
+  assertEncryptedEnvelope(stored);
+  decryptPrivateDocument(stored, objectKey);
 }
 
 export type RetentionRecord = {

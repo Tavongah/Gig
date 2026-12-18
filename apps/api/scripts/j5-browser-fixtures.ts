@@ -3,7 +3,12 @@
  * Credentials are written to the OS temp folder, not printed.
  */
 import "./local-regression-isolate.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";

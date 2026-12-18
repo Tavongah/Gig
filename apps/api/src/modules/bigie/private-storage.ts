@@ -18,6 +18,11 @@ import {
   readPrivateSpacesConfig,
   restorePrivateDocument
 } from "./private-spaces.js";
+import {
+  decryptPrivateDocument,
+  encryptPrivateDocument,
+  readDocumentEncryptionConfig
+} from "./private-document-crypto.js";
 
 export const BIGIE_DOC_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -91,10 +96,12 @@ export function assertBigiePrivateStorageConfiguration(): void {
       );
     }
     readPrivateSpacesConfig();
+    readDocumentEncryptionConfig();
     return;
   }
   if (driver === "spaces") {
     readPrivateSpacesConfig();
+    readDocumentEncryptionConfig();
   }
 }
 
@@ -255,10 +262,11 @@ export async function writeBigiePrivateObject(input: {
     return stored;
   }
   assertLocalDriver();
+  const envelope = encryptPrivateDocument(input.buffer, stored.objectKey);
   const absolute = absolutePathForKey(stored.objectKey);
   await mkdir(dirname(absolute), { recursive: true });
   try {
-    await writeFile(absolute, input.buffer, { flag: "wx" });
+    await writeFile(absolute, envelope, { flag: "wx" });
   } catch {
     throw new AppError("That document could not be stored.", 500, "DOCUMENT_STORE_FAILED");
   }
@@ -270,7 +278,8 @@ export async function readBigiePrivateObject(objectKey: string): Promise<Buffer>
   if (bigiePrivateStorageDriver() === "spaces") {
     const config = readPrivateSpacesConfig();
     try {
-      return await activePrivateStore().get({ bucket: config.bucket, key: objectKey });
+      const stored = await activePrivateStore().get({ bucket: config.bucket, key: objectKey });
+      return decryptPrivateDocument(stored, objectKey);
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError("Document not found.", 404, "DOCUMENT_NOT_FOUND");
@@ -278,8 +287,10 @@ export async function readBigiePrivateObject(objectKey: string): Promise<Buffer>
   }
   assertLocalDriver();
   try {
-    return await readFile(absolutePathForKey(objectKey));
-  } catch {
+    const stored = await readFile(absolutePathForKey(objectKey));
+    return decryptPrivateDocument(stored, objectKey);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError("Document not found.", 404, "DOCUMENT_NOT_FOUND");
   }
 }

@@ -3,7 +3,12 @@
  * Credentials go to the OS temp folder. Synthetic documents only.
  */
 import "./local-regression-isolate.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdirSync, writeFileSync } from "node:fs";

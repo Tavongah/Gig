@@ -6,6 +6,7 @@
  */
 import "./local-regression-isolate.js";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +98,9 @@ async function main() {
     process.env.BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY = "identity-bucket-secret";
     process.env.BIGIE_PRIVATE_SPACES_KEY_SCOPE = "bucket";
     process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT = "enabled";
+    assert.throws(() => storage.assertBigiePrivateStorageConfiguration(), /encryption configuration is missing/);
+    process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+    process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
     storage.assertBigiePrivateStorageConfiguration();
     delete process.env.BIGIE_DOCUMENT_COLLECTION;
     delete process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT;
@@ -142,31 +146,34 @@ async function main() {
       contentType: "image/png"
     });
     const read = await store.get({ bucket: "duts-identity-private", key: objectKey });
-    assert.equal(read.equals(PNG), true);
+    assert.equal(read.equals(PNG), false);
+    assert.equal(read.subarray(0, 8).toString("utf8"), "DUTSGCM1");
+    const crypto = await import("../src/modules/bigie/private-document-crypto.js");
+    assert.equal(crypto.decryptPrivateDocument(read, objectKey).equals(PNG), true);
     const backupKey = await spaces.backupPrivateDocument(store, "duts-identity-private", "duts-identity-backup", objectKey);
     assert.equal(backupKey.startsWith("bigie-docs-backup/"), true);
     assert.equal(backupKey.includes("http"), false);
     await store.delete({ bucket: "duts-identity-private", key: objectKey });
     await spaces.restorePrivateDocument(store, "duts-identity-private", "duts-identity-backup", objectKey);
     const restored = await store.get({ bucket: "duts-identity-private", key: objectKey });
-    assert.equal(restored.equals(PNG), true);
+    assert.equal(crypto.decryptPrivateDocument(restored, objectKey).equals(PNG), true);
     check("private upload, backup, and restore use no public URL");
 
-    const unencrypted = memoryStore();
-    unencrypted.put = async (input) => {
-      unencrypted.objects.set(`${input.bucket}/${input.key}`, { body: Buffer.from(input.body), contentType: input.contentType, sse: "none" });
-      return { serverSideEncryption: "none", contentLength: input.body.length };
-    };
+    const savedKey = process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY;
+    delete process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY;
     await assert.rejects(
-      () => spaces.putPrivateDocument(unencrypted, { bucket: "duts-identity-private", key: objectKey, body: PNG, contentType: "image/png" }),
-      /encryption at rest/
+      () => spaces.putPrivateDocument(store, { bucket: "duts-identity-private", key: objectKey, body: PNG, contentType: "image/png" }),
+      /encryption configuration is missing/
     );
-    assert.equal(unencrypted.objects.has(`duts-identity-private/${objectKey}`), false);
-    check("encryption at rest is required and an unencrypted object is removed");
+    process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = savedKey;
+    const tampered = Buffer.from(await store.get({ bucket: "duts-identity-private", key: objectKey }));
+    tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 1;
+    assert.throws(() => crypto.decryptPrivateDocument(tampered, objectKey), /could not be decrypted/);
+    check("missing encryption configuration and modified ciphertext fail closed");
 
     const fields = spaces.privateObjectPutFields();
     assert.equal(fields.ACL, "private");
-    assert.equal(fields.ServerSideEncryption, "AES256");
+    assert.equal("ServerSideEncryption" in fields, false);
     assert.equal("url" in fields, false);
     check("stored objects are private and encrypted");
 

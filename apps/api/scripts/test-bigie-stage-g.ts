@@ -17,7 +17,13 @@ import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
+import { randomBytes } from "node:crypto";
 import { writeBigiePrivateObject } from "../src/modules/bigie/private-storage.js";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 import type { AddressInfo } from "node:net";
 import {
   BIGIE_MAX_OFFER_CENTS,

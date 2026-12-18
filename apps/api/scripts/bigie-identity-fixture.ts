@@ -2,8 +2,14 @@
  * Local regression helper. Attaches a reviewable passport and face photo
  * to an existing helper application. Does not change the application status.
  */
+import { randomBytes } from "node:crypto";
 import { prisma } from "../src/config/prisma.js";
 import { writeBigiePrivateObject } from "../src/modules/bigie/private-storage.js";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
