@@ -41,6 +41,8 @@ export const bigieTripDraftSchema = z
     askingPriceCents: z.number().int().positive().max(100_000_000),
     currency: z.string().trim().length(3),
     handoverNotes: z.string().trim().max(280).optional(),
+    description: z.string().trim().max(500).optional(),
+    collectionConditions: z.string().trim().max(280).optional(),
     stops: z.array(bigieTripStopSchema).min(2).max(12)
   })
   .strict();

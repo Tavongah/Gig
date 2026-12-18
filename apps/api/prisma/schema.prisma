@@ -2470,6 +2470,10 @@ model BigiePublishedTrip {
   askingPriceCents       Int
   currency               String
   handoverNotes          String?
+  /// What the Bigie can carry or collect. Null on trips registered before this note existed.
+  description            String?
+  /// Collection limits the Bigie sets. Null on earlier trips. Not shown to other customers.
+  collectionConditions   String?
   cancellationNote       String?
   publishedAt            DateTime?
   closedAt               DateTime?

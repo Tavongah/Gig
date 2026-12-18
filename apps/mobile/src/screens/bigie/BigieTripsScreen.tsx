@@ -49,6 +49,8 @@ export function BigieTripsScreen({ route }: Props) {
   const [viaCity, setViaCity] = useState("");
   const [weightKg, setWeightKg] = useState("2");
   const [price, setPrice] = useState("5");
+  const [description, setDescription] = useState("");
+  const [collectionConditions, setCollectionConditions] = useState("");
   const [pricingModel, setPricingModel] = useState<"PER_KG" | "PER_PARCEL">("PER_KG");
   const [transportMethod, setTransportMethod] = useState("");
   const [trips, setTrips] = useState<BigieTripDto[]>([]);
@@ -91,7 +93,9 @@ export function BigieTripsScreen({ route }: Props) {
         pricingModel,
         askingPriceCents: cents,
         currency: "USD",
-        stops
+        stops,
+        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(collectionConditions.trim() ? { collectionConditions: collectionConditions.trim() } : {})
       });
       await api.bigiePublishTrip(session.token, created.trip.id);
       setMessage("Trip published. It does not create a delivery or a charge.");
@@ -110,17 +114,6 @@ export function BigieTripsScreen({ route }: Props) {
       if (mode === "mine") {
         const mine = await api.bigieMyTrips(session.token);
         setTrips(mine.trips);
-      } else if (!international) {
-        const grams = Math.round(Number(weightKg) * 1000);
-        const found = await api.bigieSearchTrips(session.token, {
-          originCountry: "ZW",
-          originCity: originCity.trim(),
-          destinationCountry: "ZW",
-          destinationCity: destinationCity.trim(),
-          ...(Number.isInteger(grams) && grams > 0 ? { weightGrams: grams } : {})
-        });
-        setTrips(found.trips);
-        if (!found.bookingAvailable) setMessage("Trips are not available for this search.");
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Trips could not be loaded.");
@@ -131,10 +124,14 @@ export function BigieTripsScreen({ route }: Props) {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Publish a Trip" : mode === "mine" ? "My Trips" : "Find a Trip"}</Text>
-      {international ? (
+      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Publish a Trip" : mode === "mine" ? "My Trips" : "Trips"}</Text>
+      {mode === "find" ? (
+        <Text className="text-base leading-6 text-ink">
+          Registered trips stay on the Bigie's account. This screen does not list another person's journey. Post the delivery from Ask Bigie.
+        </Text>
+      ) : international ? (
         <ComingSoonCard
-          title={mode === "find" ? "Find an international trip" : "International trips"}
+          title="International trips"
           detail="International trips are not open yet. No booking or payment is taken on this screen."
         />
       ) : (
@@ -146,6 +143,8 @@ export function BigieTripsScreen({ route }: Props) {
               <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder="Asking price in USD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={description} onChangeText={setDescription} accessibilityLabel="Trip description" placeholder="What you can carry or collect" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={collectionConditions} onChangeText={setCollectionConditions} accessibilityLabel="Collection conditions" placeholder="Collection conditions" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <Text className="text-sm font-bold text-ink">How are you travelling?</Text>
               <View className="flex-row flex-wrap gap-2">
                 {PUBLISH_METHODS.map((key) => (
@@ -184,7 +183,9 @@ export function BigieTripsScreen({ route }: Props) {
             {tripTransportLabel(trip.transportMethod)} · {trip.currency} {(trip.askingPriceCents / 100).toFixed(2)} {trip.pricingModel === "PER_KG" ? "per kg" : "per parcel"}
           </Text>
           <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {tripStatusLabel(trip.status)}</Text>
-          {trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
+          {trip.description ? <Text className="text-sm leading-5 text-ink">{trip.description}</Text> : null}
+          {trip.collectionConditions ? <Text className="text-sm leading-5 text-muted">{trip.collectionConditions}</Text> : null}
+          {mode === "mine" && trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
           {trip.bookings?.map((booking) => (
             <Text key={booking.id} className="text-sm leading-5 text-muted">
               {booking.dispatchReady

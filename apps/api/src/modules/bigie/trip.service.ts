@@ -334,6 +334,8 @@ function presentOwner(trip: TripRow) {
   return {
     ...presentPublic(trip),
     handoverNotes: trip.handoverNotes,
+    description: trip.description,
+    collectionConditions: trip.collectionConditions,
     cancellationNote: trip.cancellationNote,
     travellerId: trip.travellerId,
     bookings: trip.bookings.map((booking) => ({
@@ -439,7 +441,9 @@ function tripData(travellerId: string, input: BigieTripDraftInput, journey: Jour
     pricingModel: input.pricingModel,
     askingPriceCents: input.askingPriceCents,
     currency: journey.currency,
-    handoverNotes: input.handoverNotes?.trim() || null
+    handoverNotes: input.handoverNotes?.trim() || null,
+    description: input.description?.trim() || null,
+    collectionConditions: input.collectionConditions?.trim() || null
   };
 }
 
@@ -534,7 +538,8 @@ export async function createTrip(travellerId: string, input: BigieTripDraftInput
 export async function updateTrip(travellerId: string, tripId: string, input: Partial<BigieTripDraftInput>) {
   const existing = await loadTrip(tripId);
   if (!existing || existing.travellerId !== travellerId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
-  const material = Object.keys(input).filter((key) => key !== "handoverNotes");
+  const noteKeys = new Set(["handoverNotes", "description", "collectionConditions"]);
+  const material = Object.keys(input).filter((key) => !noteKeys.has(key));
   const commitments = existing.bookings.filter((booking) => !["REJECTED", "CANCELLED", "EXPIRED"].includes(booking.status));
   if (material.length > 0) {
     if (commitments.length > 0) throw new AppError("Accepted bookings require a cancellation. The trip was not changed.", 409, "TRIP_HAS_COMMITMENTS");
@@ -546,7 +551,11 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
   if (material.length === 0) {
     const trip = await prisma.bigiePublishedTrip.update({
       where: { id: tripId },
-      data: { handoverNotes: input.handoverNotes?.trim() || null },
+      data: {
+        ...(input.handoverNotes !== undefined ? { handoverNotes: input.handoverNotes?.trim() || null } : {}),
+        ...(input.description !== undefined ? { description: input.description?.trim() || null } : {}),
+        ...(input.collectionConditions !== undefined ? { collectionConditions: input.collectionConditions?.trim() || null } : {})
+      },
       include: tripInclude
     });
     return { trip: presentOwner(trip) };
@@ -569,6 +578,8 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
     askingPriceCents: input.askingPriceCents ?? existing.askingPriceCents,
     currency: input.currency ?? existing.currency,
     handoverNotes: input.handoverNotes ?? existing.handoverNotes ?? undefined,
+    description: input.description ?? existing.description ?? undefined,
+    collectionConditions: input.collectionConditions ?? existing.collectionConditions ?? undefined,
     stops:
       input.stops ??
       existing.stops.map((stop) => ({
@@ -617,12 +628,8 @@ export async function publishTrip(travellerId: string, tripId: string) {
 
 export async function getTrip(viewerId: string, tripId: string) {
   const trip = await loadTrip(tripId);
-  if (!trip) throw new AppError("Trip not found.", 404, "NOT_FOUND");
-  if (trip.travellerId === viewerId) return { trip: presentOwner(trip) };
-  if (trip.status !== "PUBLISHED" || trip.scope !== "LOCAL" || trip.originCountryCode !== trip.destinationCountryCode) {
-    throw new AppError("Trip not found.", 404, "NOT_FOUND");
-  }
-  return { trip: presentPublic(trip) };
+  if (!trip || trip.travellerId !== viewerId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
+  return { trip: presentOwner(trip) };
 }
 
 export async function listOwnTrips(travellerId: string) {
@@ -658,6 +665,7 @@ export type TripSearchInput = {
   transportMethod?: string | null;
 };
 
+/** Kept for a later private matcher. The customer search route does not call this. */
 export async function searchTrips(input: TripSearchInput) {
   const origin = normalizeCountryCode(input.originCountry);
   const destination = normalizeCountryCode(input.destinationCountry);
@@ -1146,6 +1154,8 @@ export async function listTripsForAdmin() {
       askingPriceCents: trip.askingPriceCents,
       currency: trip.currency,
       cancellationNote: trip.cancellationNote,
+      description: trip.description,
+      collectionConditions: trip.collectionConditions,
       bookingCounts: trip.bookings.reduce<Record<string, number>>((counts, booking) => {
         counts[booking.status] = (counts[booking.status] ?? 0) + 1;
         return counts;

@@ -1,12 +1,10 @@
 import { Router } from "express";
-import { BigieParcelSize } from "@prisma/client";
 import {
   bigieTripBookingSchema,
   bigieTripCancelSchema,
   bigieTripCounterSchema,
   bigieTripDraftSchema,
-  bigieTripPatchSchema,
-  TRIP_TRANSPORT_METHODS
+  bigieTripPatchSchema
 } from "@gigflow/shared";
 import { z } from "zod";
 import { requireAuth, requireCustomerAccess } from "../../middleware/auth.js";
@@ -28,7 +26,6 @@ import {
   listOwnBookings,
   listOwnTrips,
   publishTrip,
-  searchTrips,
   tripSettlementFixtureAllowed,
   updateTrip
 } from "./trip.service.js";
@@ -43,33 +40,8 @@ function param(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
-function queryDate(value: unknown): Date | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-tripRouter.get("/search", ...requireCustomer, async (req, res, next) => {
-  try {
-    const size = typeof req.query.parcelSize === "string" ? req.query.parcelSize : "";
-    const transport = typeof req.query.transportMethod === "string" ? req.query.transportMethod : "";
-    res.json(
-      await searchTrips({
-        originCountry: String(req.query.originCountry ?? ""),
-        originCity: String(req.query.originCity ?? ""),
-        destinationCountry: String(req.query.destinationCountry ?? ""),
-        destinationCity: String(req.query.destinationCity ?? ""),
-        from: queryDate(req.query.from),
-        to: queryDate(req.query.to),
-        weightGrams: req.query.weightGrams ? Number(req.query.weightGrams) : null,
-        parcelQuantity: req.query.parcelQuantity ? Number(req.query.parcelQuantity) : null,
-        parcelSize: (Object.values(BigieParcelSize) as string[]).includes(size) ? (size as BigieParcelSize) : null,
-        transportMethod: (TRIP_TRANSPORT_METHODS as readonly string[]).includes(transport) ? transport : null
-      })
-    );
-  } catch (error) {
-    next(error);
-  }
+tripRouter.get("/search", ...requireCustomer, (_req, res) => {
+  res.status(404).json({ error: "Trip not found.", code: "NOT_FOUND" });
 });
 
 tripRouter.get("/mine", ...requireCustomer, async (req, res, next) => {

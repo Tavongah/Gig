@@ -220,6 +220,8 @@ async function main() {
         askingPriceCents: 250,
         currency,
         handoverNotes: "Meet at the station",
+        description: "Can collect sealed parcels from a shop counter.",
+        collectionConditions: "No furniture. Collection only while the shop is open.",
         stops: [
           { countryCode: "ZW", city: "Harare", departAt: departureAt },
           { countryCode: "ZW", city: "Gweru", arriveAt: middle, departAt: middle },
@@ -398,10 +400,9 @@ async function main() {
       return call(`/v1/bigie/trips/search?${params.toString()}${extra ? `&${extra}` : ""}`, { headers: customerHeader });
     }
     const internationalSearch = await search("US", "New York", "ZW", "Harare");
-    assert.equal(internationalSearch.status, 200);
-    assert.equal(internationalSearch.body?.bookingAvailable, false);
-    assert.equal(internationalSearch.body?.internationalBookingAvailable, false);
-    assert.equal((internationalSearch.body?.trips as unknown[]).length, 0);
+    assert.equal(internationalSearch.status, 404);
+    assert.equal(internationalSearch.body?.code, "NOT_FOUND");
+    assert.equal(internationalSearch.body?.trips, undefined);
     const hidden = await call(`/v1/bigie/trips/${fixture.id}`, { headers: customerHeader });
     assert.equal(hidden.status, 404);
     const fixtureBook = await call(`/v1/bigie/trips/${fixture.id}/bookings`, {
@@ -422,28 +423,27 @@ async function main() {
     assert.equal(fixtureBook.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
     check("international search and booking stay closed");
 
-    const forward = await search("ZW", "Harare", "ZW", "Bulawayo");
-    const toGweru = await search("ZW", "Harare", "ZW", "Gweru");
-    const fromGweru = await search("ZW", "Gweru", "ZW", "Bulawayo");
-    const reverse = await search("ZW", "Bulawayo", "ZW", "Harare");
-    const reverseStop = await search("ZW", "Gweru", "ZW", "Harare");
-    for (const result of [forward, toGweru, fromGweru]) {
-      assert.equal((result.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), true, JSON.stringify(result.body));
+    const ownerTrip = await call(`/v1/bigie/trips/${routeTrip.id}`, { headers: travellerHeader });
+    assert.equal(ownerTrip.status, 200, JSON.stringify(ownerTrip.body));
+    assert.equal((ownerTrip.body?.trip as Json).description, "Can collect sealed parcels from a shop counter.");
+    assert.equal((ownerTrip.body?.trip as Json).collectionConditions, "No furniture. Collection only while the shop is open.");
+    const customerTrip = await call(`/v1/bigie/trips/${routeTrip.id}`, { headers: customerHeader });
+    assert.equal(customerTrip.status, 404);
+    assert.equal(JSON.stringify(customerTrip.body).includes("shop counter"), false);
+    assert.equal(JSON.stringify(customerTrip.body).includes(String(routeTrip.id)), false);
+    const localSearch = await search("ZW", "Harare", "ZW", "Bulawayo");
+    const stopSearch = await search("ZW", "Harare", "ZW", "Gweru");
+    for (const result of [localSearch, stopSearch]) {
+      assert.equal(result.status, 404);
+      assert.equal(result.body?.trips, undefined);
+      assert.equal(JSON.stringify(result.body).includes(String(routeTrip.id)), false);
     }
-    assert.equal((reverse.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
-    assert.equal((reverseStop.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
-    assert.equal((forward.body?.trips as Json[]).some((trip) => trip.id === fixture.id), false);
-    check("route matching follows stop order and ignores the reverse journey");
-
-    const heavy = await search("ZW", "Harare", "ZW", "Bulawayo", "weightGrams=30000");
-    assert.equal((heavy.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
-    const bulky = await search("ZW", "Harare", "ZW", "Bulawayo", "parcelSize=BULKY");
-    assert.equal((bulky.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
-    const light = await search("ZW", "Harare", "ZW", "Bulawayo", "weightGrams=2000&parcelSize=SMALL");
-    assert.equal((light.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), true);
-    const wrongDay = await search("ZW", "Harare", "ZW", "Bulawayo", `from=${encodeURIComponent(at(100))}&to=${encodeURIComponent(at(110))}`);
-    assert.equal((wrongDay.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
-    check("search respects weight, size, and travel dates");
+    const ownList = await call("/v1/bigie/trips/mine", { headers: travellerHeader });
+    assert.equal(ownList.status, 200);
+    assert.equal((ownList.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), true);
+    const customerList = await call("/v1/bigie/trips/mine", { headers: customerHeader });
+    assert.equal((customerList.body?.trips as Json[]).some((trip) => trip.id === routeTrip.id), false);
+    check("customers cannot search or open another Bigie's trip");
 
     const priced = await call(`/v1/bigie/trips/${routeTrip.id}/bookings`, {
       method: "POST",
@@ -724,7 +724,7 @@ async function main() {
     assert.equal(adminList.status, 200, JSON.stringify(adminList.body));
     assert.equal(adminList.body?.internationalBookingAvailable, false);
     const adminTrips = adminList.body?.trips as Json[];
-    assert.equal(adminTrips.some((trip) => trip.id === routeTrip.id), true);
+    assert.equal(adminTrips.some((trip) => trip.id === routeTrip.id && trip.description === "Can collect sealed parcels from a shop counter."), true);
     assert.equal(adminTrips.some((trip) => trip.id === fixture.id), true);
     assert.equal(exactValue(adminList.body, String(secretsA.pickupPin)), false);
     assert.equal(keyHasPin(adminList.body), false);

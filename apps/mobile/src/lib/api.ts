@@ -2376,6 +2376,8 @@ export interface BigieTripDto {
   remainingWeightGrams: number;
   remainingParcels: number | null;
   bookingAvailable?: boolean;
+  description?: string | null;
+  collectionConditions?: string | null;
   traveller?: { displayName: string };
   bookings?: Array<{ id: string; status: string; settlementStatus: string; dispatchReady?: boolean; agreedPriceCents: number | null; currency: string }>;
 }

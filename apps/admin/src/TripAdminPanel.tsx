@@ -18,6 +18,8 @@ type TripRow = {
   currency: string;
   askingPriceCents: number;
   cancellationNote: string | null;
+  description: string | null;
+  collectionConditions: string | null;
   bookingCounts: Record<string, number>;
   bookings?: Array<{ settlementStatus: string }>;
   traveller: { id: string; email: string; fullName: string; helperProfile?: { status: string } | null };
@@ -60,6 +62,8 @@ export function TripAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
               <td>
                 {trip.route.originCity}, {trip.route.originCountryCode} to {trip.route.destinationCity}, {trip.route.destinationCountryCode}
                 <div>{trip.scope} · {trip.transportMethod}</div>
+                {trip.description ? <div>{trip.description}</div> : null}
+                {trip.collectionConditions ? <div>{trip.collectionConditions}</div> : null}
               </td>
               <td>
                 {trip.status}
