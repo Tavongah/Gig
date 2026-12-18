@@ -16,6 +16,13 @@ import type { StorefrontIconName } from "./storefront-ui";
 
 export type { ResolvedStorefrontCategory };
 
+/** Display catalog labels such as GROCERY as Grocery. Mixed-case names stay as stored. */
+export function presentCategoryLabel(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed !== trimmed.toUpperCase() || !/[A-Z]/.test(trimmed)) return trimmed;
+  return trimmed.toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+}
+
 export function isSmartBasketEnabled() {
   const extra = Constants.expoConfig?.extra as { smartBasketEnabled?: boolean | string } | undefined;
   return parseSmartBasketEnabled(

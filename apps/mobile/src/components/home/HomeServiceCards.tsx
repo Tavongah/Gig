@@ -17,11 +17,14 @@ type Card = {
 function PhotoCard({ card, width, height }: { card: Card; width: number; height?: number }) {
   const compactWide = Boolean(card.wide && width < 520);
   const tight = !card.wide && width < 260;
+  const [hovered, setHovered] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${card.eyebrow ? `${card.eyebrow}. ` : ""}${card.title}. ${card.subtitle}`}
       onPress={card.onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({
         width,
         height,
@@ -29,9 +32,12 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         borderRadius: 22,
         overflow: "hidden",
         backgroundColor: card.background,
+        borderWidth: 1,
+        borderColor: "rgba(26,16,40,0.08)",
         flexDirection: "row",
         alignItems: "center",
-        opacity: pressed ? 0.94 : 1
+        opacity: pressed ? 0.94 : 1,
+        transform: hovered && Platform.OS === "web" && !pressed ? [{ translateY: -2 }] : undefined
       })}
     >
       <View style={{ flex: 1, paddingLeft: 16, paddingRight: 8, paddingVertical: height && height < 160 ? 10 : 14, minWidth: 0 }}>

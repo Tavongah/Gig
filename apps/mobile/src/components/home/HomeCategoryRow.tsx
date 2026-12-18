@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import type { ResolvedStorefrontCategory } from "../../lib/storefront-categories";
+import { Ionicons } from "@expo/vector-icons";
+import { presentCategoryLabel, type ResolvedStorefrontCategory } from "../../lib/storefront-categories";
 import { categoryPhoto } from "./home-photos";
 
 export function HomeCategoryRow({
@@ -14,15 +16,18 @@ export function HomeCategoryRow({
   singleRow?: boolean;
 }) {
   const { width } = useWindowDimensions();
+  const scroller = useRef<ScrollView>(null);
+  const offset = useRef(0);
   if (!categories.length) return null;
   const size = width >= 1024 ? 132 : width >= 768 ? 112 : 92;
   const wide = width >= 1024;
+  const showArrows = singleRow && wide;
 
   const tiles = categories.map((category) => (
     <Pressable
       key={`${category.slug}-${category.label}`}
       accessibilityRole="button"
-      accessibilityLabel={`Shop ${category.label}`}
+      accessibilityLabel={`Shop ${presentCategoryLabel(category.label)}`}
       onPress={() => onPress(category)}
       style={{ width: size, marginRight: wide ? 0 : 12 }}
     >
@@ -33,7 +38,7 @@ export function HomeCategoryRow({
         style={{ width: size, height: size, borderRadius: 18, backgroundColor: "#F4E9FF" }}
       />
       <Text numberOfLines={2} style={{ marginTop: 8, color: "#1A1028", fontSize: 13, fontWeight: "700", textAlign: "center" }}>
-        {category.label}
+        {presentCategoryLabel(category.label)}
       </Text>
     </Pressable>
   ));
@@ -49,9 +54,37 @@ export function HomeCategoryRow({
       {wide && !singleRow ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>{tiles}</View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 8 }}>
-          {tiles}
-        </ScrollView>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {showArrows ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Previous categories"
+              onPress={() => {
+                offset.current = Math.max(0, offset.current - (size + 16) * 3);
+                scroller.current?.scrollTo({ x: offset.current, animated: true });
+              }}
+              style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#F4E9FF" }}
+            >
+              <Ionicons name="chevron-back" size={18} color="#6F11C0" />
+            </Pressable>
+          ) : null}
+          <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingRight: 8 }}>
+            {tiles}
+          </ScrollView>
+          {showArrows ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Next categories"
+              onPress={() => {
+                offset.current += (size + 16) * 3;
+                scroller.current?.scrollTo({ x: offset.current, animated: true });
+              }}
+              style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#F4E9FF" }}
+            >
+              <Ionicons name="chevron-forward" size={18} color="#6F11C0" />
+            </Pressable>
+          ) : null}
+        </View>
       )}
     </View>
   );

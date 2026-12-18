@@ -9,7 +9,7 @@ import { BrandLogo } from "./BrandLogo";
 import { CountBadge } from "./motion/CountBadge";
 import { StoreSearchField } from "./StoreSearchField";
 import { STOREFRONT_GUTTER, categoryIcon, storefrontShellStyle, useStorefrontLayout } from "../lib/storefront-ui";
-import { headerChipCategories, isSmartBasketEnabled } from "../lib/storefront-categories";
+import { headerChipCategories, isSmartBasketEnabled, presentCategoryLabel } from "../lib/storefront-categories";
 import { shouldOfferWebAppDownload } from "../lib/native-app";
 import { openStorefrontCategory } from "../lib/storefront-nav";
 import { api } from "../lib/api";
@@ -41,7 +41,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   const listCount = useDesiredBasketStore((s) => s.lines.reduce((n, l) => n + l.quantity, 0));
   const cartCount = merchantCount + (isSmartBasketEnabled() ? listCount : 0);
   const insets = useSafeAreaInsets();
-  const { isDesktopNav } = useStorefrontLayout();
+  const { isDesktopNav, width: viewportWidth } = useStorefrontLayout();
   const blur = headerSupportsBlur();
   const offerDownload = shouldOfferWebAppDownload();
   const inboxQuery = useQuery({
@@ -137,7 +137,21 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
     </Pressable>
   );
 
-  const searchField = <StoreSearchField initialQuery={initialQuery} onSubmit={runSearch} />;
+  const searchCategories =
+    viewportWidth >= 1024
+      ? headerChipCategories(categories, true).map((cat) => ({
+          label: presentCategoryLabel(cat.label),
+          value: cat.catalogName ?? cat.label
+        }))
+      : [];
+  const searchField = (
+    <StoreSearchField
+      initialQuery={initialQuery}
+      onSubmit={runSearch}
+      categories={searchCategories}
+      onCategorySearch={(query, category) => navigation.navigate("ProductSearch", { q: query || undefined, category })}
+    />
+  );
   const areaName = useShopAreaStore((s) => s.area?.name);
   const locationControl = (
     <Pressable
@@ -151,9 +165,16 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
       style={{ maxWidth: isDesktopNav ? 180 : 84, flexShrink: 1 }}
     >
       <Ionicons name="location-outline" size={18} color={HOME_PURPLE} />
-      <Text numberOfLines={1} className="ml-1 text-sm font-bold text-ink">
-        {areaName ?? "Zimbabwe"}
-      </Text>
+      <View className="ml-1 min-w-0">
+        {isDesktopNav ? (
+          <Text numberOfLines={1} className="text-[11px] font-semibold text-muted">
+            Deliver to
+          </Text>
+        ) : null}
+        <Text numberOfLines={1} className="text-sm font-bold text-ink">
+          {areaName ?? "Zimbabwe"}
+        </Text>
+      </View>
     </Pressable>
   );
 

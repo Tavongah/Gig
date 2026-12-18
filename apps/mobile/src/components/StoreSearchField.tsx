@@ -36,9 +36,13 @@ type SuggestionProduct = {
   merchantOfferCount: number;
 };
 
+type SearchCategory = { label: string; value: string };
+
 type Props = {
   initialQuery?: string;
   onSubmit: (query: string) => void;
+  categories?: SearchCategory[];
+  onCategorySearch?: (query: string, category: string) => void;
 };
 
 function shownPrice(product: SuggestionProduct) {
@@ -62,7 +66,7 @@ async function writeRecent(items: string[]) {
   await AsyncStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, RECENT_LIMIT)));
 }
 
-export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
+export function StoreSearchField({ initialQuery = "", onSubmit, categories = [], onCategorySearch }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const browse = useShopBrowse();
   const [q, setQ] = useState(initialQuery);
@@ -73,6 +77,8 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
   const [hiddenImages, setHiddenImages] = useState<Record<string, boolean>>({});
   const [keyboardScreenY, setKeyboardScreenY] = useState<number | null>(null);
   const [panelFrame, setPanelFrame] = useState<PanelFrame | null>(null);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [category, setCategory] = useState<SearchCategory | null>(null);
   const anchorRef = useRef<View>(null);
   const modalInputRef = useRef<TextInput>(null);
 
@@ -242,6 +248,13 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
 
   function submit(term = q) {
     const next = term.trim();
+    setCategoryOpen(false);
+    if (category && onCategorySearch) {
+      if (next) void remember(next);
+      setOpen(false);
+      onCategorySearch(next, category.value);
+      return;
+    }
     if (!next) {
       onSubmit("");
       setOpen(false);
@@ -414,9 +427,27 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
     ) : null;
 
   function renderSearchControl(autoFocus: boolean) {
+    const wideSearch = !autoFocus && categories.length > 0;
     return (
-      <View className="duts-search-field flex-row items-center rounded-full border border-border bg-surface px-3.5 py-2">
-        <Ionicons name="search" size={18} color={DUTS.muted} />
+      <View className="duts-search-field flex-row items-center rounded-full border border-border bg-surface py-1" style={{ paddingLeft: wideSearch ? 4 : 14, paddingRight: wideSearch ? 4 : 14 }}>
+        {wideSearch ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Search category"
+            onPress={() => {
+              setOpen(false);
+              setCategoryOpen((value) => !value);
+            }}
+            className="min-h-[44px] flex-row items-center rounded-full px-3"
+          >
+            <Text numberOfLines={1} className="text-[13px] font-bold text-ink" style={{ maxWidth: 96 }}>
+              {category?.label ?? "All"}
+            </Text>
+            <Ionicons name="chevron-down" size={14} color={DUTS.ink} />
+          </Pressable>
+        ) : (
+          <Ionicons name="search" size={18} color={DUTS.muted} />
+        )}
         <TextInput
           ref={autoFocus ? modalInputRef : undefined}
           value={q}
@@ -450,6 +481,17 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
             className="ml-1 h-11 w-11 items-center justify-center"
           >
             <Ionicons name="close-circle" size={18} color={DUTS.muted} />
+          </Pressable>
+        ) : null}
+        {wideSearch ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+            onPress={() => submit()}
+            className="ml-1 min-h-[36px] items-center justify-center rounded-full px-4"
+            style={{ backgroundColor: "#6F11C0" }}
+          >
+            <Text className="text-sm font-extrabold text-white">Search</Text>
           </Pressable>
         ) : null}
       </View>
@@ -524,6 +566,40 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
       >
         {renderSearchControl(false)}
       </View>
+      {categoryOpen && categories.length > 0 ? (
+        <View
+          className="rounded-2xl border border-border bg-card"
+          style={{ position: "absolute", top: "100%", left: 0, marginTop: 6, width: 220, maxHeight: 280, zIndex: 30, backgroundColor: DUTS.card, overflow: "hidden" }}
+        >
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="All categories"
+              onPress={() => {
+                setCategory(null);
+                setCategoryOpen(false);
+              }}
+              className="min-h-[44px] justify-center px-3"
+            >
+              <Text className="text-sm font-semibold text-ink">All</Text>
+            </Pressable>
+            {categories.map((item) => (
+              <Pressable
+                key={item.value}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                onPress={() => {
+                  setCategory(item);
+                  setCategoryOpen(false);
+                }}
+                className="min-h-[44px] justify-center px-3"
+              >
+                <Text className="text-sm font-semibold text-ink">{item.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
       {Platform.OS === "web" ? mountSearchOverlay(suggestionPanel) : nativeSuggestions}
     </View>
   );

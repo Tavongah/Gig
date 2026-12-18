@@ -18,9 +18,9 @@ import { addStorefrontProduct } from "../../lib/storefront-cart";
 import { useShopBrowse } from "../../lib/shop-browse";
 import { DUTS } from "../../lib/theme";
 import {
-  isSmartBasketEnabled,
   liveCatalogDestinations,
   moreOnDutsCategories,
+  presentCategoryLabel,
   type ResolvedStorefrontCategory
 } from "../../lib/storefront-categories";
 import { StorefrontCategoryCard } from "../../components/StorefrontCategoryCard";
@@ -163,7 +163,7 @@ export function ShopHomeScreen() {
   }
 
   function fromPrefix(p: ProductCardData) {
-    return isSmartBasketEnabled() || (p.merchantOfferCount ?? 0) > 1 ? "From " : "";
+    return (p.merchantOfferCount ?? p.offerCount ?? 0) > 1 ? "From " : "";
   }
 
   const photoCategories = useMemo(() => {
@@ -368,11 +368,11 @@ export function ShopHomeScreen() {
                 return (
                   <SectionReveal key={cat.name} className="mb-5">
                     <View className="mb-2 min-h-[44px] flex-row items-center justify-between">
-                      <Text className="flex-1 pr-3 text-lg font-extrabold text-ink">{cat.name}</Text>
+                      <Text className="flex-1 pr-3 text-lg font-extrabold text-ink">{presentCategoryLabel(cat.name)}</Text>
                       <Pressable
                         onPress={() => navigation.navigate("ProductSearch", { category: cat.name, q: undefined })}
                         accessibilityRole="button"
-                        accessibilityLabel={`See all ${cat.name}`}
+                        accessibilityLabel={`See all ${presentCategoryLabel(cat.name)}`}
                         className="min-h-[44px] flex-row items-center"
                       >
                         <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>

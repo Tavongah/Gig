@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
-import { productCardMeta } from "../lib/storefront-ui";
+import { categoryIcon, productCardMeta } from "../lib/storefront-ui";
 import { alcoholPurchaseAllowed, isSmartBasketEnabled } from "../lib/storefront-categories";
 import { RAIL_CARD_WIDTH } from "../lib/motion";
 import { useReducedMotion } from "../lib/use-reduced-motion";
@@ -59,7 +59,7 @@ function CardQtyButton({
   compact
 }: {
   label: string;
-  icon: "add" | "remove";
+  icon: "add" | "remove" | "checkmark";
   onPress: () => void;
   reduce: boolean;
   compact?: boolean;
@@ -102,8 +102,15 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
   const showAdd = Boolean(onAdd) && (purchasable || canRequestCatalog);
   const offerCount = product.merchantOfferCount ?? product.offerCount ?? 0;
   const showFrom = purchasable ? pricePrefix ?? (offerCount > 1 ? "From " : "") : "";
-  const price = purchasable ? `${showFrom}$${(product.fromPriceCents! / 100).toFixed(2)}` : "Price coming soon";
+  const cents = product.fromPriceCents ?? 0;
+  const price = purchasable
+    ? `${showFrom}$${(cents / 100).toFixed(2)}`
+    : canRequestCatalog
+      ? "Price on request"
+      : "Price coming soon";
   const showImage = Boolean(imageUrl) && !imgFailed;
+  const addLock = useRef(false);
+  const [justAdded, setJustAdded] = useState(false);
   const meta = productCardMeta(product.name, product.brand, product.sizeLabel);
   const subtitle = [meta, product.merchantName?.trim(), product.deliveryEstimateLabel?.trim()].filter(Boolean).join(" · ");
   const rail = variant === "rail";
@@ -157,7 +164,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         className="duts-product-image-frame w-full items-center justify-center"
         style={{
           aspectRatio: 1,
-          backgroundColor: "#FFFFFF",
+          backgroundColor: "#F8F9FA",
           padding: 8
         }}
       >
@@ -191,8 +198,8 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
             />
           </View>
         ) : (
-          <View className="items-center justify-center rounded-lg" style={{ width: "85%", height: "85%", backgroundColor: "#F3F4F6" }}>
-            <Ionicons name="image-outline" size={22} color={DUTS.placeholder} />
+          <View className="items-center justify-center rounded-lg" style={{ width: "85%", height: "85%", backgroundColor: "#F8F9FA" }}>
+            <Ionicons name={categoryIcon(product.category || product.name || "grid")} size={28} color={DUTS.placeholder} />
           </View>
         )}
       </View>
@@ -210,13 +217,21 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         )}
         </View>
         <View className="mt-2 min-h-[32px] flex-row items-center justify-between gap-2" pointerEvents="box-none">
-          <Text
-            pointerEvents="none"
-            className={`min-w-0 flex-1 text-[13px] leading-4 ${purchasable ? "font-extrabold text-ink" : "font-medium text-muted"}`}
-            numberOfLines={2}
-          >
-            {price}
-          </Text>
+          {purchasable ? (
+            <Text pointerEvents="none" className="min-w-0 flex-1 text-ink" numberOfLines={1}>
+              {showFrom ? <Text style={{ fontSize: 11, fontWeight: "700" }}>{showFrom}</Text> : null}
+              <Text style={{ fontSize: 18, fontWeight: "800" }}>${Math.floor(cents / 100)}</Text>
+              <Text style={{ fontSize: 12, fontWeight: "800" }}>.{String(cents % 100).padStart(2, "0")}</Text>
+            </Text>
+          ) : (
+            <Text
+              pointerEvents="none"
+              className={`min-w-0 flex-1 text-[13px] leading-4 ${canRequestCatalog ? "font-bold text-ink" : "font-medium text-muted"}`}
+              numberOfLines={2}
+            >
+              {price}
+            </Text>
+          )}
           {showAdd ? (
             quantity > 0 ? (
               <View className="shrink-0 flex-row items-center" pointerEvents="auto">
@@ -241,14 +256,39 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
                   onPress={() => applyAdjust(1)}
                 />
               </View>
+            ) : canRequestCatalog && !purchasable ? (
+              <Pressable
+                pointerEvents="auto"
+                accessibilityRole="button"
+                accessibilityLabel={`Request quote for ${product.name}`}
+                onPress={() => {
+                  if (addLock.current || !onAdd) return;
+                  addLock.current = true;
+                  onAdd();
+                  setTimeout(() => {
+                    addLock.current = false;
+                  }, 800);
+                }}
+                className="min-h-[32px] items-center justify-center rounded-full px-2"
+                style={{ backgroundColor: DUTS.purple }}
+              >
+                <Text className="text-[11px] font-extrabold text-white">Request quote</Text>
+              </Pressable>
             ) : (
               <View pointerEvents="auto">
               <CardQtyButton
-                label={`Add ${product.name}`}
-                icon="add"
+                label={justAdded ? `Added ${product.name}` : `Add ${product.name} to cart`}
+                icon={justAdded ? "checkmark" : "add"}
                 reduce={reduce}
                 onPress={() => {
-                  if (onAdd) onAdd();
+                  if (addLock.current || !onAdd) return;
+                  addLock.current = true;
+                  onAdd();
+                  setJustAdded(true);
+                  setTimeout(() => {
+                    addLock.current = false;
+                    setJustAdded(false);
+                  }, 800);
                 }}
               />
               </View>

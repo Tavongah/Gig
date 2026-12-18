@@ -19,10 +19,10 @@ const ROTATE_MS = 5000;
 const HOLD_MS = 8000;
 
 export function homeBannerHeight(width: number) {
-  if (width >= 1280) return 320;
-  if (width >= 1024) return 280;
-  if (width >= 768) return 240;
-  return Math.round(Math.max(176, Math.min(210, width * 0.58)));
+  if (width >= 1280) return 268;
+  if (width >= 1024) return 236;
+  if (width >= 768) return 208;
+  return Math.round(Math.max(164, Math.min(188, width * 0.5)));
 }
 
 export function HomePromoCarousel({
@@ -108,6 +108,7 @@ export function HomePromoCarousel({
 
   const height = homeBannerHeight(windowWidth);
   const showArrows = windowWidth >= 1024;
+  const cramped = slideWidth > 0 && slideWidth < 700;
   const slide = slides[index] ?? slides[0];
 
   return (
@@ -159,8 +160,8 @@ export function HomePromoCarousel({
                     numberOfLines={3}
                     style={{
                       color: "#1A1028",
-                      fontSize: windowWidth >= 1024 ? 32 : windowWidth >= 768 ? 26 : 20,
-                      lineHeight: windowWidth >= 1024 ? 38 : windowWidth >= 768 ? 32 : 25,
+                      fontSize: cramped ? 22 : windowWidth >= 1024 ? 32 : windowWidth >= 768 ? 26 : 20,
+                      lineHeight: cramped ? 28 : windowWidth >= 1024 ? 38 : windowWidth >= 768 ? 32 : 25,
                       fontWeight: "800"
                     }}
                   >
@@ -199,7 +200,7 @@ export function HomePromoCarousel({
                 </View>
                 <View
                   style={{
-                    width: windowWidth >= 768 ? "42%" : "38%",
+                    width: cramped ? "34%" : windowWidth >= 768 ? "42%" : "38%",
                     height: height - (windowWidth >= 768 ? 28 : 16),
                     marginRight: windowWidth >= 768 ? 14 : 8,
                     borderRadius: 18,
