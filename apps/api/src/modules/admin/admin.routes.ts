@@ -28,6 +28,7 @@ import {
 } from "../gigs/delivery-recovery.service.js";
 import { getCancellationPolicy } from "../gigs/cancellation-policy.service.js";
 import { MODERATION_ACTIONS, listContentReportsForAdmin, resolveContentReport } from "../safety/safety.service.js";
+import { setAppStoreReviewer, setDemonstrationMerchant } from "../safety/reviewer.service.js";
 
 export const adminRouter = Router();
 
@@ -249,6 +250,25 @@ const moderationSchema = z
     note: z.string().trim().max(1000).optional()
   })
   .strict();
+
+const reviewerFlagSchema = z.object({ userId: z.string().uuid(), enabled: z.boolean() }).strict();
+const demonstrationMerchantSchema = z.object({ merchantId: z.string().uuid(), enabled: z.boolean() }).strict();
+
+adminRouter.post("/safety/reviewers", validateBody(reviewerFlagSchema), async (req, res, next) => {
+  try {
+    res.json(await setAppStoreReviewer(req.body.userId, req.body.enabled, req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/safety/demonstration-merchants", validateBody(demonstrationMerchantSchema), async (req, res, next) => {
+  try {
+    res.json(await setDemonstrationMerchant(req.body.merchantId, req.body.enabled, req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
 
 adminRouter.get("/safety/reports", async (req, res, next) => {
   try {

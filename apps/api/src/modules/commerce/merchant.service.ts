@@ -333,7 +333,10 @@ export async function findNearbyMerchants(lat: number, lng: number, radiusKm?: n
   const merchants = await prisma.merchant.findMany({
     where: { isActive: true, acceptsOrders: true }
   });
+  const { demonstrationMerchantIds } = await import("../safety/reviewer.service.js");
+  const demonstrations = await demonstrationMerchantIds();
   return merchants
+    .filter((m) => !demonstrations.has(m.id))
     .map((m) => ({
       merchant: m,
       distanceKm: distanceKmBetween(

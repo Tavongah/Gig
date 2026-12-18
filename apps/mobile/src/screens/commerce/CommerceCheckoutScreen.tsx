@@ -160,6 +160,10 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
       );
     },
     onSuccess: (res) => {
+      if (res.demonstration) {
+        setError(res.message ?? "This is a review demonstration. No order was created.");
+        return;
+      }
       if (!res.order?.id) {
         setError("We've got your request. We're checking availability and prices and will confirm the total before payment.");
         return;

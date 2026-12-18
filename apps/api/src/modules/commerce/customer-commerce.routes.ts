@@ -32,6 +32,7 @@ import {
 } from "./authenticated-cart.service.js";
 import { listShoppingAreas } from "./shopping-areas.js";
 import { shoppingAccessFor, setBrowsingCountry } from "../country/country.service.js";
+import { listDemonstrationCatalog, previewDemonstrationCheckout, reviewerSession } from "../safety/reviewer.service.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
@@ -488,8 +489,36 @@ const checkoutSchema = z.object({
     .max(40)
 });
 
+customerCommerceRouter.get("/review/session", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await reviewerSession(req.auth!.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.get("/review/catalog", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(await listDemonstrationCatalog(req.auth!.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
 customerCommerceRouter.post("/cart/checkout", ...requireCustomer, validateBody(checkoutSchema), async (req, res, next) => {
   try {
+    const { isAppStoreReviewer } = await import("../safety/reviewer.service.js");
+    if (await isAppStoreReviewer(req.auth!.userId)) {
+      res.status(200).json(
+        await previewDemonstrationCheckout({
+          userId: req.auth!.userId,
+          lines: req.body.lines,
+          confirmFeeCents: req.body.confirmFeeCents,
+          deliveryLabel: req.body.deliveryLabel
+        })
+      );
+      return;
+    }
     res.status(201).json(
       await checkoutCart({
         userId: req.auth!.userId,

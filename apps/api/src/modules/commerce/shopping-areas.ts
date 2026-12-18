@@ -120,7 +120,10 @@ export async function findMerchantsInShoppingArea(areaId: string) {
   const merchants = await prisma.merchant.findMany({
     where: { isActive: true, acceptsOrders: true }
   });
+  const { demonstrationMerchantIds } = await import("../safety/reviewer.service.js");
+  const demonstrations = await demonstrationMerchantIds();
   return merchants
+    .filter((merchant) => !demonstrations.has(merchant.id))
     .map((merchant) => {
       const area = shoppingAreaForMerchant(merchant);
       const distanceKm = distanceKmBetween(

@@ -224,7 +224,11 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
     where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
     include: taskInclude
   });
-  if (existing) return presentBigieTask(existing, true);
+  if (existing) {
+    const { markReviewerTask } = await import("../safety/reviewer.service.js");
+    await markReviewerTask(existing.id, customerId);
+    return presentBigieTask(existing, true);
+  }
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -249,6 +253,8 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
         include: taskInclude
       });
     });
+    const { markReviewerTask } = await import("../safety/reviewer.service.js");
+    await markReviewerTask(created.id, customerId);
     return presentBigieTask(created, true);
   } catch (error) {
     if (!isUniqueConflict(error)) throw error;
@@ -257,6 +263,8 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
       include: taskInclude
     });
     if (!raced || raced.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    const { markReviewerTask } = await import("../safety/reviewer.service.js");
+    await markReviewerTask(raced.id, customerId);
     return presentBigieTask(raced, true);
   }
 }

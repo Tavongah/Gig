@@ -257,6 +257,8 @@ model User {
   country              String?             @default("US")
   /// Selected Bigie browsing country. Distinct from profile country and from a device location. Null keeps the Zimbabwe local board and does not authorize shopping.
   browsingCountry      String?
+  /// App Store review account. Checkout and Bigie tasks stay inside the demonstration and create no live order.
+  appStoreReviewer     Boolean             @default(false)
   latitude             Decimal?            @db.Decimal(9, 6)
   longitude            Decimal?            @db.Decimal(9, 6)
   stripeCustomerId     String?             @unique
@@ -942,6 +944,8 @@ model Merchant {
   logoUrl         String?
   isActive        Boolean          @default(true)
   acceptsOrders   Boolean          @default(true)
+  /// Visible to an App Store reviewer. Hidden from ordinary shoppers. Checkout does not create an order.
+  demonstration   Boolean          @default(false)
   openingHours    String?
   /** Pilot area label, e.g. Glen Norah / MSU Senga — not a polygon. */
   pilotArea       String?
@@ -2338,6 +2342,8 @@ model BigieTask {
   goodsMovement              Boolean?
   /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
   deliveryScope              String?
+  /// Reviewer practice request. Hidden from working Bigies and excluded from dispatch.
+  demonstration              Boolean         @default(false)
   /// COORDINATE or MANUAL. Null on historical rows, which keep coordinate coverage.
   serviceability             String?
   /// ASAP or SCHEDULED. Null on historical rows, which keep preferredTime text.

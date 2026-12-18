@@ -475,8 +475,11 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
       take: limit + 1
     });
     if (batch.length === 0) break;
+    const { demonstrationTaskIds } = await import("../safety/reviewer.service.js");
+    const demonstrations = await demonstrationTaskIds(batch.map((task) => task.id));
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
+      if (demonstrations.has(task.id)) continue;
       if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
       if (!manual && (!helper || !helperCanSeeNewTask(helper, task))) continue;
@@ -627,6 +630,10 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       await assertBigieOfferAllowed(task.customerId, helperId);
       if (task.status !== "OPEN_FOR_OFFERS") {
         throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
+      }
+      const { taskIsDemonstration } = await import("../safety/reviewer.service.js");
+      if (await taskIsDemonstration(task.id)) {
+        throw new AppError("Request not found.", 404, "NOT_FOUND");
       }
       const board = await boardCountryFor(helperId, tx);
       if (!board || !localTaskMatchesBoard(task, board)) {

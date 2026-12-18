@@ -1591,6 +1591,12 @@ export const api = {
     token: string
   ) =>
     request<{
+      demonstration?: boolean;
+      message?: string;
+      proposedDeliveryCents?: number | null;
+      payable?: boolean;
+      financialObligation?: boolean;
+      dispatched?: boolean;
       order: {
         id: string;
         orderNumber: number;
@@ -1601,7 +1607,7 @@ export const api = {
         merchantName: string;
         paymentStatus: string;
         paymentMethod: string;
-      };
+      } | null;
     }>("/commerce/cart/checkout", { method: "POST", body: JSON.stringify(payload) }, token),
 
   commerceCatalogDemand: (

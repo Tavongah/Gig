@@ -25,6 +25,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { assertAppShoppingAllowed, assertMarketplaceAvailable } from "../country/country.service.js";
+import { isAppStoreReviewer } from "../safety/reviewer.service.js";
 import { AppError } from "../../lib/errors.js";
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { getSocketServer } from "../../lib/socket.js";
@@ -478,6 +479,9 @@ export async function createConfirmedCommerceOrder(input: {
   await assertMarketplaceAvailable("ZW", db);
   if (input.customerId && input.orderSource !== OrderSource.WHATSAPP) {
     await assertAppShoppingAllowed(input.customerId, db);
+  }
+  if (input.customerId && (await isAppStoreReviewer(input.customerId))) {
+    throw new AppError("The review demonstration does not create an order.", 409, "REVIEW_DEMONSTRATION");
   }
   const paymentMethod = resolveCommercePaymentMethod(input.paymentMethod);
   assertCommercePaymentMethodAllowed(paymentMethod);
