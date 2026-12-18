@@ -140,6 +140,7 @@ async function main() {
       size?: "SMALL" | "MEDIUM" | "LARGE" | "BULKY";
       item?: string;
       timing?: "ASAP" | "SCHEDULED";
+      when?: string;
       manual?: boolean;
       cents?: number;
       customerId?: string;
@@ -169,6 +170,7 @@ async function main() {
           destinationLng: input.manual === false ? 28.5 : null,
           deliveryScope: "LOCAL",
           timingMode: input.timing ?? "ASAP",
+          preferredTime: input.when ?? "Tomorrow",
           scheduledStart: input.timing === "SCHEDULED" ? start : null,
           scheduledEnd: input.timing === "SCHEDULED" ? end : null,
           customerOfferCents: input.cents ?? 1200,
@@ -185,6 +187,12 @@ async function main() {
     }
 
     const forward = await request({ key: `route-forward-${stamp}`, from: "Harare", to: "Bulawayo" });
+    const urgent = await request({
+      key: `route-asap-${stamp}`,
+      from: "Harare",
+      to: "Bulawayo",
+      when: "As soon as possible"
+    });
     const via = await request({ key: `route-via-${stamp}`, from: "Harare", to: "Gweru" });
     const onward = await request({ key: `route-onward-${stamp}`, from: "Gweru", to: "Bulawayo", timing: "SCHEDULED" });
     const reverse = await request({ key: `route-reverse-${stamp}`, from: "Bulawayo", to: "Harare" });
@@ -205,6 +213,7 @@ async function main() {
     assert.equal(matched.status, 200, JSON.stringify(matched.body));
     const matchedIds = ids(matched.body);
     assert.equal(matchedIds.includes(forward.id), true);
+    assert.equal(matchedIds.includes(urgent.id), false);
     assert.equal(matchedIds.includes(via.id), true);
     assert.equal(matchedIds.includes(onward.id), true);
     assert.equal(matchedIds.includes(reverse.id), false);

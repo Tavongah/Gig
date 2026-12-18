@@ -19,6 +19,16 @@ export const ROUTE_WEIGHT_RESERVE_GRAMS = {
 
 const SIZE_RANK: Record<string, number> = { SMALL: 1, MEDIUM: 2, LARGE: 3, BULKY: 4 };
 const RESERVED = new Set(["ACCEPTED", "COLLECTED", "COMPLETED"]);
+const HOUR_MS = 60 * 60 * 1000;
+
+/** How far ahead an unscheduled request may match a departure. This is not a travel time. */
+export function urgentDepartureLimitMs(preferredTime?: string | null): number {
+  const time = preferredTime?.trim().toLowerCase() ?? "";
+  if (time === "later today") return 18 * HOUR_MS;
+  if (time === "tomorrow") return 48 * HOUR_MS;
+  if (time === "this weekend") return 7 * 24 * HOUR_MS;
+  return 6 * HOUR_MS;
+}
 
 export type RouteStop = { id?: string; sequence: number; countryCode: string; city: string };
 
@@ -44,6 +54,7 @@ export type RouteTaskShape = {
   destinationCity: string | null;
   deliveryScope: string | null;
   timingMode: string | null;
+  preferredTime?: string | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   parcelSize: string | null;
@@ -139,6 +150,8 @@ export function routeMismatch(
     if (task.scheduledStart.getTime() < trip.departureAt.getTime() || task.scheduledEnd.getTime() > trip.arrivalAt.getTime()) {
       return "TIMING";
     }
+  } else if (trip.departureAt.getTime() > now + urgentDepartureLimitMs(task.preferredTime)) {
+    return "TIMING";
   }
   if (!allowedMethods.includes(trip.transportMethod)) return "TRANSPORT_UNSUITABLE";
   if (

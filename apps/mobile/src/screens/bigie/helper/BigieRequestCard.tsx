@@ -174,6 +174,9 @@ export function BigieRequestCard({
           <Text className="text-sm font-bold text-muted">Parcel</Text>
           {item ? <Text className="text-base text-ink">{item}</Text> : null}
           {size || weight ? <Text className="text-base text-ink">{[size, weight].filter(Boolean).join(" · ")}</Text> : null}
+          {weight ? <Text className="text-sm leading-5 text-muted">This is a capacity limit, not a measured weight.</Text> : null}
+          {job.deliveryReach === "CITY_TO_CITY" ? <Text className="text-base text-ink">City-to-city</Text> : null}
+          {job.deliveryReach === "LOCAL" ? <Text className="text-base text-ink">Local</Text> : null}
           {job.parcelQuantity ? <Text className="text-base text-ink">Quantity {job.parcelQuantity}</Text> : null}
           {job.fragile === true ? <Text className="text-base font-semibold text-ink">Fragile</Text> : null}
         </View>

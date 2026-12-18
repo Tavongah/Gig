@@ -14,8 +14,10 @@ import {
   applyBigieInput,
   bigieConversationFromTask,
   bigiePrompt,
+  classifyDeliveryReach,
   createBigieConversation,
   formatMoney,
+  type PriceGuidance,
   type BigieConversation,
   type BigiePlaceInput
 } from "@gigflow/shared";
@@ -28,6 +30,7 @@ import { BigieOfferCard } from "../../components/bigie/BigieOfferCard";
 import { BigieCashCard, type CashView } from "../../components/bigie/BigieCashCard";
 import { ComingSoonCard } from "../../components/bigie/ComingSoonCard";
 import { BigieProgressCard } from "../../components/bigie/BigieProgressCard";
+import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
 import { BigieOptionChips } from "../../components/bigie/BigieOptionChips";
 import { BigieSummaryCard } from "../../components/bigie/BigieSummaryCard";
 import { DutsCard } from "../../components/DutsCard";
@@ -77,6 +80,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const { ready, enabled } = useBigieFlag();
   const [conversation, setConversation] = useState<BigieConversation>(() => createBigieConversation());
   const [taskId, setTaskId] = useState<string | null>(route.params?.taskId ?? null);
+  const [priceGuidance, setPriceGuidance] = useState<PriceGuidance | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,6 +171,19 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setPlaceText("");
     setPlaceGeo(null);
   }, [conversation.step]);
+
+  useEffect(() => {
+    if (!session || !taskId || conversation.step !== "price") return;
+    let live = true;
+    void api.bigiePriceGuidance(session.token, taskId).then((saved) => {
+      if (live) setPriceGuidance(saved.guidance);
+    }).catch(() => {
+      if (live) setPriceGuidance(null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, taskId, conversation.step]);
 
   useEffect(() => {
     if (!session || !taskView?.id || taskView.confirmedPriceCents == null || taskView.deliveryScope === "INTERNATIONAL") {
@@ -604,6 +621,12 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {showSummary && !confirmed ? (
           <DutsCard className="mb-3 gap-3 p-4">
             <Text className="text-base font-black text-ink">Parcel and timing</Text>
+            {classifyDeliveryReach(conversation.fields.location?.city, conversation.fields.destination?.city) === "CITY_TO_CITY" ? (
+              <Text className="text-sm font-semibold text-ink">City-to-city</Text>
+            ) : null}
+            {classifyDeliveryReach(conversation.fields.location?.city, conversation.fields.destination?.city) === "LOCAL" ? (
+              <Text className="text-sm font-semibold text-ink">Local</Text>
+            ) : null}
             <Text className="text-sm leading-5 text-muted">A small parcel can stay as it is. Add these only when they matter.</Text>
             <View className="flex-row gap-2">
               <Pressable accessibilityRole="button" onPress={() => setTimingMode("ASAP")} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-border">
@@ -750,7 +773,13 @@ export function BigieChatScreen({ navigation, route }: Props) {
                 Bigies read this before they bid. Name the items and quantities. Buying products for a customer is not available.
               </Text>
             ) : null}
-            {prompt.input === "text" ? (
+            {prompt.step === "price" ? (
+              <DeliveryPriceOffer
+                guidance={priceGuidance}
+                disabled={busy}
+                onConfirm={(text) => void commit({ text })}
+              />
+            ) : prompt.input === "text" ? (
               <BigieComposer
                 key={prompt.step}
                 label={
@@ -760,9 +789,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
                       ? "Private note"
                       : prompt.step === "contact_number"
                         ? "Contact number"
-                        : prompt.step === "price"
-                          ? "Proposed delivery price"
-                          : "Time"
+                        : "Time"
                 }
                 placeholder={prompt.placeholder}
                 disabled={busy}

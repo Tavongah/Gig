@@ -814,6 +814,10 @@ model PlatformSetting {
    * Delivery fees are not seller revenue. Default is configuration, not a hardcoded charge.
    */
   marketplaceSellerCommissionRate Decimal @default(0.15) @db.Decimal(4, 3)
+  /// Optional delivery suggestion when coordinates are missing. Null means no suggestion.
+  bigieLocalGuidanceCents    Int?
+  /// Optional suggestion for two different confirmed cities. Null means no suggestion.
+  bigieCityGuidanceCents     Int?
   updatedAt                  DateTime @updatedAt
   createdAt                  DateTime @default(now())
 }
@@ -2342,6 +2346,8 @@ model BigieTask {
   goodsMovement              Boolean?
   /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
   deliveryScope              String?
+  /// LOCAL or CITY_TO_CITY from confirmed cities. Null when a city is missing or on older rows.
+  deliveryReach              String?
   /// Reviewer practice request. Hidden from working Bigies and excluded from dispatch.
   demonstration              Boolean         @default(false)
   /// COORDINATE or MANUAL. Null on historical rows, which keep coordinate coverage.

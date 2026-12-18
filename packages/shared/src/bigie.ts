@@ -67,7 +67,7 @@ export const BIGIE_CONFIRMED_COPY = "Your delivery request is ready. Approved Bi
 export const BIGIE_UNRECOGNIZED = "Please choose one of the options. I can't turn that into a request.";
 export const BIGIE_NEED_DETAIL = "Add a little more detail so a helper knows what to do.";
 export const BIGIE_OFFERS_WAITING_COPY = "Here are your offers. Choose the provider that works best for you.";
-export const BIGIE_PRICE_PROMPT = "What's your proposed delivery price?";
+export const BIGIE_PRICE_PROMPT = "What's your proposed delivery price? Bigies can accept it or offer another amount.";
 /** Shown when a new request uses a category Bigie no longer accepts. Historical rows are not rewritten. */
 export const BIGIE_DELIVERY_ONLY_COPY =
   "Bigie now accepts Send & Deliver requests only. Add a pickup location, a delivery location when the parcel needs one, and the parcel or item details. General tasks, errands, queues, and other requests are no longer available.";
@@ -1055,7 +1055,7 @@ function questionFor(step: BigieStep, fields: BigieCollected): string {
     case "parcel_size":
       return "About how big is it? Bulky means a large parcel. It is not lifting or going inside a home.";
     case "weight_band":
-      return "About how heavy is it, if you know?";
+      return "About how heavy is it, if you know? Light, medium, and heavy are capacity limits, not a weight from a scale.";
     case "handling":
       return BIGIE_HANDLING_PROMPT;
     case "transport":

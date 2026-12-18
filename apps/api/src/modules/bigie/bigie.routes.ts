@@ -18,6 +18,7 @@ import { requireAuth, requireCustomerAccess } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { requireActiveBigieAccount, requireBigiePilot, requireBigieRateLimit } from "./bigie-guard.js";
 import { confirmBigieTask, createBigieDraft, getOwnBigieTask, listOwnBigieTasks, updateBigieDraft } from "./bigie.service.js";
+import { priceGuidanceForTask } from "./price-guidance.service.js";
 import { applyForHelper, getMyHelperProfile } from "./helper.service.js";
 import { applyForTransport } from "./transport.service.js";
 import { acceptBigieOffer, getHelperJob, listAcceptedHelperTasks, listHelperJobs, listMyOffers, submitBigieOffer } from "./offer.service.js";
@@ -125,6 +126,15 @@ bigieRouter.get("/tasks", ...requireCustomer, async (req, res, next) => {
   try {
     const tasks = await listOwnBigieTasks(req.auth!.userId);
     res.json({ tasks });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieRouter.get("/tasks/:id/price-guidance", ...requireCustomer, async (req, res, next) => {
+  try {
+    const guidance = await priceGuidanceForTask(req.auth!.userId, String(req.params.id));
+    res.json({ guidance });
   } catch (error) {
     next(error);
   }

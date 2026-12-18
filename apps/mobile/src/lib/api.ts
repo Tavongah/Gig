@@ -2005,6 +2005,9 @@ export const api = {
   bigiePatchTask: (token: string, taskId: string, patch: Record<string, unknown>) =>
     request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(patch) }, token),
 
+  bigiePriceGuidance: (token: string, taskId: string) =>
+    request<{ guidance: import("@gigflow/shared").PriceGuidance }>(`/bigie/tasks/${taskId}/price-guidance`, {}, token),
+
   bigieConfirmTask: (token: string, taskId: string) =>
     request<{ task: BigieTaskDto; secrets: { pickupPin: string; deliveryPin: string } | null }>(
       `/bigie/tasks/${taskId}/confirm`,
@@ -2310,6 +2313,7 @@ export interface BigieJobDto {
   preferredMethod?: string | null;
   recommendTransport?: boolean | null;
   customerOfferCents?: number | null;
+  deliveryReach?: string | null;
   parcelSize?: string | null;
   weightBand?: string | null;
   itemCategory?: string | null;
@@ -2429,6 +2433,7 @@ export interface BigieTaskDto {
   deliveryConfirmedAt?: string | null;
   idempotencyKey: string;
   deliveryScope?: string | null;
+  deliveryReach?: string | null;
   confirmedPriceCents: number | null;
   customerOfferCents?: number | null;
   legacyPricingMessage?: string | null;

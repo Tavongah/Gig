@@ -218,6 +218,7 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
     eligibleTransportMethods,
     customerOfferCents: task.customerOfferCents,
     serviceability: task.serviceability,
+    deliveryReach: task.deliveryReach,
     timingMode: task.timingMode,
     scheduledStart: task.scheduledStart?.toISOString() ?? null,
     scheduledEnd: task.scheduledEnd?.toISOString() ?? null,

@@ -16,7 +16,8 @@ import {
   bigiePackageCustodyNote,
   type BigiePatchInput,
   type BigiePlaceInput,
-  normalizeCountryCode
+  normalizeCountryCode,
+  classifyDeliveryReach
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
@@ -118,6 +119,7 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     location: placeFrom(task, "location"),
     destination: placeFrom(task, "destination"),
     deliveryScope: task.deliveryScope,
+    deliveryReach: task.deliveryReach,
     serviceability: task.serviceability,
     timingMode: task.timingMode,
     scheduledStart: task.scheduledStart?.toISOString() ?? null,
@@ -486,6 +488,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         status: "OPEN_FOR_OFFERS",
         confirmedAt: new Date(),
         deliveryScope: "LOCAL",
+        deliveryReach: classifyDeliveryReach(task.locationCity, task.destinationCity),
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
         deliveryPin: pins.deliveryHash,

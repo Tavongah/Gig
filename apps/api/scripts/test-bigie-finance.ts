@@ -353,7 +353,7 @@ async function main() {
     assert.equal(hidden.status, 404);
     const owner = await call(`/v1/bigie/finance/snapshots/${snapshot.id}`, { headers: customerHeader });
     assert.equal(owner.status, 200);
-    const pin = String((booking.body?.secrets as Json).pickupPin);
+    const pin = String(booking.secrets?.pickupPin);
     const unpaid = await call(`/v1/bigie/trips/bookings/${bookingId}/pickup-pin`, { method: "POST", headers: travellerHeader, body: JSON.stringify({ pin }) });
     assert.equal(unpaid.status, 409);
     assert.equal(unpaid.body?.code, "SETTLEMENT_NOT_READY");
