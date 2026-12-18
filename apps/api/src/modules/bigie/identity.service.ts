@@ -3,22 +3,43 @@ import { bigieDocumentUploadsEnabled, normalizeCountryCode } from "@gigflow/shar
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import {
+  BIGIE_IDENTITY_RETENTION_DAYS,
   deleteBigiePrivateObject,
   parseBigieDocumentBuffer,
   readBigiePrivateObject,
   writeBigiePrivateObject
 } from "./private-storage.js";
 
-const RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
+const RETENTION_MS = BIGIE_IDENTITY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const IDENTITY_DISABLE_VALUES = new Set(["off", "false", "disabled", "0", "no", "none"]);
+
+function deployedIdentityLane(): boolean {
+  const node = (process.env.NODE_ENV ?? "").trim().toLowerCase();
+  const app = (process.env.APP_ENV ?? "").trim().toLowerCase();
+  return node === "production" || app === "production" || app === "pilot" || app === "staging";
+}
 
 /**
- * Production and local development require verified identity before Bigie work.
- * Automated regression fixtures insert older APPROVED rows. They opt out only while
- * NODE_ENV is test and BIGIE_IDENTITY_ENFORCEMENT is not "required".
+ * Production, pilot, and staging always require verified identity.
+ * A disabling environment value never turns the check off.
+ * Automated fixtures opt out only while NODE_ENV is test, the app lane is not deployed,
+ * and BIGIE_IDENTITY_ENFORCEMENT is not "required".
  */
 export function bigieIdentityGateRequired(): boolean {
-  if (process.env.BIGIE_IDENTITY_ENFORCEMENT === "required") return true;
+  if (deployedIdentityLane()) return true;
+  const raw = (process.env.BIGIE_IDENTITY_ENFORCEMENT ?? "").trim().toLowerCase();
+  if (raw === "required" || IDENTITY_DISABLE_VALUES.has(raw)) return true;
   return process.env.NODE_ENV !== "test";
+}
+
+/** Refuses to start when an environment value would try to disable identity verification. */
+export function assertBigieIdentityConfiguration(): void {
+  const raw = (process.env.BIGIE_IDENTITY_ENFORCEMENT ?? "").trim().toLowerCase();
+  if (!raw) return;
+  if (raw === "required") return;
+  throw new Error(
+    "[identity] BIGIE_IDENTITY_ENFORCEMENT cannot disable Bigie identity verification. Refusing to start."
+  );
 }
 
 export function ageOn(dateOfBirth: Date, now = new Date()): number {

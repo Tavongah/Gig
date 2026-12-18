@@ -69,8 +69,12 @@ const { createApp } = await import("../src/app.js");
 const { setSocketServer } = await import("../src/lib/socket.js");
 const { configureRealtime } = await import("../src/modules/realtime/realtime.service.js");
 const { assertGigOwnedDatabase } = await import("../src/lib/production-guards.js");
+const { assertBigieIdentityConfiguration } = await import("../src/modules/bigie/identity.service.js");
+const { assertBigiePrivateStorageConfiguration } = await import("../src/modules/bigie/private-storage.js");
 
 assertGigOwnedDatabase();
+assertBigieIdentityConfiguration();
+assertBigiePrivateStorageConfiguration();
 
 const httpServer = http.createServer();
 const io = new Server(httpServer, {

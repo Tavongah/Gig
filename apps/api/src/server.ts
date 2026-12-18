@@ -5,6 +5,8 @@ import { prisma } from "./config/prisma.js";
 import { connectRedis, redis } from "./config/redis.js";
 import { createApp } from "./app.js";
 import { logProductionReadinessWarnings, assertGigOwnedDatabase } from "./lib/production-guards.js";
+import { assertBigieIdentityConfiguration } from "./modules/bigie/identity.service.js";
+import { assertBigiePrivateStorageConfiguration } from "./modules/bigie/private-storage.js";
 import { assertStripeConfiguredForProduction } from "./lib/stripe.js";
 import { setSocketServer } from "./lib/socket.js";
 import { configureRealtime } from "./modules/realtime/realtime.service.js";
@@ -59,6 +61,8 @@ async function connectRedisWithRetry(maxAttempts = 30, delayMs = 5000): Promise<
 
 async function bootstrap(): Promise<void> {
   assertGigOwnedDatabase();
+  assertBigieIdentityConfiguration();
+  assertBigiePrivateStorageConfiguration();
   assertStripeConfiguredForProduction();
   logProductionReadinessWarnings();
 

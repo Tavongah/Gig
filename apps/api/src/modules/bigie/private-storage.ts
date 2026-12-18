@@ -11,6 +11,15 @@ import { AppError } from "../../lib/errors.js";
 import { malwareScanBlocksUpload, scanUploadedBytes } from "../../lib/malware-scan.js";
 
 export const BIGIE_DOC_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Operational retention written onto each private document.
+ * This is not a legal determination. Compliance review must confirm the period
+ * before production document collection is enabled.
+ */
+export const BIGIE_IDENTITY_RETENTION_DAYS = 365;
+
+const PUBLIC_MEDIA_BUCKETS = new Set(["gigflow-uploads"]);
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const here = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(here, "../../../.local-private-storage");
@@ -29,6 +38,50 @@ export function bigiePrivateStorageRoot(): string {
     throw new AppError("Private storage path is not valid.", 500, "STORAGE_PATH_INVALID");
   }
   return resolved;
+}
+
+function deployedLane(): boolean {
+  const node = (process.env.NODE_ENV ?? "").trim().toLowerCase();
+  const app = (process.env.APP_ENV ?? "").trim().toLowerCase();
+  return node === "production" || app === "production" || app === "pilot" || app === "staging";
+}
+
+function uploadsRequested(): boolean {
+  const value = (process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED ?? "").trim().toLowerCase();
+  return value === "true" || value === "1" || value === "enabled";
+}
+
+/**
+ * Production cannot turn the Spaces driver on. The driver stays inactive in source.
+ * A dedicated private bucket is required before a later approval may activate it.
+ * This check refuses to start when an unsafe storage configuration is supplied.
+ * It does not create a bucket and does not log credential values.
+ */
+export function assertBigiePrivateStorageConfiguration(): void {
+  const driver = (process.env.BIGIE_PRIVATE_STORAGE_DRIVER ?? "local").trim().toLowerCase();
+  const deployed = deployedLane();
+  if (deployed && (driver === "spaces" || uploadsRequested())) {
+    throw new Error(
+      "[identity-storage] Production document uploads are not approved. The Spaces driver stays inactive. Refusing to start."
+    );
+  }
+  if (driver === "spaces") {
+    const bucket = (process.env.BIGIE_PRIVATE_SPACES_BUCKET ?? "").trim();
+    const endpoint = (process.env.BIGIE_PRIVATE_SPACES_ENDPOINT ?? "").trim();
+    const publicBucket = (process.env.SPACES_BUCKET ?? process.env.S3_BUCKET ?? "").trim();
+    const missing: string[] = [];
+    if (!bucket) missing.push("BIGIE_PRIVATE_SPACES_BUCKET");
+    if (!endpoint.startsWith("https://")) missing.push("BIGIE_PRIVATE_SPACES_ENDPOINT");
+    if (!(process.env.BIGIE_PRIVATE_SPACES_ACCESS_KEY_ID ?? "").trim()) missing.push("BIGIE_PRIVATE_SPACES_ACCESS_KEY_ID");
+    if (!(process.env.BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY ?? "").trim()) missing.push("BIGIE_PRIVATE_SPACES_SECRET_ACCESS_KEY");
+    if (missing.length) {
+      throw new Error(`[identity-storage] Private Spaces configuration is incomplete (${missing.join(", ")}). Refusing to start.`);
+    }
+    if (PUBLIC_MEDIA_BUCKETS.has(bucket) || (publicBucket && bucket === publicBucket)) {
+      throw new Error("[identity-storage] Identity documents require a dedicated private bucket. Refusing to start.");
+    }
+    throw new Error("[identity-storage] The Spaces driver is prepared and not activated. Refusing to start.");
+  }
 }
 
 function assertLocalDriver() {

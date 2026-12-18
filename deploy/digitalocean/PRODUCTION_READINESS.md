@@ -34,9 +34,37 @@ Complete before accepting real customer payments in Connecticut.
 
 ## Spaces
 
-- [ ] Bucket created, keys in env
+- [ ] Public marketplace bucket created, keys in env
 - [ ] Signed upload/download tested (`apps/api/src/lib/spaces.ts`)
 - [ ] Mobile/web wired to upload flow (post-MVP)
+
+## Private identity storage
+
+Do not enable `BIGIE_DOCUMENT_UPLOADS_ENABLED` or `BIGIE_PRIVATE_STORAGE_DRIVER=spaces` until this section is signed off. The API refuses to start in production if either is set. The operational retention recorded on each document is 365 days. That period is not a legal determination.
+
+- [ ] Dedicated private bucket, separate from `gigflow-uploads` and marketplace images
+- [ ] File listing disabled, no CDN, no public ACL
+- [ ] HTTPS endpoint only, encryption at rest confirmed with DigitalOcean
+- [ ] Restricted key scoped to the private bucket, stored only in the production env file
+- [ ] Separate backup of the private bucket confirmed with a restore test
+- [ ] Counsel confirms retention, deletion, and any cross-border transfer basis
+- [ ] Owner explicitly approves production document collection
+
+## Migrations since production `5a9e039`
+
+Apply these eleven additive migrations on the production database during the approved deploy. Do not apply them before that approval. Rollback of the application image does not reverse them.
+
+- [ ] `20261218220000_bigie_trip_privacy_notes`
+- [ ] `20261218230000_bigie_offer_route`
+- [ ] `20261218240000_bigie_delivery_guidance`
+- [ ] `20261218250000_marketplace_bigie_task`
+- [ ] `20261218260000_bigie_request_arrangement`
+- [ ] `20261218270000_bigie_offer_arrangements`
+- [ ] `20261218280000_bigie_manual_reimbursement`
+- [ ] `20261218300000_bigie_international_acknowledgement`
+- [ ] `20261218310000_bigie_international_checkout`
+- [ ] `20261218320000_bigie_identity_verification`
+- [ ] `20261218330000_bigie_identity_draft_default`
 
 ## Mobile
 

@@ -43,6 +43,47 @@ async function main() {
   const { customerCommerceRouter } = await import("../src/modules/commerce/customer-commerce.routes.js");
   const { assertVehicleEligibleForOffer } = await import("../src/modules/bigie/eligibility.service.js");
   const { attachReviewableIdentity } = await import("./bigie-identity-fixture.js");
+  const { assertBigieIdentityConfiguration, bigieIdentityGateRequired } = await import("../src/modules/bigie/identity.service.js");
+  const { assertBigiePrivateStorageConfiguration } = await import("../src/modules/bigie/private-storage.js");
+
+  const savedNode = process.env.NODE_ENV;
+  const savedApp = process.env.APP_ENV;
+  const savedEnforcement = process.env.BIGIE_IDENTITY_ENFORCEMENT;
+  const savedDriver = process.env.BIGIE_PRIVATE_STORAGE_DRIVER;
+  const savedUploads = process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED;
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.APP_ENV = "production";
+    delete process.env.BIGIE_IDENTITY_ENFORCEMENT;
+    assert.equal(bigieIdentityGateRequired(), true);
+    process.env.BIGIE_IDENTITY_ENFORCEMENT = "off";
+    assert.equal(bigieIdentityGateRequired(), true);
+    assert.throws(() => assertBigieIdentityConfiguration(), /Refusing to start/);
+    process.env.NODE_ENV = "test";
+    process.env.APP_ENV = "production";
+    delete process.env.BIGIE_IDENTITY_ENFORCEMENT;
+    assert.equal(bigieIdentityGateRequired(), true);
+    process.env.APP_ENV = "test";
+    assert.equal(bigieIdentityGateRequired(), false);
+    process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = "true";
+    process.env.NODE_ENV = "production";
+    process.env.APP_ENV = "production";
+    assert.throws(() => assertBigiePrivateStorageConfiguration(), /Refusing to start/);
+    delete process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED;
+    process.env.BIGIE_PRIVATE_STORAGE_DRIVER = "spaces";
+    assert.throws(() => assertBigiePrivateStorageConfiguration(), /Refusing to start/);
+  } finally {
+    process.env.NODE_ENV = savedNode;
+    if (savedApp === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = savedApp;
+    if (savedEnforcement === undefined) delete process.env.BIGIE_IDENTITY_ENFORCEMENT;
+    else process.env.BIGIE_IDENTITY_ENFORCEMENT = savedEnforcement;
+    if (savedDriver === undefined) delete process.env.BIGIE_PRIVATE_STORAGE_DRIVER;
+    else process.env.BIGIE_PRIVATE_STORAGE_DRIVER = savedDriver;
+    if (savedUploads === undefined) delete process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED;
+    else process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = savedUploads;
+  }
+  check("production cannot disable identity verification or private document uploads");
 
   const checkoutSource = readFileSync(resolve(here, "../src/modules/bigie/international-checkout.service.ts"), "utf8");
   const lifecycleSource = readFileSync(resolve(here, "../src/modules/bigie/task-lifecycle.service.ts"), "utf8");
