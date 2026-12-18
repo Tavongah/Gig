@@ -248,6 +248,9 @@ function WorkerAccountScreen() {
                 }}
               />
               {helperStatus === "APPROVED" ? (
+                <ProfileRow icon="cube-outline" label="Bigie" onPress={() => navigation.navigate("BigieHelper")} />
+              ) : null}
+              {helperStatus === "APPROVED" ? (
                 <ProfileRow icon="pricetag-outline" label="My Offers" onPress={() => navigation.navigate("HelperOffers")} />
               ) : null}
               {helperStatus === "APPROVED" ? (

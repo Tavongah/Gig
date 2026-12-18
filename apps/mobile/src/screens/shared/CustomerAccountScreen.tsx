@@ -437,6 +437,11 @@ export function CustomerAccountScreen() {
             {canApply && providerState !== "NOT_APPLIED" ? (
               <AppButton label="View application" variant="secondary" onPress={() => navigation.navigate("HelperApply")} />
             ) : null}
+            {providerApproved ? (
+              <View className="px-1 pb-2">
+                <AppButton label="Open Bigie" onPress={() => navigation.navigate("BigieHelper")} />
+              </View>
+            ) : null}
             {providerOpen && providerApproved ? (
               <View className="gap-1 pt-2">
                 <DashRow icon="briefcase-outline" label="Helper Jobs" onPress={() => navigation.navigate("HelperJobs")} />
