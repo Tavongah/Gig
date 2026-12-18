@@ -1,14 +1,16 @@
 import { useEffect } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { bigieCategoryLabel, formatMoney, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
 import { ErrorMessage } from "../../../components/ErrorMessage";
 import { Screen } from "../../../components/Screen";
 import { useBigieLocalSearch } from "../../../hooks/useBigieLocalSearch";
 import { api } from "../../../lib/api";
+import { isActiveDelivery } from "../../../lib/bigie-active-delivery";
 import { visibleJobIds } from "../../../lib/bigie-request-card";
 import { useBigieFlag } from "../../../lib/bigie-flag";
 import { DUTS } from "../../../lib/theme";
@@ -37,8 +39,14 @@ export function BigieHelperDeliveriesScreen() {
     enabled: Boolean(session && enabled && approved && search.searching),
     queryFn: () => api.bigieMyVehicles(session!.token)
   });
+  const accepted = useQuery({
+    queryKey: ["bigie-accepted-tasks", session?.user.id],
+    enabled: Boolean(session && enabled && approved),
+    queryFn: () => api.bigieAcceptedTasks(session!.token)
+  });
   const jobs = visibleJobIds(search.query.data?.jobs ?? [], hiddenIds);
   const hiddenSome = (search.query.data?.jobs.length ?? 0) > jobs.length;
+  const active = (accepted.data?.tasks ?? []).filter(isActiveDelivery);
 
   useEffect(() => {
     if (session?.user.id) void hydrateHidden(session.user.id);
@@ -59,6 +67,34 @@ export function BigieHelperDeliveriesScreen() {
       <BigieColumn>
         <Text className="text-3xl font-black text-ink">Deliveries</Text>
         <Text className="text-base text-muted">Any direction · local requests</Text>
+
+        {approved ? <Text className="text-sm font-bold text-muted">Active</Text> : null}
+        {accepted.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
+        <ErrorMessage message={accepted.error instanceof Error ? accepted.error.message : null} />
+        {accepted.isError ? <AppButton label="Try again" variant="secondary" onPress={() => void accepted.refetch()} /> : null}
+        {approved && !accepted.isLoading && !accepted.isError && active.length === 0 ? (
+          <DutsCard className="p-5">
+            <Text className="text-lg font-black text-ink">No active deliveries</Text>
+          </DutsCard>
+        ) : null}
+        {active.map((task) => {
+          const label = bigieCategoryLabel((task.category ?? null) as BigieCategory | null, (task.otherKind ?? null) as BigieOtherKind | null);
+          return (
+            <Pressable
+              key={task.id}
+              accessibilityRole="button"
+              onPress={() => navigation.navigate("BigieActiveDelivery", { taskId: task.id })}
+            >
+              <DutsCard className="gap-1 p-5">
+                <Text className="text-sm font-bold text-muted">{label}</Text>
+                <Text className="text-lg font-black text-ink">{task.publicDescription?.trim() || task.description?.trim() || label}</Text>
+                {task.confirmedPriceCents != null ? (
+                  <Text className="text-base font-black text-ink">{formatMoney(task.confirmedPriceCents)}</Text>
+                ) : null}
+              </DutsCard>
+            </Pressable>
+          );
+        })}
 
         {search.paused ? (
           <DutsCard className="gap-2 p-5" testID="bigie-offline">

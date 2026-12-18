@@ -74,6 +74,7 @@ export type RootStackParamList = {
   BigieHelper: undefined;
   HelperJob: { taskId: string };
   HelperAccepted: undefined;
+  BigieActiveDelivery: { taskId: string };
   HelperCashEarnings: undefined;
   HelperOffers: undefined;
   ForgotPassword: undefined;
