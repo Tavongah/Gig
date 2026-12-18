@@ -426,7 +426,7 @@ export function StoreSearchField({ initialQuery = "", onSubmit }: Props) {
           }}
           onFocus={() => setOpen(true)}
           autoFocus={autoFocus}
-          placeholder="Search anything on DUTS"
+          placeholder="What are you looking for?"
           placeholderTextColor={DUTS.placeholder}
           className="ml-2 min-h-[44px] flex-1 text-base text-ink"
           style={Platform.OS === "web" ? ({ outlineStyle: "none", outlineWidth: 0 } as object) : undefined}

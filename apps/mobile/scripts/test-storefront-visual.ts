@@ -30,7 +30,7 @@ assert.ok(card.includes("aspectRatio"), "stable image frame");
 
 const header = read("components/StoreHeader.tsx");
 assert.ok(header.includes("StoreSearchField"));
-assert.ok(read("components/StoreSearchField.tsx").includes("Search anything on DUTS"));
+assert.ok(read("components/StoreSearchField.tsx").includes("What are you looking for?"));
 assert.ok(!header.includes("Shopping near"));
 assert.ok(!header.includes("Deliver to"));
 assert.ok(read("screens/commerce/CommerceCheckoutScreen.tsx").includes("Deliver to"));

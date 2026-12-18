@@ -68,7 +68,6 @@ function TabIcon({
 export function ClientTabs() {
   useAuthorizedDeliveryBridge();
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(insets.bottom, 8);
   const merchantCount = useCommerceCartStore((s) =>
     s.lines.reduce((n, l) => n + l.quantity, 0)
   );
@@ -78,9 +77,7 @@ export function ClientTabs() {
 
   return (
     <Tab.Navigator
-      {...(Platform.OS === "web"
-        ? { tabBar: (props: BottomTabBarProps) => <WebCustomerTabBar {...props} /> }
-        : {})}
+      tabBar={(props: BottomTabBarProps) => <WebCustomerTabBar {...props} />}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarStyle: isDesktopNav
@@ -96,9 +93,9 @@ export function ClientTabs() {
             : {
                 backgroundColor: DUTS.card,
                 borderTopColor: DUTS.border,
-                height: 58 + bottomPad,
-                paddingBottom: bottomPad,
-                paddingTop: 6
+                height: webCustomerTabBarHeight(insets.bottom, false),
+                paddingBottom: 0,
+                paddingTop: 0
               },
         tabBarShowLabel: false,
         tabBarItemStyle: {

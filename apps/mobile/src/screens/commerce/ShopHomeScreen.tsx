@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { CommonActions, useLinkProps, useNavigation } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductGrid, ProductRail } from "../../components/ProductGrid";
 import { SectionReveal } from "../../components/motion/SectionReveal";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
-import { DutsPromoBanner } from "../../components/DutsPromoBanner";
-import { ServiceShortcutRow } from "../../components/ServiceShortcutRow";
+import { HomeCategoryRow } from "../../components/home/HomeCategoryRow";
+import { HomePromoCarousel } from "../../components/home/HomePromoCarousel";
+import { HomeRecruitBanner } from "../../components/home/HomeRecruitBanner";
+import { HomeServiceCards } from "../../components/home/HomeServiceCards";
+import { slidesForAudience, type HomeSlideAction } from "../../components/home/home-slides";
 import { isProductCardPurchasable, type ProductCardData } from "../../components/ProductCard";
 import { api } from "../../lib/api";
 import { addStorefrontProduct } from "../../lib/storefront-cart";
@@ -27,63 +30,26 @@ import type { RootStackParamList } from "../../navigation/types";
 import { useShopAreaStore, timezoneAreaHint } from "../../stores/shop-area.store";
 import { useCommerceCartStore } from "../../stores/commerce-cart.store";
 
-function SouthAfricaPromo() {
-  const status = useQuery({
-    queryKey: ["cross-border-status"],
-    queryFn: () => api.crossBorderStatus()
-  });
-  const link = useLinkProps({
-    action: CommonActions.navigate("ShopSouthAfrica"),
-    href: "/shop-south-africa"
-  });
-  const anchor = Platform.OS === "web" && link.href ? { href: link.href } : {};
-  if (!status.data?.enabled) return null;
+function ServiceShortcuts({
+  onShop,
+  onBigie,
+  onRequest,
+  onImports,
+  onDiaspora
+}: {
+  onShop: () => void;
+  onBigie: () => void;
+  onRequest: () => void;
+  onImports: () => void;
+  onDiaspora: () => void;
+}) {
   return (
-    <View {...anchor}>
-      <DutsPromoBanner
-        title="Shop from South Africa"
-        subtitle="Send a product link. DUTS will quote it."
-        cta="Browse"
-        onPress={link.onPress}
-        tone="purple"
-      />
-    </View>
-  );
-}
-
-function ServiceShortcuts({ bigiePrimary }: { bigiePrimary: boolean }) {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const browse = useShopBrowse();
-  const shop = {
-    key: "shop" as const,
-    label: "Shop",
-    icon: "storefront-outline" as const,
-    onPress: () => navigation.navigate("AllCategories")
-  };
-  const bigie = {
-    key: "bigie" as const,
-    label: "Bigie",
-    icon: "chatbubble-ellipses-outline" as const,
-    onPress: () => navigation.navigate("BigieChat")
-  };
-  const southAfrica = {
-    key: "sa" as const,
-    label: "South Africa",
-    icon: "globe-outline" as const,
-    onPress: () => navigation.navigate("ShopSouthAfrica")
-  };
-  const sell = {
-    key: "sell" as const,
-    label: "Sell",
-    icon: "pricetag-outline" as const,
-    onPress: () =>
-      browse.isGuest
-        ? navigation.navigate("MainTabs", { screen: "SignIn" })
-        : navigation.navigate("MainTabs", { screen: "Account" })
-  };
-  return (
-    <ServiceShortcutRow
-      items={bigiePrimary ? [bigie, shop, southAfrica, sell] : [shop, southAfrica, bigie, sell]}
+    <HomeServiceCards
+      onShop={onShop}
+      onBigie={onBigie}
+      onRequest={onRequest}
+      onImports={onImports}
+      onDiaspora={onDiaspora}
     />
   );
 }
@@ -187,6 +153,33 @@ export function ShopHomeScreen() {
     return isSmartBasketEnabled() || (p.merchantOfferCount ?? 0) > 1 ? "From " : "";
   }
 
+  const photoCategories = useMemo(() => {
+    return liveCatalogDestinations(catalogNames).filter((category) => {
+      if (category.state === "COMING_SOON") return false;
+      const label = (category.catalogName ?? category.label).toLowerCase();
+      return catalogNames.some(
+        (name) => name.toLowerCase() === label || name.toLowerCase() === category.label.toLowerCase()
+      );
+    });
+  }, [catalogNames]);
+  const diaspora = Boolean(shopping?.identifiedOutside || shopping?.bigiePrimary);
+  const previewDiaspora =
+    __DEV__ &&
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "diaspora";
+  const slides = useMemo(() => slidesForAudience(diaspora || previewDiaspora), [diaspora, previewDiaspora]);
+
+  function openPromo(action: HomeSlideAction) {
+    if (action === "shop") navigation.navigate("AllCategories");
+    else if (action === "bigie") navigation.navigate("BigieChat");
+    else if (action === "request") navigation.navigate("BigieProductRequest");
+    else if (action === "imports") navigation.navigate("ShopSouthAfrica");
+    else if (action === "diaspora") navigation.navigate("BigieTrips", { scope: "international" });
+    else if (browse.isGuest) navigation.navigate("MainTabs", { screen: "SignIn" });
+    else navigation.navigate("HelperApply");
+  }
+
   const products = useMemo(() => {
     const pages = productsQuery.data?.pages ?? [];
     return pages.flatMap((page, i) => rotateStorefrontProducts(page.products, visitSeed, i + 1));
@@ -195,11 +188,18 @@ export function ShopHomeScreen() {
   const moreCatalog = products.filter((p) => !isProductCardPurchasable(p));
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1 bg-background" style={{ backgroundColor: "#FFFFFF" }}>
       <StoreHeader categories={catalogNames} showCategories={false} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: "#FFFFFF" }} contentContainerStyle={{ paddingBottom: 48, backgroundColor: "#FFFFFF" }}>
         <StorePage>
-          <ServiceShortcuts bigiePrimary={Boolean(shopping?.bigiePrimary)} />
+          <HomePromoCarousel slides={slides} onAction={openPromo} />
+          <ServiceShortcuts
+            onShop={() => navigation.navigate("AllCategories")}
+            onBigie={() => navigation.navigate("BigieChat")}
+            onRequest={() => navigation.navigate("BigieProductRequest")}
+            onImports={() => navigation.navigate("ShopSouthAfrica")}
+            onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+          />
           {shoppingClosed ? (
             <View className="mt-4 gap-3 rounded-3xl border bg-white p-4" style={{ borderColor: DUTS.purple }}>
               <Text className="text-lg font-black text-ink">
@@ -245,10 +245,26 @@ export function ShopHomeScreen() {
               Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
             </Text>
           )}
-          <SouthAfricaPromo />
+          <HomeCategoryRow
+            categories={photoCategories}
+            onPress={(category) => openStorefrontCategory(navigation, category, catalogNames)}
+            onViewAll={() => navigation.navigate("AllCategories")}
+          />
 
           {!shoppingClosed ? <SectionReveal className="mt-5">
-            <Text className="mb-2 text-lg font-extrabold text-ink">Discover products</Text>
+            <View className="mb-2 min-h-[44px] flex-row items-center justify-between">
+              <Text className="text-lg font-extrabold text-ink">Discover products</Text>
+              <Pressable
+                onPress={() => navigation.navigate("ProductSearch", { q: undefined })}
+                accessibilityRole="button"
+                accessibilityLabel="View all products"
+                className="min-h-[44px] flex-row items-center"
+              >
+                <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+                  View all
+                </Text>
+              </Pressable>
+            </View>
             {productsQuery.isError ? (
               <View className="gap-2">
                 <Text className="text-sm text-muted">Couldn't load products.</Text>
@@ -340,6 +356,13 @@ export function ShopHomeScreen() {
               </Text>
             </Pressable>
           ) : null}
+          <HomeRecruitBanner
+            onPress={() =>
+              browse.isGuest
+                ? navigation.navigate("MainTabs", { screen: "SignIn" })
+                : navigation.navigate("HelperApply")
+            }
+          />
         </StorePage>
       </ScrollView>
     </View>

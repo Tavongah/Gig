@@ -4,12 +4,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { CountBadge } from "../components/motion/CountBadge";
-import { isSmartBasketEnabled } from "../lib/storefront-categories";
+import { HOME_PURPLE } from "../components/home/home-slides";
 import { useStorefrontLayout } from "../lib/storefront-ui";
 import { DUTS } from "../lib/theme";
-import { useCommerceCartStore } from "../stores/commerce-cart.store";
-import { useDesiredBasketStore } from "../stores/desired-basket.store";
 import { useSessionStore } from "../stores/session.store";
 import type { RootStackParamList } from "./types";
 
@@ -36,12 +33,6 @@ if (Platform.OS === "web" && typeof document !== "undefined") {
   if (meta && content && !content.includes("viewport-fit")) {
     meta.setAttribute("content", `${content}, viewport-fit=cover`);
   }
-}
-
-function useCartCount() {
-  const merchantCount = useCommerceCartStore((s) => s.lines.reduce((n, l) => n + l.quantity, 0));
-  const listCount = useDesiredBasketStore((s) => s.lines.reduce((n, l) => n + l.quantity, 0));
-  return merchantCount + (isSmartBasketEnabled() ? listCount : 0);
 }
 
 export function CustomerNavBar({
@@ -71,12 +62,13 @@ export function CustomerNavBar({
     >
       {items.map((item) => {
         const focused = item.key === activeKey;
-        const color = focused ? DUTS.purple : DUTS.navInactive;
+        const bigie = item.key === "Bigie";
+        const color = bigie ? HOME_PURPLE : focused ? DUTS.purple : DUTS.navInactive;
         return (
           <Pressable
             key={item.key}
             accessibilityRole="tab"
-            accessibilityLabel={item.badge ? `${item.label}, ${item.badge} items` : item.label}
+            accessibilityLabel={item.label}
             accessibilityState={{ selected: focused }}
             aria-selected={focused}
             onPress={() => onPress(item.key)}
@@ -90,22 +82,29 @@ export function CustomerNavBar({
             })}
           >
             <View
-              style={{
-                width: 28,
-                height: 3,
-                borderRadius: 2,
-                marginBottom: 4,
-                backgroundColor: focused ? DUTS.purple : "transparent"
-              }}
-            />
-            <View>
-              <Ionicons name={focused ? item.iconFocused : item.icon} size={22} color={color} />
-              {item.badge ? <CountBadge count={item.badge} /> : null}
+              style={
+                bigie
+                  ? {
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: HOME_PURPLE
+                    }
+                  : undefined
+              }
+            >
+              <Ionicons
+                name={focused ? item.iconFocused : item.icon}
+                size={bigie ? 18 : 22}
+                color={bigie ? "#FFFFFF" : color}
+              />
             </View>
             <Text
               numberOfLines={1}
-              allowFontScaling={false}
-              style={{ color, fontSize: 11, fontWeight: "600", marginTop: 2, textAlign: "center" }}
+              maxFontSizeMultiplier={1.2}
+              style={{ color, fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" }}
             >
               {item.label}
             </Text>
@@ -116,14 +115,12 @@ export function CustomerNavBar({
   );
 }
 
-function customerItems(signedIn: boolean, cartCount: number): NavItem[] {
+function customerItems(signedIn: boolean): NavItem[] {
   return [
     { key: "Home", label: "Home", icon: "home-outline", iconFocused: "home" },
-    { key: "Search", label: "Search", icon: "search-outline", iconFocused: "search" },
-    ...(signedIn
-      ? [{ key: "Orders", label: "Orders", icon: "receipt-outline" as const, iconFocused: "receipt" as const }]
-      : []),
-    { key: "Cart", label: "Cart", icon: "cart-outline", iconFocused: "cart", badge: cartCount },
+    { key: "Search", label: "Shop", icon: "storefront-outline", iconFocused: "storefront" },
+    { key: "Bigie", label: "Bigie", icon: "cube-outline", iconFocused: "cube" },
+    { key: "Orders", label: "Orders", icon: "receipt-outline", iconFocused: "receipt" },
     signedIn
       ? { key: "Account", label: "Account", icon: "person-outline", iconFocused: "person" }
       : { key: "SignIn", label: "Account", icon: "person-outline", iconFocused: "person" }
@@ -133,8 +130,7 @@ function customerItems(signedIn: boolean, cartCount: number): NavItem[] {
 /** Website tab bar. Native tabs keep the navigator defaults. */
 export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
   const { isDesktopNav } = useStorefrontLayout();
-  const cartCount = useCartCount();
-  if (Platform.OS !== "web" || isDesktopNav) return null;
+  if (isDesktopNav) return null;
 
   const current = state.routes[state.index]?.name ?? "";
   const signedIn = state.routeNames.includes("Account");
@@ -142,10 +138,15 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <CustomerNavBar
-      items={customerItems(signedIn, cartCount)}
+      items={customerItems(signedIn)}
       activeKey={activeKey}
       onPress={(key) => {
-        const route = state.routes.find((item) => item.name === key);
+        if (key === "Bigie") {
+          navigation.getParent()?.navigate("BigieChat");
+          return;
+        }
+        const targetName = key === "Orders" && !signedIn ? "SignIn" : key;
+        const route = state.routes.find((item) => item.name === targetName);
         if (!route) return;
         const event = navigation.emit({
           type: "tabPress",
@@ -168,7 +169,6 @@ export function CustomerShoppingNav() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute();
   const session = useSessionStore((s) => s.session);
-  const cartCount = useCartCount();
 
   if (Platform.OS !== "web" || isDesktopNav) return null;
   if (!SHOPPING_ROUTES.has(route.name)) return null;
@@ -176,14 +176,25 @@ export function CustomerShoppingNav() {
   const signedIn = Boolean(session);
   return (
     <CustomerNavBar
-      items={customerItems(signedIn, cartCount)}
+      items={customerItems(signedIn)}
       activeKey="Search"
-      onPress={(key) => navigation.navigate("MainTabs", { screen: key as "Home" })}
+      onPress={(key) => {
+        if (key === "Bigie") {
+          navigation.navigate("BigieChat");
+          return;
+        }
+        if (key === "Orders" && !signedIn) {
+          navigation.navigate("MainTabs", { screen: "SignIn" });
+          return;
+        }
+        const screen = key === "Account" && !signedIn ? "SignIn" : key;
+        navigation.navigate("MainTabs", { screen: screen as "Home" });
+      }}
     />
   );
 }
 
 export function webCustomerTabBarHeight(bottomInset: number, desktop: boolean) {
   if (desktop) return 0;
-  return 62 + Math.max(bottomInset, 8);
+  return 68 + Math.max(bottomInset, 8);
 }

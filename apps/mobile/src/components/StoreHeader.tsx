@@ -10,13 +10,14 @@ import { CountBadge } from "./motion/CountBadge";
 import { StoreSearchField } from "./StoreSearchField";
 import { STOREFRONT_GUTTER, categoryIcon, storefrontShellStyle, useStorefrontLayout } from "../lib/storefront-ui";
 import { headerChipCategories, isSmartBasketEnabled } from "../lib/storefront-categories";
-import { useBigieFlag } from "../lib/bigie-flag";
 import { shouldOfferWebAppDownload } from "../lib/native-app";
 import { openStorefrontCategory } from "../lib/storefront-nav";
 import { api } from "../lib/api";
 import { useShopBrowse } from "../lib/shop-browse";
 import { useCommerceCartStore } from "../stores/commerce-cart.store";
 import { useDesiredBasketStore } from "../stores/desired-basket.store";
+import { useShopAreaStore } from "../stores/shop-area.store";
+import { HOME_PURPLE } from "./home/home-slides";
 import type { RootStackParamList } from "../navigation/types";
 import type { ReactNode } from "react";
 
@@ -41,7 +42,6 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   const cartCount = merchantCount + (isSmartBasketEnabled() ? listCount : 0);
   const insets = useSafeAreaInsets();
   const { isDesktopNav } = useStorefrontLayout();
-  const { enabled: bigieEnabled } = useBigieFlag();
   const blur = headerSupportsBlur();
   const offerDownload = shouldOfferWebAppDownload();
   const inboxQuery = useQuery({
@@ -78,18 +78,18 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
     navigation.navigate("BigieChat");
   }
 
-  const bigieControl = bigieEnabled ? (
+  const bigieControl = (
     <Pressable
       onPress={openBigie}
       accessibilityRole="button"
       accessibilityLabel="Ask Bigie"
       className="min-h-[44px] items-center justify-center px-2"
     >
-      <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
-        Ask Bigie
+      <Text className="text-sm font-bold" style={{ color: HOME_PURPLE }}>
+        Bigie
       </Text>
     </Pressable>
-  ) : null;
+  );
 
   function openNotifications() {
     navigation.navigate("Notifications");
@@ -138,6 +138,24 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   );
 
   const searchField = <StoreSearchField initialQuery={initialQuery} onSubmit={runSearch} />;
+  const areaName = useShopAreaStore((s) => s.area?.name);
+  const locationControl = (
+    <Pressable
+      onPress={() => {
+        if (!browse.isGuest) navigation.navigate("ShopLocation");
+      }}
+      disabled={browse.isGuest}
+      accessibilityRole="button"
+      accessibilityLabel={areaName ? `Location ${areaName}` : "Location"}
+      className="min-h-[44px] flex-row items-center px-1"
+      style={{ maxWidth: isDesktopNav ? 180 : 84, flexShrink: 1 }}
+    >
+      <Ionicons name="location-outline" size={18} color={HOME_PURPLE} />
+      <Text numberOfLines={1} className="ml-1 text-sm font-bold text-ink">
+        {areaName ?? "Zimbabwe"}
+      </Text>
+    </Pressable>
+  );
 
   const accountControl = (
     <Pressable
@@ -268,7 +286,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
             <View className="flex-row items-center gap-4">
               {logoControl}
               <View className="min-w-0 flex-1">{searchField}</View>
-              {bigieControl}
+              {locationControl}
               {browse.isGuest ? null : (
                 <Pressable
                   onPress={() => navigation.navigate("MainTabs", { screen: "Orders" })}
@@ -287,6 +305,31 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
               {browse.isGuest ? null : accountControl}
               {cartControl}
             </View>
+            {compact ? null : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginTop: 8, flexGrow: 0, width: "100%" }}
+                contentContainerStyle={{ alignItems: "center", gap: 4, paddingRight: 12 }}
+              >
+                <Pressable accessibilityRole="button" accessibilityLabel="Home" onPress={() => navigation.navigate("MainTabs", { screen: "Home" })} className="min-h-[44px] justify-center px-2">
+                  <Text className="text-sm font-bold text-ink">Home</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Shop" onPress={() => navigation.navigate("AllCategories")} className="min-h-[44px] justify-center px-2">
+                  <Text className="text-sm font-bold text-ink">Shop</Text>
+                </Pressable>
+                {bigieControl}
+                <Pressable accessibilityRole="button" accessibilityLabel="Request It" onPress={() => navigation.navigate("BigieProductRequest")} className="min-h-[44px] justify-center px-2">
+                  <Text className="text-sm font-bold text-ink">Request It</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Shop in South Africa" onPress={() => navigation.navigate("ShopSouthAfrica")} className="min-h-[44px] justify-center px-2">
+                  <Text className="text-sm font-bold text-ink">Shop in South Africa</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Diaspora" onPress={() => navigation.navigate("BigieTrips", { scope: "international" })} className="min-h-[44px] justify-center px-2">
+                  <Text className="text-sm font-bold text-ink">Diaspora</Text>
+                </Pressable>
+              </ScrollView>
+            )}
             {compact ? null : categoryRow}
           </>
         ) : (
@@ -294,7 +337,8 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
             <View className="flex-row items-center justify-between">
               {logoControl}
               <View className="flex-row items-center">
-                {getAppControl}
+                {locationControl}
+                {cartControl}
                 {notificationControl}
                 {guestSignIn}
               </View>
