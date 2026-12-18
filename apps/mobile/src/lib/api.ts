@@ -2076,7 +2076,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true; carrierAcknowledged?: true }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2091,7 +2091,8 @@ export const api = {
           ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {}),
           ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {}),
           ...(extra?.tripId ? { tripId: extra.tripId } : {}),
-          ...(extra?.arrangementsAccepted ? { arrangementsAccepted: true } : {})
+          ...(extra?.arrangementsAccepted ? { arrangementsAccepted: true } : {}),
+          ...(extra?.carrierAcknowledged ? { carrierAcknowledged: true } : {})
         })
       },
       token

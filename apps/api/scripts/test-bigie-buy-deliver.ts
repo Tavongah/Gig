@@ -215,8 +215,8 @@ async function main() {
 
     const international = await openTask(customerHeader, nextKey(), "US");
     assert.equal(international.confirmed.status, 400);
-    assert.equal(international.confirmed.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-    check("country isolation still blocks an international purchase request");
+    assert.equal(international.confirmed.body?.code, "CROSS_BORDER_ACKNOWLEDGEMENT_REQUIRED");
+    check("an international purchase request stays closed until customs are acknowledged");
 
     const opened = await openTask(customerHeader, nextKey());
     assert.equal(opened.confirmed.status, 200, JSON.stringify(opened.confirmed.body));

@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import {
   addMinor,
   currencyMinorExponent,
+  zimbabweLinkedRoute,
   type BigiePurchaseAvailabilityInput,
   type BigiePurchaseCreateInput
 } from "@gigflow/shared";
@@ -103,10 +104,19 @@ export async function createPurchase(customerId: string, input: BigiePurchaseCre
   if (task.customerOfferCents == null) throw new AppError("Add a delivery fee before the purchase.", 422, "DELIVERY_FEE_REQUIRED");
   const country = (task.locationCountry ?? "ZW").toUpperCase();
   const destination = (task.destinationCountry ?? country).toUpperCase();
-  if (country !== destination) throw new AppError("International booking is not available.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-  const market = await prisma.countryMarket.findUnique({ where: { code: country } });
-  const expected = (market?.defaultCurrency ?? "USD").toLowerCase();
-  if (input.currency.toLowerCase() !== expected) throw new AppError("That currency is not available for this request.", 422, "CURRENCY_NOT_ALLOWED");
+  const international = country !== destination;
+  if (international && !zimbabweLinkedRoute(country, destination)) {
+    throw new AppError("This country pair is not available yet.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  }
+  const market = international ? null : await prisma.countryMarket.findUnique({ where: { code: country } });
+  const expected = international ? "usd" : (market?.defaultCurrency ?? "USD").toLowerCase();
+  if (input.currency.toLowerCase() !== expected) {
+    throw new AppError(
+      international ? "Zimbabwe international delivery uses US dollars." : "That currency is not available for this request.",
+      422,
+      "CURRENCY_NOT_ALLOWED"
+    );
+  }
   const exponent = currencyMinorExponent(expected);
   if (exponent == null) throw new AppError("That currency has no known minor unit.", 422, "CURRENCY_EXPONENT_UNKNOWN");
   if (input.evidenceObjectKey) {

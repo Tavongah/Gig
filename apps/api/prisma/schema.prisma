@@ -2352,7 +2352,7 @@ model BigieTask {
   goodsMovement              Boolean?
   /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
   deliveryScope              String?
-  /// LOCAL or CITY_TO_CITY from confirmed cities. Null when a city is missing or on older rows.
+  /// LOCAL, CITY_TO_CITY, or INTERNATIONAL. Null when a city is missing or on older rows.
   deliveryReach              String?
   /// PRODUCT_COLLECTION, CUSTOM_PRODUCT_REQUEST, or BUY_AND_DELIVER. Null is an ordinary send.
   requestKind                String?
@@ -2360,6 +2360,8 @@ model BigieTask {
   pickupArrangement          String?
   /// HOME or MEETING_POINT. Independent of pickup. Null on older rows.
   deliveryArrangement        String?
+  /// Customer accepted contents, restricted goods, and customs responsibility. Null on local rows.
+  crossBorderAcknowledged    Boolean?
   /// Reviewer practice request. Hidden from working Bigies and excluded from dispatch.
   demonstration              Boolean         @default(false)
   /// COORDINATE or MANUAL. Null on historical rows, which keep coordinate coverage.
@@ -2621,6 +2623,7 @@ model BigieOffer {
   /// Arrangements the Bigie agreed to. Null on offers made before this confirmation.
   acceptedPickupArrangement   String?
   acceptedDeliveryArrangement String?
+  carrierAcknowledged         Boolean?
   trip        BigiePublishedTrip? @relation("OfferRouteTrip", fields: [tripId], references: [id], onDelete: SetNull)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

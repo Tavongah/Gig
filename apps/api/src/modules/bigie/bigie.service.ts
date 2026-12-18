@@ -129,6 +129,7 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     scheduledEnd: task.scheduledEnd?.toISOString() ?? null,
     parcelQuantity: task.parcelQuantity,
     declaredValueCents: task.declaredValueCents,
+    crossBorderAcknowledged: task.crossBorderAcknowledged,
     fragile: task.fragile,
     pickupConfirmedAt: task.pickupConfirmedAt?.toISOString() ?? null,
     deliveryConfirmedAt: task.deliveryConfirmedAt?.toISOString() ?? null,
@@ -346,6 +347,7 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     }
     if (patch.parcelQuantity !== undefined) data.parcelQuantity = patch.parcelQuantity;
     if (patch.declaredValueCents !== undefined) data.declaredValueCents = patch.declaredValueCents;
+    if (patch.crossBorderAcknowledged !== undefined) data.crossBorderAcknowledged = patch.crossBorderAcknowledged;
     if (patch.fragile !== undefined) data.fragile = patch.fragile;
     if (patch.requestKind !== undefined) data.requestKind = patch.requestKind;
     if (patch.pickupArrangement !== undefined) data.pickupArrangement = patch.pickupArrangement;
@@ -465,7 +467,21 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     const scope = classifyStoredBigieTask(task);
     if (!scope.ok) throw new AppError(scope.message, 400, scope.code);
     if (!verdict.ok) throw new AppError(verdict.message, 400, verdict.code);
-    await assertLocalDeliveryAvailable(scope.country, tx);
+    if (scope.scope === "INTERNATIONAL") {
+      if (task.crossBorderAcknowledged !== true) {
+        throw new AppError(
+          "Confirm the contents, restricted goods, baggage limits, and that customs charges are the sender's responsibility.",
+          400,
+          "CROSS_BORDER_ACKNOWLEDGEMENT_REQUIRED"
+        );
+      }
+      if (task.declaredValueCents == null) throw new AppError("Enter the declared value in US dollars.", 400, "DECLARED_VALUE_REQUIRED");
+      if (!task.weightBand || task.sizeDeclared !== true) throw new AppError("Enter the weight and carrying size.", 400, "SIZE_REQUIRED");
+      if (!task.description?.trim()) throw new AppError("Describe the parcel contents.", 400, "CONTENTS_REQUIRED");
+      await assertLocalDeliveryAvailable("ZW", tx);
+    } else {
+      await assertLocalDeliveryAvailable(scope.country, tx);
+    }
 
     if (task.contactShareConsent === true && !parseBigieContactNumber(task.contactNumber)) {
       throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
@@ -513,8 +529,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       data: {
         status: "OPEN_FOR_OFFERS",
         confirmedAt: new Date(),
-        deliveryScope: "LOCAL",
-        deliveryReach: classifyDeliveryReach(task.locationCity, task.destinationCity),
+        deliveryScope: scope.scope,
+        deliveryReach: scope.scope === "INTERNATIONAL" ? "INTERNATIONAL" : classifyDeliveryReach(task.locationCity, task.destinationCity),
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
         deliveryPin: pins.deliveryHash,

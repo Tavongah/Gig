@@ -87,9 +87,6 @@ async function loadEligible(tx: Db, taskId: string) {
   `;
   const task = rows[0];
   if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
-  if (task.deliveryScope === "INTERNATIONAL") {
-    throw new AppError("International delivery is not available yet.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-  }
   const snapshot = await tx.bigieFinancialSnapshot.findUnique({ where: { taskId } });
   if (!snapshot || snapshot.service !== "SEND_AND_DELIVER" || snapshot.bookingId || snapshot.purchaseId) {
     throw new AppError("Cash confirmation is only for an agreed Send and Deliver fee.", 409, "CASH_NOT_AVAILABLE");

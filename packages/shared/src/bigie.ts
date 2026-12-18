@@ -552,6 +552,7 @@ export const bigiePatchSchema = z
     scheduledEnd: z.string().datetime().nullable().optional(),
     parcelQuantity: z.number().int().min(1).max(99).nullable().optional(),
     declaredValueCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
+    crossBorderAcknowledged: z.boolean().optional(),
     fragile: z.boolean().nullable().optional(),
     requestKind: z.enum(BIGIE_REQUEST_KINDS).nullable().optional(),
     pickupArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
@@ -680,7 +681,8 @@ export const bigieOfferCreateSchema = z
     expectedRevision: z.number().int().positive().max(1_000_000).optional(),
     coverageConfirmed: z.boolean().optional(),
     tripId: z.string().uuid().optional(),
-    arrangementsAccepted: z.literal(true).optional()
+    arrangementsAccepted: z.literal(true).optional(),
+    carrierAcknowledged: z.literal(true).optional()
   })
   .strict();
 
@@ -692,7 +694,8 @@ export const bigieOfferAcceptSchema = z
     expectedRevision: z.number().int().positive().max(1_000_000),
     transportMethod: z.enum(BIGIE_TRANSPORT_METHODS),
     selectedVehicleId: z.string().uuid().nullable().optional(),
-    arrangementsAccepted: z.literal(true).optional()
+    arrangementsAccepted: z.literal(true).optional(),
+    carrierAcknowledged: z.literal(true).optional()
   })
   .strict();
 

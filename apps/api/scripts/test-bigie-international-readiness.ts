@@ -342,9 +342,9 @@ async function main() {
       headers: travellerHeader,
       body: JSON.stringify({ ...tripBody, destinationCountryCode: "ZA", destinationCity: "Johannesburg", stops: [{ countryCode: "ZW", city: "Harare" }, { countryCode: "ZA", city: "Johannesburg" }] })
     });
-    assert.equal(closed.status, 409);
-    assert.equal(closed.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-    check("route flags cannot enable international booking");
+    assert.equal(closed.status, 201, JSON.stringify(closed.body));
+    assert.equal((closed.body?.trip as Json | undefined)?.scope, "INTERNATIONAL");
+    check("route flags are not required for a Zimbabwe journey, and card booking stays off");
 
     const missingPolicy = await call("/v1/bigie/readiness/declarations", {
       method: "POST",

@@ -30,33 +30,41 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [shop, setShop] = useState("");
   const [note, setNote] = useState("");
   const [pickupArea, setPickupArea] = useState("");
+  const [pickupCountry, setPickupCountry] = useState("ZW");
   const [pickupCity, setPickupCity] = useState("");
   const [pickupDetail, setPickupDetail] = useState("");
   const [pickupKind, setPickupKind] = useState<PlaceKind>("HOME");
   const [dropArea, setDropArea] = useState("");
+  const [dropCountry, setDropCountry] = useState("ZW");
   const [dropCity, setDropCity] = useState("");
   const [dropDetail, setDropDetail] = useState("");
   const [dropKind, setDropKind] = useState<PlaceKind>("HOME");
   const [when, setWhen] = useState("As soon as possible");
   const [sizeChoice, setSizeChoice] = useState<SizeChoice>("UNSURE");
+  const [declaredValue, setDeclaredValue] = useState("");
+  const [customs, setCustoms] = useState(false);
   const [feeCents, setFeeCents] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string } | null>(null);
   const [buyBlocked, setBuyBlocked] = useState(false);
 
-  const reach = classifyDeliveryReach(pickupCity, dropCity);
+  const pickupCode = pickupCountry.trim().toUpperCase();
+  const dropCode = dropCountry.trim().toUpperCase();
+  const international = pickupCode.length === 2 && dropCode.length === 2 && pickupCode !== dropCode;
+  const cityReach = classifyDeliveryReach(pickupCity, dropCity);
+  const reach = international ? "INTERNATIONAL" : cityReach;
   const guidance = useMemo(
     () =>
       deliveryPriceGuidance({
-        reach,
+        reach: international ? null : cityReach,
         pickup: { lat: null, lng: null },
         destination: { lat: null, lng: null },
         distance: null,
         localGuidanceCents: 300,
         cityGuidanceCents: 800
       }),
-    [reach]
+    [international, cityReach]
   );
 
   async function submit() {
@@ -69,6 +77,15 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
     if (feeCents == null) {
       setError("Confirm the delivery fee before sending the request.");
+      return;
+    }
+    if (pickupCode.length !== 2 || dropCode.length !== 2) {
+      setError("Enter the pickup country and the destination country.");
+      return;
+    }
+    const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
+    if (international && (declaredValueCents == null || !customs || sizeChoice === "UNSURE")) {
+      setError("For another country, enter the value and size, and confirm customs responsibility. The fee is in US dollars.");
       return;
     }
     setBusy(true);
@@ -96,21 +113,22 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         weightBand: sizeChoice === "SMALL" ? "LIGHT" : sizeChoice === "MEDIUM" ? "MEDIUM" : sizeChoice === "LARGE" ? "HEAVY" : null,
         itemCategory: "OTHER",
         customerOfferCents: feeCents,
-        pickupArrangement: pickupKind,
-        deliveryArrangement: dropKind,
+        pickupArrangement: international ? "MEETING_POINT" : pickupKind,
+        deliveryArrangement: international ? "MEETING_POINT" : dropKind,
+        ...(international ? { declaredValueCents, crossBorderAcknowledged: true } : {}),
         location: {
           label: pickupArea.trim(),
           area: pickupArea.trim(),
           line: pickupDetail.trim() || null,
           city: pickupCity.trim(),
-          country: "ZW"
+          country: pickupCode
         },
         destination: {
           label: dropArea.trim(),
           area: dropArea.trim(),
           line: dropDetail.trim() || null,
           city: dropCity.trim(),
-          country: "ZW"
+          country: dropCode
         }
       });
       const confirmed = await api.bigieConfirmTask(session.token, draft.task.id);
@@ -152,7 +170,13 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
       <Text className="text-2xl font-black text-ink">Request a product</Text>
       <Text className="text-sm leading-5 text-muted">
-        {reach === "CITY_TO_CITY" ? "City-to-city" : reach === "LOCAL" ? "Local" : "Add both cities to classify the delivery."}
+        {reach === "INTERNATIONAL"
+          ? "International. Meeting points are the default. The delivery fee is in US dollars. One country must be Zimbabwe."
+          : reach === "CITY_TO_CITY"
+            ? "City-to-city"
+            : reach === "LOCAL"
+              ? "Local"
+              : "Add both cities to classify the delivery."}
       </Text>
       <Choice label="Collect items I already paid for" selected={kind === "PRODUCT_COLLECTION"} onPress={() => { setKind("PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
       <Choice label="Find items that are not listed" selected={kind === "CUSTOM_PRODUCT_REQUEST"} onPress={() => { setKind("CUSTOM_PRODUCT_REQUEST"); setBuyBlocked(false); }} />
@@ -169,11 +193,13 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       <Field label="Collection note" value={note} onChangeText={setNote} placeholder="Shared after you accept a Bigie" />
       <Text className="text-base font-bold text-ink">Pickup</Text>
       <Arrangement value={pickupKind} onChange={setPickupKind} />
+      <Field label="Pickup country" value={pickupCountry} onChangeText={setPickupCountry} placeholder="ZW" />
       <Field label="Pickup area" value={pickupArea} onChangeText={setPickupArea} placeholder="Avondale or a shopping centre" />
       <Field label="Pickup city" value={pickupCity} onChangeText={setPickupCity} placeholder="Harare" />
       <Field label="Pickup detail" value={pickupDetail} onChangeText={setPickupDetail} placeholder="Street or meeting point. Kept private." />
       <Text className="text-base font-bold text-ink">Delivery</Text>
       <Arrangement value={dropKind} onChange={setDropKind} />
+      <Field label="Delivery country" value={dropCountry} onChangeText={setDropCountry} placeholder="ZW" />
       <Field label="Delivery area" value={dropArea} onChangeText={setDropArea} placeholder="Belvedere or a bus station" />
       <Field label="Delivery city" value={dropCity} onChangeText={setDropCity} placeholder="Harare" />
       <Field label="Delivery detail" value={dropDetail} onChangeText={setDropDetail} placeholder="Street or meeting point. Kept private." />
@@ -194,6 +220,18 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           </Pressable>
         ))}
       </View>
+      {international ? (
+        <>
+          <Field label="Declared value in USD" value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
+          <Pressable accessibilityRole="button" onPress={() => setCustoms((current) => !current)} className="min-h-[44px] justify-center">
+            <Text className="text-base text-ink">
+              {customs
+                ? "I declared the contents and value. Restricted goods are not included. I am responsible for customs charges."
+                : "Tap to confirm the contents, restricted goods, and customs responsibility."}
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
       <DeliveryPriceOffer
         guidance={guidance}
         disabled={busy}

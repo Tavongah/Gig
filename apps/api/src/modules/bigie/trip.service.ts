@@ -20,8 +20,9 @@
  * departure and 30 minutes after acceptance, and that expiry releases
  * capacity. A collected parcel is never expired.
  *
- * International rows can exist for fixtures. Client publish and customer
- * booking stay behind INTERNATIONAL_BOOKING_AVAILABLE, which is false.
+ * A Zimbabwe-linked journey can be registered and published. Customers still
+ * cannot book a journey ID. They post a request, and the traveller offers
+ * along that journey. Other country pairs stay closed. Card payment stays off.
  */
 import { randomUUID } from "node:crypto";
 import type { BigieParcelSize, BigieTransportMethod, Prisma } from "@prisma/client";
@@ -29,6 +30,7 @@ import {
   BIGIE_TRANSPORT_METHODS,
   INTERNATIONAL_BOOKING_AVAILABLE,
   classifyBigieCountries,
+  zimbabweLinkedRoute,
   normalizeCountryCode,
   normalizeCurrencyCode,
   tripAskingPriceCents,
@@ -191,9 +193,6 @@ function validateJourney(input: BigieTripDraftInput): Journey {
     hasDestination: true
   });
   if (!decision.ok) throw new AppError(decision.message, 409, decision.code);
-  if (!INTERNATIONAL_BOOKING_AVAILABLE && origin !== destination) {
-    throw new AppError(UNAVAILABLE, 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-  }
   const departure = parseInstant(input.departureAt, "Departure");
   const arrival = parseInstant(input.arrivalAt, "Arrival");
   if (arrival.getTime() <= departure.getTime()) throw new AppError("Arrival must be after departure.", 422, "INVALID_TIME");
@@ -207,7 +206,10 @@ function validateJourney(input: BigieTripDraftInput): Journey {
   }
   const stops = input.stops.map((stop, sequence) => {
     const country = normalizeCountryCode(stop.countryCode);
-    if (!country || country !== origin) throw new AppError("Each stop must stay in the trip country.", 422, "STOP_COUNTRY");
+    if (!country) throw new AppError("Each stop needs a valid country.", 422, "STOP_COUNTRY");
+    if (origin === destination && country !== origin) {
+      throw new AppError("Each stop must stay in the trip country.", 422, "STOP_COUNTRY");
+    }
     const arriveAt = stop.arriveAt ? parseInstant(stop.arriveAt, "Stop arrival") : null;
     const departAt = stop.departAt ? parseInstant(stop.departAt, "Stop departure") : null;
     if (arriveAt && departAt && departAt.getTime() < arriveAt.getTime()) {
@@ -240,7 +242,11 @@ function validateJourney(input: BigieTripDraftInput): Journey {
   return { origin, destination, departure, arrival, currency, stops };
 }
 
-async function assertCurrency(country: string, currency: string) {
+async function assertCurrency(country: string, currency: string, destination = country) {
+  if (zimbabweLinkedRoute(country, destination)) {
+    if (currency !== "USD") throw new AppError("Zimbabwe international delivery uses US dollars.", 422, "CURRENCY_UNAVAILABLE");
+    return;
+  }
   await assertLocalDeliveryAvailable(country);
   const market = await prisma.countryMarket.findUnique({ where: { code: country } });
   const allowed = market?.currencies.some((item) => item.toUpperCase() === currency) ?? false;
@@ -428,7 +434,7 @@ function tripData(travellerId: string, input: BigieTripDraftInput, journey: Jour
   return {
     travellerId,
     status: "DRAFT" as const,
-    scope: "LOCAL" as const,
+    scope: (journey.origin === journey.destination ? "LOCAL" : "INTERNATIONAL") as "LOCAL" | "INTERNATIONAL",
     originCountryCode: journey.origin,
     originCity: input.originCity.trim(),
     destinationCountryCode: journey.destination,
@@ -528,7 +534,7 @@ async function createParcelTask(
 
 export async function createTrip(travellerId: string, input: BigieTripDraftInput) {
   const journey = validateJourney(input);
-  await assertCurrency(journey.origin, journey.currency);
+  await assertCurrency(journey.origin, journey.currency, journey.destination);
   const trip = await prisma.bigiePublishedTrip.create({
     data: {
       ...tripData(travellerId, input, journey),
@@ -594,7 +600,7 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
       }))
   };
   const journey = validateJourney(merged);
-  await assertCurrency(journey.origin, journey.currency);
+  await assertCurrency(journey.origin, journey.currency, journey.destination);
   const trip = await prisma.$transaction(async (tx) => {
     await tx.bigieTripStop.deleteMany({ where: { tripId } });
     return tx.bigiePublishedTrip.update({
@@ -609,7 +615,7 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
 export async function publishTrip(travellerId: string, tripId: string) {
   const existing = await loadTrip(tripId);
   if (!existing || existing.travellerId !== travellerId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
-  assertInternationalClosed(existing);
+  if (existing.scope !== "INTERNATIONAL") assertInternationalClosed(existing);
   if (existing.status === "PUBLISHED") return { trip: presentOwner(existing) };
   if (existing.status !== "DRAFT") throw new AppError("This trip cannot be published.", 409, "TRIP_NOT_BOOKABLE");
   if (existing.departureAt.getTime() <= Date.now() - DEPARTURE_SKEW_MS) {
@@ -618,7 +624,7 @@ export async function publishTrip(travellerId: string, tripId: string) {
   if (existing.arrivalAt.getTime() <= existing.departureAt.getTime()) {
     throw new AppError("Arrival must be after departure.", 422, "INVALID_TIME");
   }
-  await assertCurrency(existing.originCountryCode, existing.currency);
+  await assertCurrency(existing.originCountryCode, existing.currency, existing.destinationCountryCode);
   const trip = await prisma.bigiePublishedTrip.update({
     where: { id: tripId },
     data: { status: "PUBLISHED", publishedAt: new Date() },

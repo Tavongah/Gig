@@ -4,11 +4,17 @@
  * Local, city-to-city, and international use this one task, offer, matching,
  * commission, and delivery lifecycle. Pickup and handover may each be a home
  * or a meeting point once both parties confirm it. A price or location change
- * needs the same mutual agreement. International booking is not implemented.
- * A configuration flag cannot turn it on.
+ * needs the same mutual agreement. A Zimbabwe-linked country pair can be
+ * requested. Other country pairs stay closed. A configuration flag cannot
+ * open those pairs or turn on card payment.
  */
 
 export const INTERNATIONAL_BOOKING_AVAILABLE = false;
+
+/** One end is Zimbabwe. The other end is any different ISO country. */
+export function zimbabweLinkedRoute(pickup: string, destination: string): boolean {
+  return pickup !== destination && (pickup === "ZW" || destination === "ZW");
+}
 
 const ISO_COUNTRIES = new Set(
   `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(
@@ -42,6 +48,7 @@ export type BigieDeliveryScope = "LOCAL" | "INTERNATIONAL";
 
 export type BigieScopeDecision =
   | { ok: true; scope: "LOCAL"; country: string }
+  | { ok: true; scope: "INTERNATIONAL"; country: string; destinationCountry: string }
   | { ok: false; code: "COUNTRY_REQUIRED" | "INTERNATIONAL_BOOKING_UNAVAILABLE"; message: string; scope?: "INTERNATIONAL" };
 
 /** Same country is local. Different countries are international. A client mode is not an input. */
@@ -68,12 +75,15 @@ export function classifyBigieCountries(input: {
     };
   }
   if (pickup !== destination) {
-    return {
-      ok: false,
-      code: "INTERNATIONAL_BOOKING_UNAVAILABLE",
-      scope: "INTERNATIONAL",
-      message: "International Bigie booking is not available yet. This route cannot be booked."
-    };
+    if (!zimbabweLinkedRoute(pickup, destination)) {
+      return {
+        ok: false,
+        code: "INTERNATIONAL_BOOKING_UNAVAILABLE",
+        scope: "INTERNATIONAL",
+        message: "This country pair is not available yet. This route cannot be booked."
+      };
+    }
+    return { ok: true, scope: "INTERNATIONAL", country: pickup, destinationCountry: destination };
   }
   return { ok: true, scope: "LOCAL", country: pickup };
 }

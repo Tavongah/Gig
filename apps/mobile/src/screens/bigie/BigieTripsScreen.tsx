@@ -14,7 +14,7 @@ function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
 }
 
-const PUBLISH_METHODS = ["WALKER", "BICYCLE", "MOTORBIKE", "TRICYCLE", "BUS", "CAR", "BAKKIE", "VAN", "TRUCK", "TRAIN"] as const;
+const PUBLISH_METHODS = ["WALKER", "BICYCLE", "MOTORBIKE", "TRICYCLE", "BUS", "CAR", "BAKKIE", "VAN", "TRUCK", "TRAIN", "AIR"] as const;
 
 function tripTransportLabel(method: string) {
   const labels: Record<string, string> = {
@@ -44,8 +44,11 @@ export function BigieTripsScreen({ route }: Props) {
   const session = useSessionStore((state) => state.session);
   const mode = route.params?.mode ?? "find";
   const international = route.params?.scope === "international";
+  const [originCountry, setOriginCountry] = useState("ZW");
+  const [destinationCountry, setDestinationCountry] = useState(international ? "" : "ZW");
   const [originCity, setOriginCity] = useState("Harare");
-  const [destinationCity, setDestinationCity] = useState("Bulawayo");
+  const [destinationCity, setDestinationCity] = useState(international ? "" : "Bulawayo");
+  const [viaCountry, setViaCountry] = useState("");
   const [viaCity, setViaCity] = useState("");
   const [weightKg, setWeightKg] = useState("2");
   const [price, setPrice] = useState("5");
@@ -58,7 +61,17 @@ export function BigieTripsScreen({ route }: Props) {
   const [busy, setBusy] = useState(false);
 
   async function publish() {
-    if (!session || international) return;
+    if (!session) return;
+    const originCode = originCountry.trim().toUpperCase();
+    const destinationCode = destinationCountry.trim().toUpperCase();
+    if (originCode.length !== 2 || destinationCode.length !== 2) {
+      setMessage("Enter the departure country and the destination country.");
+      return;
+    }
+    if (international && originCode === destinationCode) {
+      setMessage("An international journey needs two different countries, and one of them must be Zimbabwe.");
+      return;
+    }
     const cents = parseBigieUsdToCents(price);
     const grams = Math.round(Number(weightKg) * 1000);
     if (cents == null || !Number.isInteger(grams) || grams < 1) {
@@ -73,17 +86,17 @@ export function BigieTripsScreen({ route }: Props) {
     setMessage(null);
     try {
       const stops = [
-        { countryCode: "ZW", city: originCity.trim() },
-        ...(viaCity.trim() ? [{ countryCode: "ZW", city: viaCity.trim() }] : []),
-        { countryCode: "ZW", city: destinationCity.trim() }
+        { countryCode: originCode, city: originCity.trim() },
+        ...(viaCity.trim() ? [{ countryCode: (viaCountry.trim() || originCode).toUpperCase(), city: viaCity.trim() }] : []),
+        { countryCode: destinationCode, city: destinationCity.trim() }
       ];
       const created = await api.bigieCreateTrip(session.token, {
-        originCountryCode: "ZW",
+        originCountryCode: originCode,
         originCity: originCity.trim(),
-        destinationCountryCode: "ZW",
+        destinationCountryCode: destinationCode,
         destinationCity: destinationCity.trim(),
-        originTimezone: "Africa/Harare",
-        destinationTimezone: "Africa/Harare",
+        originTimezone: originCode === "ZW" ? "Africa/Harare" : "UTC",
+        destinationTimezone: destinationCode === "ZW" ? "Africa/Harare" : "UTC",
         departureAt: hoursFromNow(26),
         arrivalAt: hoursFromNow(36),
         transportMethod,
@@ -129,17 +142,18 @@ export function BigieTripsScreen({ route }: Props) {
         <Text className="text-base leading-6 text-ink">
           Registered trips stay on the Bigie's account. This screen does not list another person's journey. Post the delivery from Ask Bigie.
         </Text>
-      ) : international ? (
-        <ComingSoonCard
-          title="International trips"
-          detail="International trips are not open yet. No booking or payment is taken on this screen."
-        />
       ) : (
         <View className="gap-2">
+          {international ? (
+            <Text className="text-sm leading-5 text-muted">Register a private journey into or out of Zimbabwe. Customers cannot browse this journey. They post a request, and you can offer if the route matches. No payment is taken here.</Text>
+          ) : null}
+          <TextInput value={originCountry} onChangeText={setOriginCountry} accessibilityLabel="Origin country" autoCapitalize="characters" placeholder="Origin country" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
           <TextInput value={originCity} onChangeText={setOriginCity} accessibilityLabel="Origin city" placeholder="Origin city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+          <TextInput value={destinationCountry} onChangeText={setDestinationCountry} accessibilityLabel="Destination country" autoCapitalize="characters" placeholder="Destination country" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
           <TextInput value={destinationCity} onChangeText={setDestinationCity} accessibilityLabel="Destination city" placeholder="Destination city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
           {mode === "publish" ? (
             <>
+              <TextInput value={viaCountry} onChangeText={setViaCountry} accessibilityLabel="Intermediate country" autoCapitalize="characters" placeholder="Intermediate country, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder="Asking price in USD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />

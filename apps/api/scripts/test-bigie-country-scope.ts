@@ -35,11 +35,14 @@ assert.equal(normalizeCurrencyCode("US"), null);
 assert.equal(normalizeCurrencyCode("ZZZ"), null);
 const same = classifyBigieCountries({ pickupCountry: "zw", destinationCountry: "ZW", hasDestination: true });
 const cross = classifyBigieCountries({ pickupCountry: "ZW", destinationCountry: "KE", hasDestination: true });
+const unsupported = classifyBigieCountries({ pickupCountry: "US", destinationCountry: "KE", hasDestination: true });
 const missing = classifyBigieCountries({ pickupCountry: "ZW", destinationCountry: null, hasDestination: true });
 assert.equal(same.ok, true);
 assert.equal(same.ok && same.scope, "LOCAL");
-assert.equal(cross.ok, false);
-assert.equal(cross.ok === false && cross.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+assert.equal(cross.ok, true);
+assert.equal(cross.ok && cross.scope, "INTERNATIONAL");
+assert.equal(unsupported.ok, false);
+assert.equal(unsupported.ok === false && unsupported.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
 assert.equal(missing.ok === false && missing.code, "COUNTRY_REQUIRED");
 check("classification uses countries and does not follow a client mode");
 
@@ -489,8 +492,8 @@ async function main() {
       body: JSON.stringify({ mode: "LOCAL" })
     });
     assert.equal(crossConfirm.status, 400);
-    assert.equal(crossConfirm.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-    check("a client local mode cannot book a cross-border request");
+    assert.equal(crossConfirm.body?.code, "CROSS_BORDER_ACKNOWLEDGEMENT_REQUIRED");
+    check("a client local mode cannot book a cross-border request without the customs acknowledgement");
 
     const unavailable = await call("/v1/bigie/browsing-country", {
       method: "PUT",
@@ -708,12 +711,12 @@ async function main() {
     });
     const qaConfirm = await call(`/v1/bigie/tasks/${qaId}/confirm`, { method: "POST", headers: customerHeader, body: "{}" });
     assert.equal(qaConfirm.status, 400);
-    assert.equal(qaConfirm.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+    assert.equal(qaConfirm.body?.code, "CROSS_BORDER_ACKNOWLEDGEMENT_REQUIRED");
     const listed = await call("/v1/admin/countries", { headers: adminHeader });
     assert.equal(listed.body?.internationalBookingAvailable, false);
     const listedCountries = (listed.body?.countries as Json[]) ?? [];
     assert.equal(listedCountries.some((row) => row.code === "ZA" || row.code === "KE" || row.code === "NG" || row.code === "US"), false);
-    check("enabling a country and an operational route does not enable international booking");
+    check("an operational route flag does not skip the customs acknowledgement, and card booking stays off");
 
     console.log(JSON.stringify({ ok: true, passed }));
   } finally {

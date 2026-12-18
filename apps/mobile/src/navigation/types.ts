@@ -73,7 +73,7 @@ export type RootStackParamList = {
   CourierApply: undefined;
   HelperJobs: undefined;
   BigieHelper: undefined;
-  HelperJob: { taskId: string };
+  HelperJob: { taskId: string; tripId?: string };
   HelperAccepted: undefined;
   BigieActiveDelivery: { taskId: string };
   HelperCashEarnings: undefined;

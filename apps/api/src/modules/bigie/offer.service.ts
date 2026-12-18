@@ -382,16 +382,31 @@ function openWhere(
   helperId: string,
   cursor: Cursor | null,
   board: string,
-  serviceability: "board" | "manual" | "route" = "board"
+  serviceability: "board" | "manual" | "route" = "board",
+  internationalRoute?: { origin: string; destination: string }
 ): Prisma.BigieTaskWhereInput {
+  const localBoard = [
+    { locationCountry: board },
+    { OR: [{ deliveryScope: null }, { deliveryScope: "LOCAL" }] },
+    { OR: [{ destinationCountry: null }, { destinationCountry: board }] }
+  ];
   return {
     AND: [
       { status: "OPEN_FOR_OFFERS" },
       { customerOfferCents: { not: null } },
       { customerId: { not: helperId } },
-      { locationCountry: board },
-      { OR: [{ deliveryScope: null }, { deliveryScope: "LOCAL" }] },
-      { OR: [{ destinationCountry: null }, { destinationCountry: board }] },
+      ...(internationalRoute
+        ? [{
+            OR: [
+              { AND: localBoard },
+              {
+                deliveryScope: "INTERNATIONAL",
+                locationCountry: internationalRoute.origin,
+                destinationCountry: internationalRoute.destination
+              }
+            ]
+          }]
+        : localBoard),
       serviceability === "manual"
         ? { serviceability: "MANUAL" }
         : serviceability === "route"
@@ -569,7 +584,10 @@ async function listAlongRoute(userId: string, tripId: string, query: { limit?: u
   let hasMore = false;
   for (let hop = 0; hop < 6 && jobs.length < limit; hop += 1) {
     const batch = await prisma.bigieTask.findMany({
-      where: openWhere(userId, scan, board, "route"),
+      where: openWhere(userId, scan, board, "route", {
+        origin: trip.originCountryCode,
+        destination: trip.destinationCountryCode
+      }),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1
     });
@@ -579,7 +597,9 @@ async function listAlongRoute(userId: string, tripId: string, query: { limit?: u
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
       if (demonstrations.has(task.id)) continue;
-      if (!localTaskMatchesBoard(task, board)) continue;
+      if (task.deliveryScope === "INTERNATIONAL") {
+        if (task.locationCountry !== trip.originCountryCode || task.destinationCountry !== trip.destinationCountryCode) continue;
+      } else if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null) continue;
       let allowed = methodsForHelper(task, approved);
       if (!vehicleReady) allowed = allowed.filter((method) => method !== journeyMethod);
@@ -618,11 +638,24 @@ export async function getHelperJob(userId: string, taskId: string) {
       throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
     }
     if (task.customerOfferCents == null) throw new AppError("Request not found.", 404, "NOT_FOUND");
-    const board = await boardCountryFor(userId);
-    if (!board || !localTaskMatchesBoard(task, board)) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const eligible = methodsForHelper(task, await operationalMethods(userId));
     if (eligible.length === 0) throw new AppError("Request not found.", 404, "NOT_FOUND");
-    if (task.serviceability !== "MANUAL") {
+    const board = await boardCountryFor(userId);
+    if (task.deliveryScope === "INTERNATIONAL") {
+      const trips = await prisma.bigiePublishedTrip.findMany({
+        where: { travellerId: userId, status: "PUBLISHED" },
+        include: { stops: true }
+      });
+      const ownOffer = await prisma.bigieOffer.findUnique({
+        where: { taskId_helperId: { taskId: task.id, helperId: userId } },
+        select: { id: true }
+      });
+      const fits = trips.some((trip) => routeMismatch(trip, task, eligible) == null);
+      if (!fits && !ownOffer) throw new AppError("Request not found.", 404, "NOT_FOUND");
+    } else if (!board || !localTaskMatchesBoard(task, board)) {
+      throw new AppError("Request not found.", 404, "NOT_FOUND");
+    }
+    if (task.serviceability !== "MANUAL" && task.deliveryScope !== "INTERNATIONAL") {
       const helper = await loadHelperForNewOffers(userId);
       if (!helper || !helperCanSeeNewTask(helper, task)) {
         throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -742,9 +775,16 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (await taskIsDemonstration(task.id)) {
         throw new AppError("Request not found.", 404, "NOT_FOUND");
       }
-      const board = await boardCountryFor(helperId, tx);
-      if (!board || !localTaskMatchesBoard(task, board)) {
-        throw new AppError("Request not found.", 404, "NOT_FOUND");
+      if (task.deliveryScope === "INTERNATIONAL") {
+        if (input.carrierAcknowledged !== true) {
+          throw new AppError("Confirm that you know the contents and the baggage limits.", 409, "CARRIER_ACKNOWLEDGEMENT_REQUIRED");
+        }
+        if (!input.tripId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+      } else {
+        const board = await boardCountryFor(helperId, tx);
+        if (!board || !localTaskMatchesBoard(task, board)) {
+          throw new AppError("Request not found.", 404, "NOT_FOUND");
+        }
       }
       const customerCents = task.customerOfferCents;
       if (customerCents == null) {
@@ -788,7 +828,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           include: { stops: true, bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
         });
         if (!trip || trip.travellerId !== helperId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
-        if (trip.transportMethod !== method) {
+        const longHaul = trip.transportMethod === "AIR" || trip.transportMethod === "TRAIN";
+        if (!longHaul && trip.transportMethod !== method) {
           throw new AppError("That transport method is not the one registered for this journey.", 409, "TRANSPORT_UNSUITABLE");
         }
         const journeyApproved = await operationalMethods(helperId, tx);
@@ -898,7 +939,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
                   acceptedPickupArrangement: task.pickupArrangement,
                   acceptedDeliveryArrangement: task.deliveryArrangement
                 }
-              : {})
+              : {}),
+            carrierAcknowledged: input.carrierAcknowledged === true
           }
         });
         await writeOfferAudit(tx, {
@@ -940,7 +982,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
                 acceptedPickupArrangement: task.pickupArrangement,
                 acceptedDeliveryArrangement: task.deliveryArrangement
               }
-            : {})
+            : {}),
+          carrierAcknowledged: input.carrierAcknowledged === true
         }
       });
       await writeOfferAudit(tx, {

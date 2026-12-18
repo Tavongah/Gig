@@ -36,6 +36,7 @@ export { MAX_WORKER_TRAVEL_MILES, MAX_CHAT_MESSAGE_LENGTH, MAX_AVATAR_URL_LENGTH
 export {
   INTERNATIONAL_BOOKING_AVAILABLE,
   classifyBigieCountries,
+  zimbabweLinkedRoute,
   isIsoCountryCode,
   normalizeCountryCode,
   normalizeCurrencyCode,

@@ -30,6 +30,8 @@ export function urgentDepartureLimitMs(preferredTime?: string | null): number {
   return 6 * HOUR_MS;
 }
 
+const INTERNATIONAL_DEPARTURE_MS = 21 * 24 * HOUR_MS;
+
 export type RouteStop = { id?: string; sequence: number; countryCode: string; city: string };
 
 export type RouteTripShape = {
@@ -131,13 +133,13 @@ export function routeMismatch(
   allowedMethods: string[],
   now = Date.now()
 ): string | null {
-  if (trip.status !== "PUBLISHED" || trip.scope !== "LOCAL" || trip.originCountryCode !== trip.destinationCountryCode) {
-    return "TRIP_NOT_BOOKABLE";
-  }
+  const internationalTrip = trip.scope === "INTERNATIONAL" && trip.originCountryCode !== trip.destinationCountryCode;
+  const localTrip = trip.scope === "LOCAL" && trip.originCountryCode === trip.destinationCountryCode;
+  if (trip.status !== "PUBLISHED" || (!internationalTrip && !localTrip)) return "TRIP_NOT_BOOKABLE";
   if (trip.departureAt.getTime() <= now || trip.arrivalAt.getTime() <= trip.departureAt.getTime()) {
     return "TRIP_DEPARTED";
   }
-  if (task.deliveryScope === "INTERNATIONAL") return "COUNTRY_MISMATCH";
+  if (internationalTrip !== (task.deliveryScope === "INTERNATIONAL")) return "COUNTRY_MISMATCH";
   const origin = countryCode(task.locationCountry);
   const destination = countryCode(task.destinationCountry);
   const originCity = task.locationCity?.trim() ?? "";
@@ -150,10 +152,14 @@ export function routeMismatch(
     if (task.scheduledStart.getTime() < trip.departureAt.getTime() || task.scheduledEnd.getTime() > trip.arrivalAt.getTime()) {
       return "TIMING";
     }
-  } else if (trip.departureAt.getTime() > now + urgentDepartureLimitMs(task.preferredTime)) {
+  } else if (
+    trip.departureAt.getTime() >
+    now + (task.deliveryScope === "INTERNATIONAL" ? INTERNATIONAL_DEPARTURE_MS : urgentDepartureLimitMs(task.preferredTime))
+  ) {
     return "TIMING";
   }
-  if (!allowedMethods.includes(trip.transportMethod)) return "TRANSPORT_UNSUITABLE";
+  const longHaul = trip.transportMethod === "AIR" || trip.transportMethod === "TRAIN";
+  if (longHaul ? allowedMethods.length === 0 : !allowedMethods.includes(trip.transportMethod)) return "TRANSPORT_UNSUITABLE";
   if (
     walkingUnsuitable({
       method: trip.transportMethod,

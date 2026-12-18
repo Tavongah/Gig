@@ -163,7 +163,7 @@ export function BigieHelperDeliveriesScreen() {
             token={session.token}
             userId={session.user.id}
             vehicles={vehicles.data?.vehicles ?? []}
-            onOpen={() => navigation.navigate("HelperJob", { taskId: job.id })}
+            onOpen={() => navigation.navigate("HelperJob", { taskId: job.id, ...(search.mode === "along" && search.tripId ? { tripId: search.tripId } : {}) })}
             onHide={() => void hideRequest(job.id)}
             tripId={search.mode === "along" ? search.tripId : null}
           />

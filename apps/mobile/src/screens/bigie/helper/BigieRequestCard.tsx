@@ -62,6 +62,7 @@ export function BigieRequestCard({
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [cover, setCover] = useState(false);
   const [arrangements, setArrangements] = useState(false);
+  const [carrier, setCarrier] = useState(false);
   const [counter, setCounter] = useState(false);
   const [price, setPrice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -109,6 +110,10 @@ export function BigieRequestCard({
       setError("Agree to the collection and delivery arrangements before you offer.");
       return;
     }
+    if (job.deliveryScope === "INTERNATIONAL" && !carrier) {
+      setError("Confirm that you know the contents and the baggage limits.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -118,7 +123,8 @@ export function BigieRequestCard({
         selectedVehicleId: selectedVehicle,
         coverageConfirmed: job.serviceability === "MANUAL" ? true : undefined,
         tripId: tripId ?? undefined,
-        arrangementsAccepted: true
+        arrangementsAccepted: true,
+        ...(job.deliveryScope === "INTERNATIONAL" ? { carrierAcknowledged: true as const } : {})
       });
       setSent(result.created ? `Offer sent for ${formatMoney(result.offer.amountCents)}.` : `Your offer is ${formatMoney(result.offer.amountCents)}.`);
       setCounter(false);
@@ -294,6 +300,13 @@ export function BigieRequestCard({
               {arrangements ? "I agree to these collection and delivery arrangements" : "Tap to agree to the collection and delivery arrangements"}
             </Text>
           </Pressable>
+          {job.deliveryScope === "INTERNATIONAL" ? (
+            <Pressable accessibilityRole="button" onPress={() => setCarrier((current) => !current)} className="min-h-[44px] justify-center">
+              <Text className="text-base text-ink">
+                {carrier ? "I know the contents and the baggage limits" : "Tap to confirm you know the contents and the baggage limits"}
+              </Text>
+            </Pressable>
+          ) : null}
 
           <AppButton label={fee != null ? `Accept ${formatMoney(fee)}` : "Accept"} onPress={accept} loading={busy} disabled={busy} />
           <AppButton label="Counteroffer" variant="secondary" onPress={() => setCounter(true)} disabled={busy} />

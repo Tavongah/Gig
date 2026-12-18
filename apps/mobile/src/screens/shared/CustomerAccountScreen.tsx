@@ -373,6 +373,7 @@ export function CustomerAccountScreen() {
         ) : null}
 
         <Section title="Shopping and services">
+          <Text className="mb-2 text-sm leading-5 text-muted">Shop DUTS stays available where Zimbabwe shopping is open. From another country, send a parcel, request a product, or register a journey into or out of Zimbabwe.</Text>
           {summaryPending ? <ActivityIndicator color={DUTS.purple} /> : null}
           <DashRow
             icon="storefront-outline"
