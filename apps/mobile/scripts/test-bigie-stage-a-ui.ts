@@ -27,8 +27,10 @@ const workerTabs = read("navigation/WorkerTabs.tsx");
 const appNav = read("navigation/AppNavigator.tsx");
 const guestNav = read("navigation/GuestAppNavigator.tsx");
 
-assert.ok(script.includes('export const BIGIE_OPENING = "Hey hey! 👋 I\'m Bigie. I can take a Send & Deliver request."'));
-assert.ok(script.includes('{ key: "PICKUP", label: "Send & Deliver" }'));
+assert.ok(script.includes('export const BIGIE_OPENING = "Request a delivery. Add the pickup, the delivery place, and what needs to move."'));
+assert.ok(script.includes('{ key: "PICKUP", label: "Request a delivery" }'));
+assert.equal(script.includes("Send & Deliver"), false);
+assert.equal(script.includes("Hey hey"), false);
 for (const label of ["Run an errand", "Help me with a task", "Something else", "Wait in a queue", "A walking errand", "A small defined task"]) {
   assert.equal(script.includes(`label: "${label}"`), false, `new-request chip still offers ${label}`);
 }

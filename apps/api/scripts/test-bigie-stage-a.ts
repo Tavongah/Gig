@@ -90,7 +90,7 @@ check("opening offers send and deliver only", () => {
   assert.equal(conversation.entries[0]?.body, BIGIE_OPENING);
   assert.deepEqual(
     BIGIE_CATEGORY_OPTIONS.map((option) => option.label),
-    ["Send & Deliver"]
+    ["Request a delivery"]
   );
 });
 

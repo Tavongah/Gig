@@ -60,7 +60,7 @@ export {
 } from "./bigie-transport.js";
 export type { BigieItemCategory, BigieParcelSize, BigieTransportMethod, BigieWeightBand } from "./bigie-transport.js";
 
-export const BIGIE_OPENING = "Hey hey! 👋 I'm Bigie. I can take a Send & Deliver request.";
+export const BIGIE_OPENING = "Request a delivery. Add the pickup, the delivery place, and what needs to move.";
 export const BIGIE_SUMMARY_INTRO =
   "Here's your delivery request. You can change the proposed delivery price before you confirm. Approved Bigies can accept your price or make another offer.";
 export const BIGIE_CONFIRMED_COPY = "Your delivery request is ready. Approved Bigies can accept your price or make another offer.";
@@ -70,7 +70,7 @@ export const BIGIE_OFFERS_WAITING_COPY = "Here are your offers. Choose the provi
 export const BIGIE_PRICE_PROMPT = "What's your proposed delivery price? Bigies can accept it or offer another amount.";
 /** Shown when a new request uses a category Bigie no longer accepts. Historical rows are not rewritten. */
 export const BIGIE_DELIVERY_ONLY_COPY =
-  "Bigie now accepts Send & Deliver requests only. Add a pickup location, a delivery location when the parcel needs one, and the parcel or item details. General tasks, errands, queues, and other requests are no longer available.";
+  "Bigie now accepts delivery requests only. Add a pickup location, a delivery location when the parcel needs one, and the parcel or item details. General tasks, errands, queues, and other requests are no longer available.";
 export const BIGIE_PRICE_INVALID = "Enter a dollar amount like 5.00. Zero, negative, and amounts we can't read are not saved.";
 export const BIGIE_OFFER_CHANGED_COPY = "This offer has changed. Please review the updated price before accepting.";
 export const BIGIE_LEGACY_PRICE_COPY =
@@ -244,7 +244,7 @@ export const BIGIE_STORED_OTHER_LABELS: Record<BigieOtherKind, string> = {
 };
 
 /** The only customer-facing request type for a new Bigie request. Pickup and delivery still use the existing handoff flow. */
-export const BIGIE_CATEGORY_OPTIONS = [{ key: "PICKUP", label: "Send & Deliver" }] as const;
+export const BIGIE_CATEGORY_OPTIONS = [{ key: "PICKUP", label: "Request a delivery" }] as const;
 
 export const BIGIE_OTHER_OPTIONS = (Object.keys(BIGIE_STORED_OTHER_LABELS) as BigieOtherKind[]).map((key) => ({
   key,
@@ -1026,7 +1026,7 @@ export function bigieSummaryRows(fields: BigieCollected): Array<{ key: string; l
     {
       key: "category",
       label: "Delivery request",
-      value: isBigieNewDeliveryCategory(fields.category) ? "Send & Deliver" : bigieCategoryLabel(fields.category, fields.otherKind)
+      value: isBigieNewDeliveryCategory(fields.category) ? "Delivery request" : bigieCategoryLabel(fields.category, fields.otherKind)
     },
     { key: "description", label: "Public summary", value: fields.publicDescription?.trim() ? fields.publicDescription : fields.description ?? "" },
     { key: "location", label: "Pickup location", value: fields.location?.label ?? "" },
@@ -1390,7 +1390,7 @@ export function applyBigieInput(
       if (state.step === "category") {
         const deliveryKey = legacyDeliveryChoice(optionKey, text);
         if (deliveryKey) {
-          return applyChoice(state, { key: deliveryKey, label: deliveryKey === "DROPOFF" ? "Drop something off" : "Send & Deliver" });
+          return applyChoice(state, { key: deliveryKey, label: deliveryKey === "DROPOFF" ? "Drop something off" : "Request a delivery" });
         }
       }
       const customer = customerLine(state.step, text || optionKey || "…", optionKey);

@@ -23,6 +23,7 @@ const tabs = read("src/navigation/BigieHelperTabs.tsx");
 assert.ok(chat.includes("Request a delivery"));
 assert.ok(chat.includes("My deliveries"));
 assert.equal(chat.includes("Send & Deliver"), false);
+assert.equal(chat.includes("Hey hey"), false);
 assert.equal(chat.includes("Buy & Deliver"), false);
 assert.equal(chat.includes("Publish a Trip"), false);
 assert.equal(chat.includes("My Trips"), false);
