@@ -89,7 +89,7 @@
       },
       "ios": {
         "resourceClass": "m-medium",
-        "image": "latest"
+        "image": "sdk-56"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.duts.tech/v1",
@@ -129,7 +129,8 @@
         "releaseStatus": "draft"
       },
       "ios": {
-        "appleTeamId": "DUSL7Z8ZQH"
+        "appleTeamId": "DUSL7Z8ZQH",
+        "ascAppId": "6790204265"
       }
     }
   }
