@@ -42,7 +42,12 @@ async function main() {
 
   const stamp = Date.now() % 10_000_000;
   const user = await prisma.user.create({
-    data: { email: `quote-approval-${stamp}@duts.test`, fullName: "Quote Approval", phoneNumber: zw(stamp) }
+    data: {
+      email: `quote-approval-${stamp}@duts.test`,
+      fullName: "Quote Approval",
+      phoneNumber: zw(stamp),
+      browsingCountry: "ZW"
+    }
   });
   const cover = await prisma.user.create({
     data: {

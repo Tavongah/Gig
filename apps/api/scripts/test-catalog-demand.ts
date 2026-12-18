@@ -56,7 +56,12 @@ async function main() {
   const sellersBefore = await prisma.seller.count();
   const nonSourceBefore = await prisma.gig.count({ where: { deliveryJobKind: { not: "SOURCE_AND_DELIVER" } } });
   const user = await prisma.user.create({
-    data: { email: `c2b-${stamp}@duts.test`, fullName: "Catalog Demand", phoneNumber: `+26377${String(stamp).slice(-7)}` }
+    data: {
+      email: `c2b-${stamp}@duts.test`,
+      fullName: "Catalog Demand",
+      phoneNumber: `+26377${String(stamp).slice(-7)}`,
+      browsingCountry: "ZW"
+    }
   });
   const other = await prisma.user.create({
     data: { email: `c2b-other-${stamp}@duts.test`, fullName: "Other Customer", phoneNumber: `+26378${String(stamp).slice(-7)}` }

@@ -476,8 +476,9 @@ export async function createConfirmedCommerceOrder(input: {
     throw new AppError("Basket is empty.", 400, "EMPTY_BASKET");
   }
   const db = input.db ?? prisma;
+  const orderSource = input.orderSource ?? OrderSource.WHATSAPP;
   await assertMarketplaceAvailable("ZW", db);
-  if (input.customerId && input.orderSource !== OrderSource.WHATSAPP) {
+  if (input.customerId && orderSource !== OrderSource.WHATSAPP) {
     await assertAppShoppingAllowed(input.customerId, db);
   }
   if (input.customerId && (await isAppStoreReviewer(input.customerId))) {
@@ -493,7 +494,6 @@ export async function createConfirmedCommerceOrder(input: {
   });
   const customerId = identity.customerId;
   const commerceCustomerId = identity.commerceCustomerId;
-  const orderSource = input.orderSource ?? OrderSource.WHATSAPP;
 
   const merchant = await db.merchant.findUniqueOrThrow({ where: { id: input.merchantId } });
   if (!merchant.isActive || !merchant.acceptsOrders) {
