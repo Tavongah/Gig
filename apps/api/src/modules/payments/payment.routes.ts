@@ -6,6 +6,7 @@ import { env } from "../../config/env.js";
 import { requireAuth, requireApprovedWorker, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { checkoutWalletAvailability, type CheckoutPlatform } from "@gigflow/shared";
+import { applyBigieCheckoutEvent, bigieCheckoutReturnUrl } from "../bigie/international-checkout.service.js";
 import { getStripe, getStripePublishableKey, isStripeConfigured } from "../../lib/stripe.js";
 import {
   createCheckoutSession,
@@ -59,6 +60,16 @@ paymentRouter.get("/return/success", (req, res) => {
   res.redirect(deepLink || webFallback);
 });
 
+paymentRouter.get("/bigie/return/success", (req, res) => {
+  const taskId = typeof req.query.taskId === "string" ? req.query.taskId : "";
+  res.redirect(bigieCheckoutReturnUrl(taskId, "success"));
+});
+
+paymentRouter.get("/bigie/return/cancel", (req, res) => {
+  const taskId = typeof req.query.taskId === "string" ? req.query.taskId : "";
+  res.redirect(bigieCheckoutReturnUrl(taskId, "cancel"));
+});
+
 paymentRouter.get("/return/cancel", (req, res) => {
   const gigId = typeof req.query.gigId === "string" ? req.query.gigId : "";
   const encoded = encodeURIComponent(gigId);
@@ -95,6 +106,12 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
     const stripe = getStripe();
     const event = stripe.webhooks.constructEvent(req.body, signature, env.STRIPE_WEBHOOK_SECRET);
     console.info("[stripe] webhook_received", { type: event.type, id: event.id });
+    const object = event.data.object as { metadata?: { bigieChargeId?: string } | null };
+    if (object.metadata?.bigieChargeId) {
+      await applyBigieCheckoutEvent(event as never);
+      res.json({ received: true });
+      return;
+    }
 
     switch (event.type) {
       case "checkout.session.completed":

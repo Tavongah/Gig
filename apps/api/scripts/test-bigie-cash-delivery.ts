@@ -519,7 +519,8 @@ async function main() {
       body: JSON.stringify({ reference: "cash-evidence-1", verified: true })
     });
     assert.equal(recorded.status, 200, JSON.stringify(recorded.body));
-    assert.equal(recorded.body?.collectedRevenue, false);
+    assert.equal(recorded.body?.collectedRevenue, true);
+    assert.equal(recorded.body?.verifiedCommissionReceived, true);
     assert.equal(recorded.body?.financiallySettled, false);
     assert.equal((await prisma.bigieEarning.findUniqueOrThrow({ where: { id: earning.id } })).obligationStatus, "SETTLED");
     assert.equal((await prisma.bigieEarning.findUniqueOrThrow({ where: { id: earning.id } })).outstandingMinor, 0);
@@ -539,11 +540,12 @@ async function main() {
     assert.equal(duplicate.body?.code, "DUPLICATE_COLLECTION");
     const after = await call("/v1/admin/commission-obligations", { headers: adminHeader });
     const settled = ((after.body?.obligations as Json[]) ?? []).find((row) => row.id === earning.id);
-    assert.equal(settled?.collectedRevenue, false);
+    assert.equal(settled?.collectedRevenue, true);
+    assert.equal(settled?.verifiedCommissionReceived, true);
     assert.equal(settled?.financiallySettled, false);
     assert.equal(settled?.manuallyRecorded, true);
     assert.equal(await prisma.bigieCommissionEvidence.count({ where: { earningId: earning.id } }), 1);
-    check("a manual commission reference is recorded once and is not collected revenue");
+    check("a verified manual commission reference is received once and an outstanding balance is not");
 
     const historical = await prisma.bigieTask.create({
       data: {

@@ -37,6 +37,8 @@ import { listMyDocuments, streamDocument, uploadTransportDocument } from "./docu
 import { confirmCustomerReceipt, reportCustodyEvent } from "./custody.service.js";
 import { openProviderSupportReview } from "./support-review.service.js";
 import { bigieMarketView, describeInternationalRoute, setBrowsingCountry } from "../country/country.service.js";
+import { createInternationalCheckout, internationalCheckoutEnabled } from "./international-checkout.service.js";
+import { getStripe } from "../../lib/stripe.js";
 import { authorizationRouter, purchaseRouter } from "./purchase.routes.js";
 import { readinessRouter } from "./readiness.routes.js";
 import { financeRouter } from "./finance.routes.js";
@@ -272,6 +274,20 @@ const cashDisputeSchema = z
 bigieRouter.get("/tasks/:id/cash", ...requireCustomer, async (req, res, next) => {
   try {
     res.json(await readCashForActor(req.auth!.userId, paramId(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+const checkoutPurposeSchema = z.object({ purpose: z.enum(["DELIVERY_FEE", "PRODUCT_BUDGET"]) }).strict();
+
+bigieRouter.post("/tasks/:id/checkout", ...requireCustomer, validateBody(checkoutPurposeSchema), async (req, res, next) => {
+  try {
+    if (!internationalCheckoutEnabled()) {
+      res.status(409).json({ error: "International card payment is not turned on.", code: "CHECKOUT_UNAVAILABLE" });
+      return;
+    }
+    res.json(await createInternationalCheckout(req.auth!.userId, paramId(req.params.id), req.body.purpose, getStripe()));
   } catch (error) {
     next(error);
   }

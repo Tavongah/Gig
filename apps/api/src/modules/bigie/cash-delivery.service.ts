@@ -1,6 +1,7 @@
 import { Prisma, type BigieCashReceipt, type BigieEarning, type BigieFinancialSnapshot } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
+import { deliveryFeePaidElectronically } from "./international-checkout.service.js";
 import { ensureOpenSupportReview } from "./support-review.service.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -98,6 +99,9 @@ async function loadEligible(tx: Db, taskId: string) {
   }
   if (!task.acceptedHelperId || task.status === "CANCELLED" || task.status === "DRAFT" || task.status === "OPEN_FOR_OFFERS") {
     throw new AppError("Agree a delivery price with a Bigie before confirming cash.", 409, "CASH_NOT_READY");
+  }
+  if (await deliveryFeePaidElectronically(taskId)) {
+    throw new AppError("This delivery fee was already paid electronically. Do not collect it in cash.", 409, "ELECTRONIC_FEE_ALREADY_PAID");
   }
   return { task, snapshot };
 }
@@ -437,7 +441,14 @@ export async function settleCommissionObligation(
     if (!current) throw new AppError("Earning not found.", 404, "NOT_FOUND");
     const evidence = await tx.bigieCommissionEvidence.findUnique({ where: { earningId } });
     if (current.obligationStatus === "SETTLED" && evidence?.reference === reference) {
-      return { recorded: false, collectedRevenue: false, financiallySettled: false, obligationStatus: "SETTLED", outstandingMinor: 0 };
+      return {
+        recorded: false,
+        collectedRevenue: evidence.verified,
+        verifiedCommissionReceived: evidence.verified,
+        financiallySettled: false,
+        obligationStatus: "SETTLED",
+        outstandingMinor: 0
+      };
     }
     if (evidence) throw new AppError("This commission already has a collection record.", 409, "DUPLICATE_COLLECTION");
     if (current.obligationStatus === "DISPUTED") {
@@ -460,10 +471,17 @@ export async function settleCommissionObligation(
         action: "bigie.commission.manual_recorded",
         entity: "BigieEarning",
         entityId: earningId,
-        metadata: { collectedRevenue: false, financiallySettled: false, manual: true, outstandingMinor: 0 }
+        metadata: { collectedRevenue: true, verifiedCommissionReceived: true, financiallySettled: false, manual: true, outstandingMinor: 0 }
       }
     });
-    return { recorded: true, collectedRevenue: false, financiallySettled: false, obligationStatus: "SETTLED", outstandingMinor: 0 };
+    return {
+      recorded: true,
+      collectedRevenue: true,
+      verifiedCommissionReceived: true,
+      financiallySettled: false,
+      obligationStatus: "SETTLED",
+      outstandingMinor: 0
+    };
   });
 }
 
@@ -483,20 +501,25 @@ export async function listObligationsForAdmin() {
   });
   const recorded = new Set(evidence.map((row) => row.earningId));
   return {
-    obligations: rows.map((row) => ({
-      id: row.id,
-      currency: row.currency,
-      grossMinor: row.grossMinor,
-      commissionMinor: row.commissionMinor,
-      netMinor: row.netMinor,
-      stage: row.stage,
-      obligationStatus: row.obligationStatus,
-      outstandingMinor: row.outstandingMinor,
-      financiallySettled: false,
-      payoutAvailable: false,
-      collectedRevenue: false,
-      manuallyRecorded: recorded.has(row.id) && row.obligationStatus === "SETTLED"
-    }))
+    obligations: rows.map((row) => {
+      const verifiedCommissionReceived = recorded.has(row.id) && row.obligationStatus === "SETTLED";
+      return {
+        id: row.id,
+        currency: row.currency,
+        grossMinor: row.grossMinor,
+        commissionMinor: row.commissionMinor,
+        netMinor: row.netMinor,
+        stage: row.stage,
+        obligationStatus: row.obligationStatus,
+        outstandingMinor: row.outstandingMinor,
+        financiallySettled: false,
+        payoutAvailable: false,
+        collectedRevenue: verifiedCommissionReceived,
+        collectionReferenceRecorded: recorded.has(row.id),
+        verifiedCommissionReceived,
+        manuallyRecorded: verifiedCommissionReceived
+      };
+    })
   };
 }
 

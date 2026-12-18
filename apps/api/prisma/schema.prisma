@@ -2392,6 +2392,7 @@ model BigieTask {
   notifications        Notification[]
   purchase             BigiePurchase?
   cashReceipt          BigieCashReceipt?
+  cardCharges          BigieCardCharge[]
   /// One marketplace order. Null on standalone Bigie requests and on older rows.
   commerceOrderId      String?         @unique
   commerceOrder        CommerceOrder?  @relation("MarketplaceOrderTask", fields: [commerceOrderId], references: [id], onDelete: Cascade)
@@ -3398,7 +3399,33 @@ model BigieOutstandingLimit {
   @@unique([service, currency, countryCode])
 }
 
-/// Evidence that a commission was checked. A row does not move money.
+/// One hosted Checkout for an international Bigie delivery fee or product budget.
+/// Not a courier gig payment. A row does not authorize a purchase or pay a Bigie.
+model BigieCardCharge {
+  id                      String    @id @default(uuid())
+  taskId                  String
+  task                    BigieTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  customerId              String
+  purpose                 String
+  purchaseId              String?
+  offerId                 String?
+  amountMinor             Int
+  currency                String
+  status                  String    @default("PENDING")
+  stripeCheckoutSessionId String?   @unique
+  stripePaymentIntentId   String?   @unique
+  idempotencyKey          String    @unique
+  paidAt                  DateTime?
+  refundedMinor           Int       @default(0)
+  stripeRefundId          String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@unique([taskId, purpose])
+  @@index([customerId, status])
+}
+
+/// Evidence that a commission was checked. A verified row records money received. It does not pay a Bigie.
 model BigieCommissionEvidence {
   id           String   @id @default(uuid())
   earningId    String   @unique

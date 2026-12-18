@@ -497,6 +497,17 @@ const refundSchema = z.object({
   notes: z.string().max(1000).optional()
 });
 
+adminRouter.post("/bigie-charges/:id/refund", async (req, res, next) => {
+  try {
+    const { refundInternationalCharge } = await import("../bigie/international-checkout.service.js");
+    const { getStripe } = await import("../../lib/stripe.js");
+    const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
+    res.json(await refundInternationalCharge(req.auth!.userId, id, getStripe()));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.post("/payments/:paymentId/refund", validateBody(refundSchema), async (req, res, next) => {
   try {
     const { createAdminRefund } = await import("../payments/payment.service.js");

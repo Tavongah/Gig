@@ -2062,6 +2062,12 @@ export const api = {
   bigieListTasks: (token: string) => request<{ tasks: BigieTaskDto[] }>("/bigie/tasks", {}, token),
 
   bigieGetTask: (token: string, taskId: string) => request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, {}, token),
+  bigieInternationalCheckout: (token: string, taskId: string, purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET") =>
+    request<{ checkoutUrl: string | null; status: string; amountMinor: number; alreadyPaid: boolean; awaitingWebhook: boolean }>(
+      `/bigie/tasks/${taskId}/checkout`,
+      { method: "POST", body: JSON.stringify({ purpose }) },
+      token
+    ),
 
   bigieApplyHelper: (token: string) =>
     request<{ profile: HelperProfileDto }>("/bigie/helpers/apply", { method: "POST", body: JSON.stringify({}) }, token),
@@ -2480,6 +2486,12 @@ export interface BigieTaskDto {
   pickupArrangement?: string | null;
   deliveryArrangement?: string | null;
   confirmedPriceCents: number | null;
+  internationalPayment?: {
+    electronicPaymentsAvailable: boolean;
+    walletsGuaranteed: boolean;
+    deliveryFee: { amountMinor: number | null; currency: string; status: string; payable: boolean };
+    productBudget: { amountMinor: number | null; currency: string; status: string; payable: boolean } | null;
+  };
   customerOfferCents?: number | null;
   legacyPricingMessage?: string | null;
   acceptedOfferId: string | null;

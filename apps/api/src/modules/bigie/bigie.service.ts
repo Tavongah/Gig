@@ -27,6 +27,7 @@ import { AppError } from "../../lib/errors.js";
 import { classifyServiceability, scheduleFields } from "./serviceability.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
 import { loadCustodySummary } from "./custody.service.js";
+import { describeInternationalPayment } from "./international-checkout.service.js";
 
 type CustomerOfferRow = {
   id: string;
@@ -646,7 +647,8 @@ export async function getOwnBigieTask(customerId: string, taskId: string) {
     goodsMovement: task.goodsMovement,
     acceptedVehicleId: task.acceptedVehicleId,
     acceptedVehicleNote: task.acceptedVehicleNote,
-    custodyEvents: custody.events
+    custodyEvents: custody.events,
+    internationalPayment: await describeInternationalPayment(task.id)
   });
 }
 

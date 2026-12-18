@@ -8,7 +8,17 @@ type SnapshotRow = { id: string; service: string; commissionStatus: string; agre
 type EarningRow = { id: string; stage: string; grossMinor: number; commissionMinor: number; netMinor: number; outstandingMinor: number; obligationStatus: string; payoutAvailable: boolean; financiallySettled: boolean };
 type ProviderRow = { id: string; countryCode: string; currency: string; providerCode: string; payoutAvailable: boolean; transferCreated: boolean };
 type CashRow = { id: string; status: string; agreedServiceMinor: number; receivedByDuts: boolean; disputeOpen: boolean };
-type ObligationRow = { id: string; obligationStatus: string; outstandingMinor: number; financiallySettled: boolean; collectedRevenue: boolean; manuallyRecorded?: boolean };
+type ObligationRow = {
+  id: string;
+  stage?: string;
+  obligationStatus: string;
+  outstandingMinor: number;
+  financiallySettled: boolean;
+  collectedRevenue: boolean;
+  collectionReferenceRecorded?: boolean;
+  verifiedCommissionReceived?: boolean;
+  manuallyRecorded?: boolean;
+};
 type LimitRow = { id: string; maxOutstandingMinor: number; enforcementEnabled: boolean; active: boolean };
 
 function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
@@ -44,7 +54,7 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
   return (
     <>
       <p>
-        Cash received by a Bigie is not cash received by DUTS. Outstanding commission is not collected revenue. Record a reference only after the Bigie has paid that commission outside the app.
+        Cash received by a Bigie is not cash received by DUTS. Outstanding commission is not collected revenue. A verified reference records the commission as received. The Bigie is not paid by this action.
       </p>
       <form
         onSubmit={(event) => {
@@ -74,7 +84,7 @@ function CashLists({ apiRequest }: { apiRequest: ApiRequest }) {
       <ul>
         {(obligations.data?.obligations ?? []).map((row) => (
           <li key={row.id}>
-            {row.obligationStatus} · commission owed {row.outstandingMinor} · collected revenue {String(row.collectedRevenue)} · manually recorded {String(row.manuallyRecorded ?? false)} · settled {String(row.financiallySettled)}
+            {row.obligationStatus} · owed {row.outstandingMinor} · reference recorded {String(row.collectionReferenceRecorded ?? false)} · verified received {String(row.verifiedCommissionReceived ?? false)} · collected revenue {String(row.collectedRevenue)} · Bigie paid {String(row.financiallySettled)}
           </li>
         ))}
       </ul>

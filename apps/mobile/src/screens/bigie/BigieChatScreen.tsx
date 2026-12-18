@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { GeoPointInput } from "@gigflow/shared";
 import {
@@ -458,7 +458,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
         accepting.transportMethod,
         true
       );
-      setTaskView(saved.task);
+      const fresh = await api.bigieGetTask(session.token, saved.task.id);
+      setTaskView(fresh.task);
       setAccepting(null);
       setConfirmed(true);
     } catch (err) {
@@ -467,6 +468,36 @@ export function BigieChatScreen({ navigation, route }: Props) {
       setBusy(false);
     }
   }
+
+  async function refreshPayment() {
+    if (!session || !taskView) return;
+    const saved = await api.bigieGetTask(session.token, taskView.id);
+    setTaskView(saved.task);
+  }
+
+  async function payInternational(purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET") {
+    if (!session || !taskView) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.bigieInternationalCheckout(session.token, taskView.id, purpose);
+      if (result.checkoutUrl) await Linking.openURL(result.checkoutUrl);
+      await refreshPayment();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Checkout could not be opened.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      const taskId = route.params?.taskId;
+      if (state !== "active" || !session || !taskId) return;
+      void api.bigieGetTask(session.token, taskId).then(({ task }) => setTaskView(task)).catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [session, route.params?.taskId]);
 
   if (!ready || (!session && enabled)) {
     return (
@@ -674,6 +705,34 @@ export function BigieChatScreen({ navigation, route }: Props) {
           <BigieBubble speaker="SCRIPT" body={BIGIE_OFFERS_WAITING_COPY} />
         ) : null}
         {statusCopy ? <BigieBubble speaker="SCRIPT" body={statusCopy} /> : null}
+        {taskView?.internationalPayment?.deliveryFee.payable || taskView?.internationalPayment?.productBudget?.payable ? (
+          <DutsCard className="mb-3 gap-3 p-4">
+            <Text className="text-base font-black text-ink">Pay now</Text>
+            <Text className="text-sm leading-5 text-muted">
+              Checkout opens on Stripe. Apple Pay and Google Pay appear there only when this device and the Stripe account support them.
+            </Text>
+            {taskView.internationalPayment?.deliveryFee.payable && taskView.internationalPayment.deliveryFee.amountMinor != null ? (
+              <AppButton
+                label={`Pay delivery fee ${formatMoney(taskView.internationalPayment.deliveryFee.amountMinor)}`}
+                onPress={() => void payInternational("DELIVERY_FEE")}
+                loading={busy}
+                disabled={busy}
+              />
+            ) : null}
+            {taskView.internationalPayment?.productBudget?.payable && taskView.internationalPayment.productBudget.amountMinor != null ? (
+              <AppButton
+                label={`Pay product budget ${formatMoney(taskView.internationalPayment.productBudget.amountMinor)}`}
+                onPress={() => void payInternational("PRODUCT_BUDGET")}
+                loading={busy}
+                disabled={busy}
+              />
+            ) : null}
+            <Text className="text-sm text-muted">
+              Delivery fee {taskView.internationalPayment?.deliveryFee.status ?? "UNPAID"}
+              {taskView.internationalPayment?.productBudget ? ` · Product budget ${taskView.internationalPayment.productBudget.status}` : ""}
+            </Text>
+          </DutsCard>
+        ) : null}
         {taskView && taskView.confirmedPriceCents != null && taskView.deliveryScope !== "INTERNATIONAL" ? (
           <BigieCashCard
             agreedServiceMinor={taskView.confirmedPriceCents}
