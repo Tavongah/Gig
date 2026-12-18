@@ -101,6 +101,7 @@ try {
   const customer = await ensureWhatsAppCommerceCustomer(phone, "Variation Tester");
   customerId = customer.id;
   const order = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: optionQuote.lines,
@@ -116,6 +117,7 @@ try {
   assert.equal(order.items[0]?.unitPriceCents, 1200);
 
   const oldOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: [

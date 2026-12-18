@@ -181,6 +181,7 @@ async function main() {
   async function merchantPurchase() {
     const beforeOrders = await prisma.commerceOrder.count();
     const order = await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       customerId: user.id,
       merchantId: merchant.id,
       lines: [

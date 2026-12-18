@@ -476,9 +476,16 @@ export async function createConfirmedCommerceOrder(input: {
     throw new AppError("Basket is empty.", 400, "EMPTY_BASKET");
   }
   const db = input.db ?? prisma;
-  const orderSource = input.orderSource ?? OrderSource.WHATSAPP;
+  const suppliedSource = input.orderSource;
+  const trustedWhatsapp = suppliedSource === OrderSource.WHATSAPP;
+  const orderSource =
+    suppliedSource === OrderSource.APP ||
+    suppliedSource === OrderSource.WEB ||
+    suppliedSource === OrderSource.WHATSAPP
+      ? suppliedSource
+      : OrderSource.APP;
   await assertMarketplaceAvailable("ZW", db);
-  if (input.customerId && orderSource !== OrderSource.WHATSAPP) {
+  if (input.customerId && !trustedWhatsapp) {
     await assertAppShoppingAllowed(input.customerId, db);
   }
   if (input.customerId && (await isAppStoreReviewer(input.customerId))) {
@@ -494,6 +501,12 @@ export async function createConfirmedCommerceOrder(input: {
   });
   const customerId = identity.customerId;
   const commerceCustomerId = identity.commerceCustomerId;
+  if (customerId && customerId !== input.customerId && !trustedWhatsapp) {
+    await assertAppShoppingAllowed(customerId, db);
+  }
+  if (customerId && customerId !== input.customerId && (await isAppStoreReviewer(customerId))) {
+    throw new AppError("The review demonstration does not create an order.", 409, "REVIEW_DEMONSTRATION");
+  }
 
   const merchant = await db.merchant.findUniqueOrThrow({ where: { id: input.merchantId } });
   if (!merchant.isActive || !merchant.acceptsOrders) {

@@ -151,6 +151,7 @@ async function main() {
   });
 
   const order = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     customerId: customer.id,
     merchantId: merchant.id,
     lines: [
@@ -265,6 +266,7 @@ async function main() {
   );
   try {
     await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       customerId: customer.id,
       merchantId: merchant.id,
       lines: [
@@ -294,6 +296,7 @@ async function main() {
   );
   try {
     await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       customerId: customer.id,
       merchantId: merchant.id,
       lines: [
@@ -317,6 +320,7 @@ async function main() {
 
   console.log("9) Merchant timeout expiryâ€¦");
   const timeoutOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     customerId: customer.id,
     merchantId: merchant.id,
     lines: [

@@ -1,6 +1,7 @@
 import {
   CommercePaymentMethod,
   CommercePaymentStatus,
+  OrderSource,
   WhatsAppConversationState,
   WhatsAppParty
 } from "@prisma/client";
@@ -2275,6 +2276,7 @@ async function finalizeCashPayment(
       typedAddress: ctx.originalTypedAddress,
       customerWhatsAppPhone: phone,
       paymentMethod: CommercePaymentMethod.CASH,
+      orderSource: OrderSource.WHATSAPP,
       presented: presentedQuote(ctx)
     });
 
@@ -2389,6 +2391,7 @@ async function startMobileMoneyWithPayerPhone(
         typedAddress: ctx.originalTypedAddress,
         customerWhatsAppPhone: phone,
         paymentMethod: method,
+        orderSource: OrderSource.WHATSAPP,
         presented: presentedQuote(ctx)
       });
       orderId = order.id;

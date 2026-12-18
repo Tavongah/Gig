@@ -218,6 +218,7 @@ async function main() {
       "FEATURE_DISABLED"
     );
     const merchantOrder = await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       customerId: customer.id,
       merchantId: merchant.id,
       lines: [
@@ -456,6 +457,7 @@ async function main() {
 
     await shopUnchanged();
     const merchantAgain = await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       customerId: customer.id,
       merchantId: merchant.id,
       lines: [

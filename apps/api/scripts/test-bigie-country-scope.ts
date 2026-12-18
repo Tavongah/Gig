@@ -537,6 +537,7 @@ async function main() {
     let openGate: unknown = null;
     try {
       await createConfirmedCommerceOrder({
+        orderSource: "WHATSAPP",
         customerId: customer.id,
         merchantId: line.merchantId,
         lines: [line],
@@ -553,6 +554,7 @@ async function main() {
     let closedGate: unknown = null;
     try {
       await createConfirmedCommerceOrder({
+        orderSource: "WHATSAPP",
         customerId: customer.id,
         merchantId: line.merchantId,
         lines: [line],

@@ -175,6 +175,7 @@ async function main() {
   const commerceCustomer = await ensureWhatsAppCommerceCustomer(customerWa, "Ready Tester");
 
   const order = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: commerceCustomer.id,
     merchantId: merchant.id,
     lines: [
@@ -245,6 +246,7 @@ async function main() {
   const usCustomerWa = `+1202666${suffix.slice(-4)}`;
   const usCustomer = await ensureWhatsAppCommerceCustomer(usCustomerWa, "US Tester");
   const usOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: usCustomer.id,
     merchantId: usMerchant.id,
     lines: [
@@ -298,6 +300,7 @@ async function main() {
   });
   const badCustomer = await ensureWhatsAppCommerceCustomer(`+2637755${suffix}`, "Bad Path");
   const badOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: badCustomer.id,
     merchantId: badMerchant.id,
     lines: [

@@ -240,6 +240,7 @@ try {
     available: true
   });
   const order = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     merchantId: merchant.id,
     lines: [{ productId: product.id, quantity: 1, productName: "Bread", unitPriceCents: 100, lineTotalCents: 100, merchantId: merchant.id }],
     deliveryLabel: "Glen Norah B",
@@ -260,6 +261,7 @@ try {
   }
   mock.failUntilCleared = { ok: false, errorCategory: "TRANSIENT", errorCode: "20429" };
   const failOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     merchantId: merchant.id,
     lines: [{ productId: product.id, quantity: 1, productName: "Bread", unitPriceCents: 100, lineTotalCents: 100, merchantId: merchant.id }],
     deliveryLabel: "Glen Norah B",

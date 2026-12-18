@@ -124,6 +124,7 @@ try {
   const customer = await ensureWhatsAppCommerceCustomer(phone, "Delivery Tester");
   customerId = customer.id;
   const order = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: quote.lines,
@@ -147,6 +148,7 @@ try {
   assert.equal(stored.fulfillmentTypeSnapshot, "LOCAL_STOCK");
 
   const unknownOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: [

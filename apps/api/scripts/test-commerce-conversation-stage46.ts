@@ -337,6 +337,7 @@ async function main() {
   assert(customer, "customer");
   const milkLive = await prisma.product.findUniqueOrThrow({ where: { id: milk.id } });
   const timeoutOrder = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: [
@@ -364,6 +365,7 @@ async function main() {
   await setMerchantAcceptsOrders(merchant.id, false);
   try {
     await createConfirmedCommerceOrder({
+      orderSource: "WHATSAPP",
       commerceCustomerId: customer.id,
       merchantId: merchant.id,
       lines: [
@@ -388,6 +390,7 @@ async function main() {
 
   console.log("K) Ready without courier + idempotent…");
   const orderK = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: [
@@ -473,6 +476,7 @@ async function main() {
   });
   assert(bread, "bread");
   const orderO = await createConfirmedCommerceOrder({
+    orderSource: "WHATSAPP",
     commerceCustomerId: customer.id,
     merchantId: merchant.id,
     lines: [
