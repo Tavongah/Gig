@@ -210,6 +210,9 @@ export async function upsertProductForMerchant(
   productId?: string
 ) {
   const parsed = upsertProductSchema.parse(input);
+  const { assertAcceptablePublicText } = await import("../safety/safety.service.js");
+  assertAcceptablePublicText(parsed.name);
+  assertAcceptablePublicText(parsed.description);
   if (!productId) {
     const groceryEstimate = newGroceryListingEstimateError({
       category: parsed.category,

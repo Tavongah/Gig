@@ -27,6 +27,7 @@ import {
   resolveDeliveryRecovery
 } from "../gigs/delivery-recovery.service.js";
 import { getCancellationPolicy } from "../gigs/cancellation-policy.service.js";
+import { MODERATION_ACTIONS, listContentReportsForAdmin, resolveContentReport } from "../safety/safety.service.js";
 
 export const adminRouter = Router();
 
@@ -237,6 +238,37 @@ adminRouter.post("/accounts/:userId/suspend", async (req, res, next) => {
   try {
     const user = await suspendAccountGlobally(String(req.params.userId), req.auth!.userId);
     res.json({ user, scope: "GLOBAL" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const moderationSchema = z
+  .object({
+    action: z.enum(MODERATION_ACTIONS),
+    note: z.string().trim().max(1000).optional()
+  })
+  .strict();
+
+adminRouter.get("/safety/reports", async (req, res, next) => {
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    res.json(await listContentReportsForAdmin(status));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/safety/reports/:reportId/resolve", validateBody(moderationSchema), async (req, res, next) => {
+  try {
+    res.json(
+      await resolveContentReport({
+        reportId: String(req.params.reportId),
+        adminId: req.auth!.userId,
+        action: req.body.action,
+        note: req.body.note
+      })
+    );
   } catch (error) {
     next(error);
   }

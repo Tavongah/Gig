@@ -137,7 +137,10 @@ async function collectNearbyOffers(input: {
     take: 500
   });
 
+  const { hiddenListingIds } = await import("../safety/safety.service.js");
+  const hiddenListings = await hiddenListingIds();
   for (const product of products) {
+    if (hiddenListings.has(product.id)) continue;
     if (!product.merchant.isActive || !product.merchant.acceptsOrders) continue;
     if (!offerEligible(product)) continue;
 

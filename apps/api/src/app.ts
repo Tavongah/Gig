@@ -30,6 +30,7 @@ import { bigieRouter } from "./modules/bigie/bigie.routes.js";
 import { countryAdminRouter } from "./modules/country/country-admin.routes.js";
 import { bigieAdminRouter } from "./modules/bigie/bigie-admin.routes.js";
 import { accountRouter } from "./modules/account/account.routes.js";
+import { safetyRouter } from "./modules/safety/safety.routes.js";
 import { raw } from "express";
 
 export function createApp(io: Server) {
@@ -145,6 +146,7 @@ export function createApp(io: Server) {
   app.use("/v1/whatsapp", createWhatsAppRouter(io));
   app.use("/v1/bigie", bigieRouter);
   app.use("/v1/account", accountRouter);
+  app.use("/v1/safety", safetyRouter);
 
   const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     const { status, body } = mapErrorToResponse(error);

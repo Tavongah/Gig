@@ -13,6 +13,7 @@ import { useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { storefrontVisitSeed } from "../../lib/storefront-home-rotate";
 import { pickMoreLikeThis, relatedSearchQuery } from "../../lib/storefront-related";
 import { ListingGallery } from "../../components/ListingGallery";
+import { ContentSafetySheet } from "../../components/ContentSafetySheet";
 import { ProductRail } from "../../components/ProductGrid";
 import type { ProductCardData } from "../../components/ProductCard";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
@@ -559,6 +560,14 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         </View>
       ) : null}
       {product.description ? <Text className="text-sm leading-5 text-label">{product.description}</Text> : null}
+      {product.productId ? (
+        <ContentSafetySheet
+          token={browse.token ?? null}
+          signedIn={!browse.isGuest}
+          onSignIn={() => navigation.navigate("MainTabs", { screen: "SignIn" })}
+          targets={[{ type: "LISTING", id: product.productId, label: "Report this listing" }]}
+        />
+      ) : null}
     </View>
   ) : detailQuery.isError ? (
     <Text className="text-base text-muted">This product is not available.</Text>

@@ -6,6 +6,8 @@ import { AppError } from "../../lib/errors.js";
 
 export async function createGigReview(gigId: string, reviewerId: string, input: CreateReviewInput) {
   const parsed = createReviewSchema.parse(input);
+  const { assertAcceptablePublicText } = await import("../safety/safety.service.js");
+  assertAcceptablePublicText(parsed.comment);
 
   const gig = await prisma.gig.findUniqueOrThrow({
     where: { id: gigId },

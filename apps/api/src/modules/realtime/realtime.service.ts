@@ -344,6 +344,8 @@ export async function persistAndBroadcastChatMessage(
       body: `Message cannot exceed ${MAX_CHAT_MESSAGE_LENGTH} characters.`
     });
   }
+  const { assertAcceptablePublicText } = await import("../safety/safety.service.js");
+  assertAcceptablePublicText(body);
 
   const senderAccount = await resolveLiveAccount(params.senderId, undefined, { ignoreSessionVersion: true });
   if (!senderAccount.ok) {
@@ -379,6 +381,9 @@ export async function persistAndBroadcastChatMessage(
   if (isWorker && (await courierApprovalFor(params.senderId)) !== "APPROVED") {
     throw new AppError("Courier access is suspended.", 403, "COURIER_SUSPENDED");
   }
+  const counterpartId = isClient ? activeWorkerId : gig.clientId;
+  const { assertDirectMessageAllowed } = await import("../safety/safety.service.js");
+  await assertDirectMessageAllowed(params.senderId, counterpartId, gig.status);
 
   const thread = await prisma.chatThread.upsert({
     where: { gigId: params.gigId },

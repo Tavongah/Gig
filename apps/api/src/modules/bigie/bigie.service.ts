@@ -291,6 +291,10 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     const data: Prisma.BigieTaskUpdateInput = {};
     if (patch.category !== undefined) data.category = patch.category;
     if (patch.otherKind !== undefined) data.otherKind = patch.otherKind;
+    const { assertAcceptablePublicText } = await import("../safety/safety.service.js");
+    for (const value of [patch.description, patch.publicDescription, patch.instructions, patch.privateInstructions, patch.handlingNotes]) {
+      if (value !== undefined) assertAcceptablePublicText(value);
+    }
     if (patch.description !== undefined) data.description = patch.description;
     if (patch.publicDescription !== undefined) data.publicDescription = patch.publicDescription;
     if (patch.instructions !== undefined) data.instructions = patch.instructions;

@@ -122,6 +122,10 @@ export async function getMerchantListingDetail(input: {
   if (!product || product.archived) {
     throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
   }
+  const { isListingHidden } = await import("../safety/safety.service.js");
+  if (await isListingHidden(product.id)) {
+    throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  }
   const catalog = product.catalogProduct;
   if (catalog && !isPublicStorefrontCatalogProduct(catalog) && !offerEligible(product)) {
     throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
@@ -174,7 +178,10 @@ export async function getMerchantListingDetail(input: {
   })
     : [];
 
+  const { hiddenListingIds } = await import("../safety/safety.service.js");
+  const hiddenListings = await hiddenListingIds();
   const visible = candidates.filter((row) => {
+    if (hiddenListings.has(row.id)) return false;
     if (!offerEligible(row)) return false;
     const cat = row.catalogProduct;
     if (cat && !isPublicStorefrontCatalogProduct(cat)) return false;

@@ -14,6 +14,7 @@ import { useRoute } from "@react-navigation/native";
 import { MAX_CHAT_MESSAGE_LENGTH } from "@gigflow/shared";
 import { api, type ChatMessage } from "../../lib/api";
 import { AppButton } from "../../components/AppButton";
+import { ContentSafetySheet } from "../../components/ContentSafetySheet";
 import { DUTS } from "../../lib/theme";
 import { showAlert } from "../../lib/confirm";
 import { useSocket } from "../../hooks/useSocket";
@@ -146,6 +147,23 @@ export function ChatScreen() {
         }}
       />
 
+      <View className="border-t border-border bg-white px-4 py-3">
+        <ContentSafetySheet
+          token={session.token}
+          signedIn
+          targets={[
+            ...messages
+              .filter((item) => item.senderId !== session.user.id)
+              .slice(-1)
+              .map((item) => ({ type: "MESSAGE" as const, id: item.id, label: "Report this message" })),
+            ...messages
+              .filter((item) => item.senderId !== session.user.id)
+              .slice(0, 1)
+              .map((item) => ({ type: "USER" as const, id: item.senderId, label: "Report this person" }))
+          ]}
+          blockUserId={messages.find((item) => item.senderId !== session.user.id)?.senderId ?? null}
+        />
+      </View>
       <View className="flex-row items-end gap-3 border-t border-border bg-card px-4 py-3">
         <TextInput
           className="max-h-28 flex-1 rounded-2xl border border-border bg-surface px-4 py-3 text-ink"

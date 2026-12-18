@@ -4,6 +4,7 @@ import { CommercePilotPanel } from "./CommercePilotPanel";
 import { DutsCatalogPanel } from "./DutsCatalogPanel";
 import { CrossBorderPanel } from "./CrossBorderPanel";
 import { CountryMarketsPanel } from "./CountryMarketsPanel";
+import { SafetyAdminPanel } from "./SafetyAdminPanel";
 import { PurchaseAdminPanel } from "./PurchaseAdminPanel";
 import { ReadinessAdminPanel } from "./ReadinessAdminPanel";
 import { FinanceAdminPanel } from "./FinanceAdminPanel";
@@ -79,7 +80,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "safety" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -554,6 +555,7 @@ export function App() {
               ["Users", "users"],
               ["Commerce", "commerce"],
               ["Markets", "markets"],
+              ["Safety", "safety"],
               ["Trips", "trips"],
               ["Purchases", "purchases"],
               ["Readiness", "readiness"],
@@ -761,6 +763,7 @@ export function App() {
         ) : null}
 
         {activeTab === "markets" ? <CountryMarketsPanel apiRequest={apiRequest} /> : null}
+        {activeTab === "safety" ? <SafetyAdminPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "trips" ? <TripAdminPanel apiRequest={apiRequest} /> : null}
         {activeTab === "purchases" ? <PurchaseAdminPanel apiRequest={apiRequest} /> : null}

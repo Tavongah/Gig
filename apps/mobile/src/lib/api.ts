@@ -897,6 +897,17 @@ export const api = {
   getGig: (gigId: string, token: string) => request<{ gig: GigDetail }>(`/gigs/${gigId}`, {}, token),
   getChatMessages: (gigId: string, token: string) =>
     request<{ messages: ChatMessage[] }>(`/gigs/${gigId}/chat`, {}, token),
+  submitContentReport: (
+    token: string,
+    payload: { targetType: "LISTING" | "MESSAGE" | "USER"; targetId: string; category: string; details?: string }
+  ) =>
+    request<{ report: { id: string; status: string }; message: string }>(
+      "/safety/reports",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+  blockUser: (token: string, userId: string) =>
+    request<{ blocked: boolean; userId: string }>("/safety/blocks", { method: "POST", body: JSON.stringify({ userId }) }, token),
   sendChatMessage: (gigId: string, body: string, token: string) =>
     request<{ message: ChatMessage }>(
       `/gigs/${gigId}/chat`,

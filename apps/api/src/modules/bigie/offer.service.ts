@@ -623,6 +623,8 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (task.customerId === helperId) {
         throw new AppError("You can't offer on your own request.", 403, "SELF_OFFER");
       }
+      const { assertBigieOfferAllowed } = await import("../safety/safety.service.js");
+      await assertBigieOfferAllowed(task.customerId, helperId);
       if (task.status !== "OPEN_FOR_OFFERS") {
         throw new AppError("This request is no longer open for offers.", 409, "TASK_NOT_OPEN");
       }

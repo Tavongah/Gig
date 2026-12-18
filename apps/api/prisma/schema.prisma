@@ -301,6 +301,10 @@ model User {
   deliveryRecoveries       DeliveryRecovery[] @relation("DeliveryRecoveryCourier")
   shoppingCart             ShoppingCart?
   outboxEvents             OutboxEvent[]
+  contentReportsFiled      ContentReport[] @relation("ContentReportReporter")
+  contentReportsReviewed   ContentReport[] @relation("ContentReportReviewer")
+  blocksGiven              UserBlock[]     @relation("BlocksGiven")
+  blocksReceived           UserBlock[]     @relation("BlocksReceived")
 }
 
 model DevicePushToken {
@@ -823,6 +827,42 @@ model AuditLog {
   createdAt DateTime @default(now())
 }
 
+/// A customer report of a listing, message, or user. The reporter is visible to admins only.
+model ContentReport {
+  id             String    @id @default(uuid())
+  reporterId     String
+  reporter       User      @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  /// LISTING, MESSAGE, or USER.
+  targetType     String
+  targetId       String
+  category       String
+  details        String?
+  /// OPEN, ACTIONED, or DISMISSED.
+  status         String    @default("OPEN")
+  createdAt      DateTime  @default(now())
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?     @relation("ContentReportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  resolutionNote String?
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([reporterId])
+}
+
+/// One user does not want future direct contact from another. Historical messages and orders stay.
+model UserBlock {
+  id            String   @id @default(uuid())
+  blockerId     String
+  blockedUserId String
+  blocker       User     @relation("BlocksGiven", fields: [blockerId], references: [id], onDelete: Restrict)
+  blocked       User     @relation("BlocksReceived", fields: [blockedUserId], references: [id], onDelete: Restrict)
+  createdAt     DateTime @default(now())
+
+  @@unique([blockerId, blockedUserId])
+  @@index([blockedUserId])
+}
+
 // ─── Stage 4: WhatsApp shopping marketplace ─────────────────────────────────
 
 enum MerchantCategory {
@@ -1108,6 +1148,8 @@ model Product {
   imageUrl         String?
   searchAliases    String[]        @default([])
   archived         Boolean         @default(false)
+  /// Hidden from the storefront by moderation. Orders that already reference the row stay.
+  moderationHidden Boolean         @default(false)
   /** Seller gallery. imageUrl stays the primary mirror for older clients. */
   images           ProductImage[]
   /** Optional color/size options. Missing rows mean a simple product. */
