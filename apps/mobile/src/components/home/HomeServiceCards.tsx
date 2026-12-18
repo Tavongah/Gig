@@ -16,7 +16,7 @@ type Card = {
 
 function PhotoCard({ card, width, height }: { card: Card; width: number; height?: number }) {
   const compactWide = Boolean(card.wide && width < 520);
-  const tight = !card.wide && width < 260;
+  const tight = !card.wide && width < 200;
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
@@ -28,7 +28,7 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
       style={({ pressed }) => ({
         width,
         height,
-        minHeight: height ?? (card.wide ? (compactWide ? 176 : 188) : tight ? 136 : 156),
+        minHeight: height ?? (card.wide ? (compactWide ? 176 : 188) : tight ? 132 : 156),
         borderRadius: 22,
         overflow: "hidden",
         backgroundColor: card.background,
@@ -40,30 +40,30 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         transform: hovered && Platform.OS === "web" && !pressed ? [{ translateY: -2 }] : undefined
       })}
     >
-      <View style={{ flex: 1, paddingLeft: 16, paddingRight: 8, paddingVertical: height && height < 160 ? 10 : 14, minWidth: 0 }}>
+      <View style={{ flex: 1, paddingLeft: tight ? 8 : 16, paddingRight: tight ? 4 : 8, paddingVertical: tight ? 8 : height && height < 160 ? 10 : 14, minWidth: 0 }}>
         {card.eyebrow ? (
           <Text numberOfLines={1} style={{ color: HOME_PURPLE, fontSize: 12, fontWeight: "800", marginBottom: 4 }}>
             {card.eyebrow}
           </Text>
         ) : null}
         <Text
-          numberOfLines={card.wide ? 4 : 3}
+          numberOfLines={card.wide ? 4 : tight ? 3 : 3}
           style={{
             color: "#1A1028",
-            fontSize: card.wide ? (compactWide ? 22 : 26) : tight ? 15 : 16,
-            lineHeight: card.wide ? (compactWide ? 28 : 32) : tight ? 19 : 21,
+            fontSize: card.wide ? (compactWide ? 22 : 26) : tight ? 12 : 16,
+            lineHeight: card.wide ? (compactWide ? 28 : 32) : tight ? 15 : 21,
             fontWeight: "800"
           }}
         >
           {card.title}
         </Text>
         <Text
-          numberOfLines={3}
+          numberOfLines={tight ? 3 : 3}
           style={{
-            marginTop: 6,
+            marginTop: tight ? 4 : 6,
             color: HOME_PURPLE,
-            fontSize: 14,
-            lineHeight: 18,
+            fontSize: tight ? 10 : 14,
+            lineHeight: tight ? 13 : 18,
             fontWeight: "700",
             ...(Platform.OS === "web" ? ({ whiteSpace: "normal" } as object) : {})
           }}
@@ -73,9 +73,9 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
       </View>
       <View
         style={{
-          width: card.wide ? (compactWide ? "38%" : "40%") : tight ? "34%" : "40%",
+          width: card.wide ? (compactWide ? "38%" : "40%") : tight ? 46 : "40%",
           alignSelf: "stretch",
-          margin: 10,
+          margin: tight ? 6 : 10,
           borderRadius: 16,
           overflow: "hidden",
           backgroundColor: "rgba(255,255,255,0.4)"
@@ -106,10 +106,11 @@ export function HomeServiceCards({
   cardHeight?: number;
   featureHeight?: number;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [rowWidth, setRowWidth] = useState(0);
-  const columns = mode === "grid" ? 2 : width >= 560 ? 2 : 1;
-  const gap = 12;
+  const singleColumn = mode !== "grid" && (width < 300 || fontScale >= 1.4);
+  const columns = singleColumn ? 1 : 2;
+  const gap = !singleColumn && width < 430 ? 8 : 12;
   const cardWidth = rowWidth
     ? columns === 1
       ? rowWidth
