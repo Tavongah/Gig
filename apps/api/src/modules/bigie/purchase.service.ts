@@ -98,6 +98,8 @@ async function audit(actorId: string, action: string, purchaseId: string, metada
 }
 
 export async function createPurchase(customerId: string, input: BigiePurchaseCreateInput) {
+  const { assertBuyAndDeliverIntakeOpen } = await import("./commercial-activation.service.js");
+  await assertBuyAndDeliverIntakeOpen();
   const task = await prisma.bigieTask.findUnique({ where: { id: input.taskId } });
   if (!task || task.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
   if (task.category !== "PICKUP" && task.category !== "DROPOFF") {

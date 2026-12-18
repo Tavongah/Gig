@@ -13,7 +13,7 @@ Homepage presentation remains frozen at `3516adb69c97da435db303d91240b84dc6f4dbd
 - Local and city-to-city EcoCash USD through the existing ZB Smile&Pay provider.
 - International Stripe Checkout, still gated by `BIGIE_INTERNATIONAL_CHECKOUT=enabled` and `BIGIE_INTERNATIONAL_CHECKOUT_LIVE=armed`.
 - Manual settlement of EcoCash and Stripe payments. No automated payout.
-- Buy & Deliver process already implemented, with production intake still closed.
+- Buy & Deliver process already implemented, with production intake still closed behind owner approval and administrator activation.
 
 ## Migration manifest
 
@@ -57,7 +57,7 @@ ZB callback documentation includes `merchantFee` and `clientFee`. DUTS still mar
 
 ## Buy & Deliver activation procedure
 
-Production intake stays closed. `buyAndDeliverRequests` remains `false`. The request screen still blocks **Buy this for me**.
+Production intake stays closed. `buyAndDeliverRequests` remains `false` until `BIGIE_BUY_AND_DELIVER_INTAKE=authorized` and an administrator opens intake. The request screen still blocks **Buy this for me** while intake is closed.
 
 Customers can already describe products that are not listed on DUTS through **Find items that are not listed**. That path is collection or a find request. It does not authorize a Bigie to spend money.
 
@@ -67,8 +67,8 @@ When launch approval is given, activate in this order and stop if any step fails
 2. Confirm admin funding verification, purchase authorization, receipt recording, manual reimbursement, and unused-fund refund.
 3. Confirm an unfunded purchase cannot be executed or receipted.
 4. Confirm cash and electronic collection cannot both succeed for the same fee.
-5. Enable `buyAndDeliverRequests` only after that confirmation.
-6. Open **Buy this for me** so the customer can describe the products.
+5. Set `BIGIE_BUY_AND_DELIVER_INTAKE=authorized` only after that confirmation and owner approval.
+6. An administrator opens intake from Buy & Deliver. **Buy this for me** then accepts a product request.
 7. Keep the existing sequence: customer describes products; Bigie submits an offer; customer accepts the agreed delivery fee; product budget is funded separately; administrator verifies funding and authorizes the purchase; Bigie purchases; receipt is recorded; delivery is completed; DUTS manually reimburses and settles the Bigie; unused funds are refunded.
 8. Use EcoCash for local services and Stripe for international services only where the corridor is approved.
 9. Do not enable automated payouts.

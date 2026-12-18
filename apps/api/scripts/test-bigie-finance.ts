@@ -391,6 +391,8 @@ async function main() {
         customerOfferCents: 400
       })
     });
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const purchase = await call("/v1/bigie/purchases", {
       method: "POST",
       headers: customerHeader,
@@ -440,6 +442,11 @@ async function main() {
     else process.env.BIGIE_PILOT_USER_IDS = previousPilot;
     if (server) await new Promise<void>((resolveClose) => server!.close(() => resolveClose()));
     const { prisma } = await import("../src/config/prisma.js");
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: emails.find((email) => email.includes("admin")) ?? "" }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);
     if (ids.length) {

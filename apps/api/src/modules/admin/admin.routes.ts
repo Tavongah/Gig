@@ -539,6 +539,31 @@ adminRouter.get("/trips", async (_req, res, next) => {
   }
 });
 
+const commercialActivationSchema = z
+  .object({
+    enabled: z.boolean(),
+    ownerApproval: z.literal("authorized").optional()
+  })
+  .strict();
+
+adminRouter.get("/commercial-activation", async (_req, res, next) => {
+  try {
+    const { commercialActivationStatus } = await import("../bigie/commercial-activation.service.js");
+    res.json(await commercialActivationStatus());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/commercial-activation/buy-and-deliver", validateBody(commercialActivationSchema), async (req, res, next) => {
+  try {
+    const { setBuyAndDeliverIntake } = await import("../bigie/commercial-activation.service.js");
+    res.json(await setBuyAndDeliverIntake(req.auth!.userId, req.body));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/purchases", async (_req, res, next) => {
   try {
     const { listPurchasesForAdmin } = await import("../bigie/purchase.service.js");

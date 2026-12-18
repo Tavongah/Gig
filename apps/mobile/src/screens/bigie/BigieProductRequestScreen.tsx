@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents } from "@gigflow/shared";
@@ -10,7 +10,7 @@ import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieProductRequest">;
-type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST";
+type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST" | "BUY_AND_DELIVER";
 type PlaceKind = "HOME" | "MEETING_POINT";
 type SizeChoice = "UNSURE" | "SMALL" | "MEDIUM" | "LARGE";
 
@@ -48,6 +48,15 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string } | null>(null);
   const [buyBlocked, setBuyBlocked] = useState(false);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [productBudget, setProductBudget] = useState("");
+
+  useEffect(() => {
+    if (!session) return;
+    void api.bigieMarkets(session.token).then((markets) => {
+      setBuyOpen(markets.serviceAvailability?.buyAndDeliverRequests === true);
+    }).catch(() => setBuyOpen(false));
+  }, [session]);
 
   const pickupCode = pickupCountry.trim().toUpperCase();
   const dropCode = dropCountry.trim().toUpperCase();
@@ -81,6 +90,11 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
     if (pickupCode.length !== 2 || dropCode.length !== 2) {
       setError("Enter the pickup country and the destination country.");
+      return;
+    }
+    const estimatedProductAmountMinor = buyOpen && kind === "BUY_AND_DELIVER" ? parseBigieUsdToCents(productBudget) : null;
+    if (buyOpen && kind === "BUY_AND_DELIVER" && (estimatedProductAmountMinor == null || estimatedProductAmountMinor < 1)) {
+      setError("Enter the estimated product amount in US dollars.");
       return;
     }
     const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
@@ -132,6 +146,17 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         }
       });
       const confirmed = await api.bigieConfirmTask(session.token, draft.task.id);
+      if (kind === "BUY_AND_DELIVER" && estimatedProductAmountMinor != null) {
+        await api.bigieCreatePurchase(session.token, {
+          taskId: confirmed.task.id,
+          productDescription: summary,
+          quantity: count,
+          shopName: shop.trim() || null,
+          referenceNote: note.trim() || null,
+          estimatedProductAmountMinor,
+          currency: "USD"
+        });
+      }
       setDone({
         id: confirmed.task.id,
         pickupPin: confirmed.secrets?.pickupPin ?? "",
@@ -178,13 +203,27 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
               ? "Local"
               : "Add both cities to classify the delivery."}
       </Text>
-      <Choice label="Collect items I already paid for" selected={kind === "PRODUCT_COLLECTION"} onPress={() => { setKind("PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
-      <Choice label="Find items that are not listed" selected={kind === "CUSTOM_PRODUCT_REQUEST"} onPress={() => { setKind("CUSTOM_PRODUCT_REQUEST"); setBuyBlocked(false); }} />
-      <Choice label="Buy this for me" selected={buyBlocked} onPress={() => setBuyBlocked(true)} />
+      <Choice label="Collect items I already paid for" selected={kind === "PRODUCT_COLLECTION" && !buyBlocked} onPress={() => { setKind("PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
+      <Choice label="Find items that are not listed" selected={kind === "CUSTOM_PRODUCT_REQUEST" && !buyBlocked} onPress={() => { setKind("CUSTOM_PRODUCT_REQUEST"); setBuyBlocked(false); }} />
+      <Choice
+        label="Buy this for me"
+        selected={buyOpen ? kind === "BUY_AND_DELIVER" : buyBlocked}
+        onPress={() => {
+          if (!buyOpen) {
+            setBuyBlocked(true);
+            return;
+          }
+          setKind("BUY_AND_DELIVER");
+          setBuyBlocked(false);
+        }}
+      />
       {buyBlocked ? (
         <Text className="text-sm leading-5 text-ink">
           Purchasing stays unavailable. DUTS has no approved merchant payout and no funded reimbursement, so a Bigie is not asked to spend their own money. Choose collection or a find request instead.
         </Text>
+      ) : null}
+      {buyOpen && kind === "BUY_AND_DELIVER" ? (
+        <Field label="Estimated product amount" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
       ) : null}
       <Field label="Products" value={items} onChangeText={setItems} placeholder="Rice, cooking oil, or a grocery list" />
       <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />

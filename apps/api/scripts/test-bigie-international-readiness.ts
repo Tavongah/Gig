@@ -8,6 +8,7 @@ import "./local-regression-isolate.js";
 import { assertLocalRegressionDatabase, closeLocalTestResources } from "./local-regression-guard.js";
 import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,10 @@ process.env.NODE_ENV = "test";
 process.env.BIGIE_ENABLED = "true";
 process.env.BIGIE_STRIPE_NETWORK = "";
 process.env.BIGIE_STRIPE_CHARGES = "";
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
@@ -146,6 +151,8 @@ async function main() {
     assert.equal((domesticDeclaration.body?.declaration as Json).legallyCleared, false);
     check("domestic send and deliver does not require customs fields");
 
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const purchase = await call("/v1/bigie/purchases", {
       method: "POST",
       headers: customerHeader,
@@ -504,6 +511,11 @@ async function main() {
     else process.env.BIGIE_PILOT_USER_IDS = previousPilot;
     if (server) await new Promise<void>((resolveClose) => server!.close(() => resolveClose()));
     const { prisma } = await import("../src/config/prisma.js");
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: emails.find((email) => email.includes("admin")) ?? "" }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);
     if (ids.length) {

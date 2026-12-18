@@ -193,7 +193,7 @@ export async function bigieMarketView(userId: string) {
     serviceAvailability: {
       localSendAndDeliver: available,
       cashToAssignedBigie: available,
-      buyAndDeliverRequests: false,
+      buyAndDeliverRequests: await (await import("../bigie/commercial-activation.service.js")).buyAndDeliverIntakeOpen(),
       publishedTripPayment: false,
       internationalSendAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,
       internationalBuyAndDeliver: INTERNATIONAL_BOOKING_AVAILABLE,

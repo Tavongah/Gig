@@ -569,6 +569,8 @@ async function main() {
     assert.equal((await prisma.bigieTask.findUniqueOrThrow({ where: { id: historical.id } })).category, "ERRAND");
     check("historical deliveries stay readable without a cash debt");
 
+    const { openBuyAndDeliverIntakeForIsolatedTest, closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const buyDraft = await call("/v1/bigie/drafts", { method: "POST", headers: customerHeader, body: JSON.stringify({ idempotencyKey: `phase8b1-buy-${Date.now()}` }) });
     const buyTaskId = String((buyDraft.body?.task as Json).id);
     const buyPatched = await call(`/v1/bigie/tasks/${buyTaskId}`, { method: "PATCH", headers: customerHeader, body: JSON.stringify(deliveryBody({ customerOfferCents: 400 })) });
@@ -633,6 +635,7 @@ async function main() {
     });
     assert.equal(trip.status, 409);
     assert.equal(trip.body?.code, "CORRIDOR_NOT_APPROVED");
+    await closeBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const markets = await call("/v1/bigie/markets", { headers: customerHeader });
     assert.equal((markets.body?.serviceAvailability as Json).electronicBigiePayment, true);
     assert.equal((markets.body?.serviceAvailability as Json).buyAndDeliverRequests, false);
@@ -649,6 +652,11 @@ async function main() {
     else process.env.BIGIE_PILOT_USER_IDS = previousPilot;
     if (server) await new Promise<void>((resolveClose) => server!.close(() => resolveClose()));
     const { prisma } = await import("../src/config/prisma.js");
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: emails.find((email) => email.includes("admin")) ?? "" }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);
     if (ids.length) {

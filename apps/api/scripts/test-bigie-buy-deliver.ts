@@ -182,6 +182,8 @@ async function main() {
     const strangerHeader = authHeader(stranger.id);
     const adminHeader = authHeader(admin.id, ["ADMIN"]);
     const travellerHeader = authHeader(traveller.id);
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(admin.id);
 
     async function openTask(header: Record<string, string>, idempotencyKey: string, destinationCountry = "ZW") {
       const created = await call("/v1/bigie/drafts", { method: "POST", headers: header, body: JSON.stringify({ idempotencyKey }) });
@@ -678,6 +680,11 @@ async function main() {
     if (previousPilot === undefined) delete process.env.BIGIE_PILOT_USER_IDS;
     else process.env.BIGIE_PILOT_USER_IDS = previousPilot;
     const { prisma } = await import("../src/config/prisma.js");
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: "phase5-buy-admin@example.com" }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);
     if (ids.length) {

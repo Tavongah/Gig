@@ -154,6 +154,12 @@ async function main() {
     await prisma.bigieTask.update({ where: { id: draft.id }, data: { deliveryArrangement: "HOME" } });
     check("a Bigie agreement is kept, and a changed arrangement cannot be accepted");
 
+    const intakeAdmin = await prisma.user.create({
+      data: { email: `req-admin-${stamp}@example.com`, fullName: "Request Admin", roles: ["ADMIN"], defaultRole: "ADMIN", accountStatus: "ACTIVE", country: "ZW" }
+    });
+    emails.push(intakeAdmin.email);
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id);
     const purchase = await createPurchase(customer.id, {
       taskId: draft.id,
       productDescription: "2kg rice",
@@ -222,6 +228,11 @@ async function main() {
     );
     check("a customer cannot accept a fee that the commission rule rejects");
   } finally {
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: `req-admin-${stamp}@example.com` }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     if (policyId) await prisma.bigieCommissionPolicy.delete({ where: { id: policyId } }).catch(() => undefined);
     const people = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = people.map((person) => person.id);

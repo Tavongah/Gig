@@ -360,7 +360,13 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     if (patch.declaredValueCents !== undefined) data.declaredValueCents = patch.declaredValueCents;
     if (patch.crossBorderAcknowledged !== undefined) data.crossBorderAcknowledged = patch.crossBorderAcknowledged;
     if (patch.fragile !== undefined) data.fragile = patch.fragile;
-    if (patch.requestKind !== undefined) data.requestKind = patch.requestKind;
+    if (patch.requestKind !== undefined) {
+      if (patch.requestKind === "BUY_AND_DELIVER") {
+        const { assertBuyAndDeliverIntakeOpen } = await import("./commercial-activation.service.js");
+        await assertBuyAndDeliverIntakeOpen();
+      }
+      data.requestKind = patch.requestKind;
+    }
     if (patch.pickupArrangement !== undefined) data.pickupArrangement = patch.pickupArrangement;
     if (patch.deliveryArrangement !== undefined) data.deliveryArrangement = patch.deliveryArrangement;
     if (patch.timingMode !== undefined || patch.scheduledStart !== undefined || patch.scheduledEnd !== undefined) {
@@ -445,6 +451,10 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     }
     if (task.status !== "DRAFT") {
       throw new AppError("This request can no longer be confirmed.", 409, "INVALID_STATUS_TRANSITION");
+    }
+    if (task.requestKind === "BUY_AND_DELIVER") {
+      const { assertBuyAndDeliverIntakeOpen } = await import("./commercial-activation.service.js");
+      await assertBuyAndDeliverIntakeOpen();
     }
 
     const verdict = validateBigieConfirm({

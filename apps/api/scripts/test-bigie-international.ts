@@ -307,6 +307,12 @@ async function main() {
     assert.equal(crowdedIds.includes(second.taskId), false);
     check("acceptance reserves the journey capacity and a second parcel does not fit");
 
+    const intakeAdmin = await prisma.user.create({
+      data: { email: `intl-admin-${stamp}@example.com`, fullName: "Intl Admin", roles: ["ADMIN"], defaultRole: "ADMIN", accountStatus: "ACTIVE", country: "ZW" }
+    });
+    emails.push(intakeAdmin.email);
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id);
     const purchase = await call("/v1/bigie/purchases", {
       method: "POST",
       headers: customerHeader,
@@ -326,6 +332,11 @@ async function main() {
     console.log(`\n${passed.length} checks passed`);
   } finally {
     const { prisma } = await import("../src/config/prisma.js");
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: `intl-admin-${stamp}@example.com` }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "GB" } }).catch(() => undefined);
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((user) => user.id);

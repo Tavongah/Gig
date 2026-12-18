@@ -91,6 +91,8 @@ async function main() {
       destination: { label: "Belvedere", area: "Belvedere", city: "Harare", country: "ZW" }
     });
     await confirmBigieTask(customer.id, draft.id);
+    const { openBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+    await openBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const created = await createPurchase(customer.id, {
       taskId: draft.id,
       productDescription: "2kg rice",
@@ -146,6 +148,11 @@ async function main() {
     assert.equal(await prisma.payment.count({ where: { stripePaymentIntentId: `BANK-OUT-${stamp}` } }), 0);
     check("an administrator records funding, authorization, reimbursement, and the unused refund");
   } finally {
+    const intakeAdmin = await prisma.user.findUnique({ where: { email: emails.find((email) => email.includes("admin")) ?? "" }, select: { id: true } });
+    if (intakeAdmin) {
+      const { closeBuyAndDeliverIntakeForIsolatedTest } = await import("../src/modules/bigie/commercial-activation.service.js");
+      await closeBuyAndDeliverIntakeForIsolatedTest(intakeAdmin.id).catch(() => undefined);
+    }
     const people = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = people.map((person) => person.id);
     if (ids.length) await prisma.user.deleteMany({ where: { id: { in: ids } } }).catch(() => undefined);

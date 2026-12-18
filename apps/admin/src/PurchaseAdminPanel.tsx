@@ -78,6 +78,7 @@ function PurchaseActions({ apiRequest, purchase }: { apiRequest: ApiRequest; pur
 }
 
 export function PurchaseAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
+  const queryClient = useQueryClient();
   const purchasesQuery = useQuery({
     queryKey: ["admin-purchases"],
     queryFn: () => apiRequest<{ purchases: PurchaseRow[] }>("/admin/purchases")
@@ -88,6 +89,26 @@ export function PurchaseAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   });
   const purchases = purchasesQuery.data?.purchases ?? [];
   const events = eventsQuery.data?.events ?? [];
+  const activation = useQuery({
+    queryKey: ["admin-commercial-activation"],
+    queryFn: () =>
+      apiRequest<{
+        buyAndDeliver: {
+          ownerApproved: boolean;
+          adminEnabled: boolean;
+          intakeOpen: boolean;
+          ready: boolean;
+        };
+      }>("/admin/commercial-activation")
+  });
+  const setIntake = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiRequest("/admin/commercial-activation/buy-and-deliver", {
+        method: "POST",
+        body: JSON.stringify(enabled ? { enabled: true, ownerApproval: "authorized" } : { enabled: false })
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin-commercial-activation"] })
+  });
 
   return (
     <section>
@@ -95,7 +116,20 @@ export function PurchaseAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       <p>
         Record an external payment reference only after the money has actually moved. These actions do not charge a card.
         Purchasing stays blocked until funding is verified and the purchase is separately authorized. Disputes stay in Operations.
+        Request intake stays closed until the owner authorizes it and an administrator opens it.
       </p>
+      <p>
+        Intake {activation.data?.buyAndDeliver.intakeOpen ? "open" : "closed"} · owner approval{" "}
+        {activation.data?.buyAndDeliver.ownerApproved ? "present" : "absent"} · configuration{" "}
+        {activation.data?.buyAndDeliver.ready ? "ready" : "not ready"}
+      </p>
+      <button type="button" disabled={setIntake.isPending || !activation.data?.buyAndDeliver.ready} onClick={() => setIntake.mutate(true)}>
+        Open Buy & Deliver intake
+      </button>
+      <button type="button" disabled={setIntake.isPending} onClick={() => setIntake.mutate(false)}>
+        Close Buy & Deliver intake
+      </button>
+      {setIntake.error ? <p>{(setIntake.error as Error).message}</p> : null}
       {purchasesQuery.isLoading ? <p>Loading purchases…</p> : null}
       {purchasesQuery.error ? <p>Purchases could not be loaded.</p> : null}
       <table>

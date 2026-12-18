@@ -21,6 +21,7 @@ async function main() {
     "../src/modules/bigie/provider-authorization.service.js"
   );
   const { activatePolicy } = await import("../src/modules/bigie/finance.service.js");
+  const { buyAndDeliverIntakeOpen } = await import("../src/modules/bigie/commercial-activation.service.js");
 
   assert.equal(testOnlyFinancialEffectsPermitted(), false);
   await prisma.user.deleteMany({ where: { email } }).catch(() => undefined);
@@ -52,7 +53,8 @@ async function main() {
     assert.equal(error.code, "COMMISSION_ACTIVATION_LOCKED");
     return true;
   });
-  console.log("PASS production refuses mock charges and commission activation");
+  assert.equal(await buyAndDeliverIntakeOpen(), false);
+  console.log("PASS production refuses mock charges, commission activation, and Buy & Deliver intake");
 
   process.env.NODE_ENV = "test";
   assert.equal(testOnlyFinancialEffectsPermitted(), true);
