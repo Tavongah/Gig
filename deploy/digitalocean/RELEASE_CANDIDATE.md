@@ -55,6 +55,20 @@ A settlement reference can be recorded only once. A paid EcoCash or Stripe deliv
 
 ZB callback documentation includes `merchantFee` and `clientFee`. DUTS still marks a payment paid only after the official status check. Until a verified fee is stored, the admin list shows the provider fee as unavailable.
 
+## Commission activation procedure
+
+Commission policy activation stays closed. Saving a draft does not activate it. `liveChargeEnabled` remains false and payouts stay manual.
+
+When launch approval is given:
+
+1. Save the approved commission policy draft.
+2. Set `BIGIE_COMMISSION_ACTIVATION=authorized` only after owner approval.
+3. An administrator opens commission activation from Finance.
+4. An administrator activates the approved policy.
+5. Keep automated payouts and live commission charges closed.
+
+Do not perform steps 2 to 4 without explicit approval.
+
 ## Buy & Deliver activation procedure
 
 Production intake stays closed. `buyAndDeliverRequests` remains `false` until `BIGIE_BUY_AND_DELIVER_INTAKE=authorized` and an administrator opens intake. The request screen still blocks **Buy this for me** while intake is closed.

@@ -120,7 +120,8 @@ export async function createDraftPolicy(adminId: string, input: BigieCommissionP
 }
 
 export async function activatePolicy(adminId: string, policyId: string) {
-  if (process.env.NODE_ENV !== "test") {
+  const { commissionActivationOpen } = await import("./commercial-activation.service.js");
+  if (!(await commissionActivationOpen())) {
     throw new AppError("Commission activation is locked until the business authorizes it.", 409, "COMMISSION_ACTIVATION_LOCKED");
   }
   const policy = await prisma.bigieCommissionPolicy.findUnique({ where: { id: policyId } });
@@ -138,7 +139,9 @@ export async function activatePolicy(adminId: string, policyId: string) {
 
 export async function listPoliciesForAdmin() {
   const policies = await prisma.bigieCommissionPolicy.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
-  return { policies: policies.map(presentPolicy), liveChargeEnabled: false, payoutExecuted };
+  const { commercialActivationStatus } = await import("./commercial-activation.service.js");
+  const activation = await commercialActivationStatus();
+  return { policies: policies.map(presentPolicy), liveChargeEnabled: false, payoutExecuted, activation: activation.commission };
 }
 
 export async function quoteCommission(input: BigieCommissionQuoteInput) {

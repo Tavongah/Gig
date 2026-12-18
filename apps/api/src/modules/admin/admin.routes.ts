@@ -564,6 +564,15 @@ adminRouter.post("/commercial-activation/buy-and-deliver", validateBody(commerci
   }
 });
 
+adminRouter.post("/commercial-activation/commission", validateBody(commercialActivationSchema), async (req, res, next) => {
+  try {
+    const { setCommissionActivation } = await import("../bigie/commercial-activation.service.js");
+    res.json(await setCommissionActivation(req.auth!.userId, req.body));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/purchases", async (_req, res, next) => {
   try {
     const { listPurchasesForAdmin } = await import("../bigie/purchase.service.js");

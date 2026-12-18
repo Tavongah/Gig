@@ -228,7 +228,23 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
   const [minimumMinor, setMinimumMinor] = useState("50");
   const policies = useQuery({
     queryKey: ["admin-commission-policies"],
-    queryFn: () => apiRequest<{ policies: PolicyRow[] }>("/admin/commission-policies")
+    queryFn: () =>
+      apiRequest<{
+        policies: PolicyRow[];
+        activation?: { ownerApproved: boolean; adminEnabled: boolean; activationOpen: boolean; ready: boolean };
+      }>("/admin/commission-policies")
+  });
+  const setCommission = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiRequest("/admin/commercial-activation/commission", {
+        method: "POST",
+        body: JSON.stringify(enabled ? { enabled: true, ownerApproval: "authorized" } : { enabled: false })
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin-commission-policies"] })
+  });
+  const activatePolicy = useMutation({
+    mutationFn: (policyId: string) => apiRequest(`/admin/commission-policies/${policyId}/activate`, { method: "POST" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin-commission-policies"] })
   });
   const snapshots = useQuery({
     queryKey: ["admin-financial-snapshots"],
@@ -264,7 +280,7 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       <h2>Pricing and earnings</h2>
       <p>
         The proposed draft is 20 percent of the agreed delivery fee, with a 50 cent minimum. Saving a draft does not activate it.
-        Activation stays locked. Outstanding commission is not money DUTS has received. Product reimbursement is recorded on Buy & Deliver, not in this commission total.
+        Commission activation stays closed until the owner authorizes it and an administrator opens it. Outstanding commission is not money DUTS has received. Product reimbursement is recorded on Buy & Deliver, not in this commission total.
       </p>
       <form
         onSubmit={(event) => {
@@ -286,11 +302,28 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
         </label>
         <button type="submit">Save draft policy</button>
       </form>
+      <p>
+        Activation {policies.data?.activation?.activationOpen ? "open" : "closed"} · owner approval{" "}
+        {policies.data?.activation?.ownerApproved ? "present" : "absent"} · configuration {policies.data?.activation?.ready ? "ready" : "not ready"}
+      </p>
+      <button type="button" disabled={setCommission.isPending || !policies.data?.activation?.ready} onClick={() => setCommission.mutate(true)}>
+        Open commission activation
+      </button>
+      <button type="button" disabled={setCommission.isPending} onClick={() => setCommission.mutate(false)}>
+        Close commission activation
+      </button>
+      {setCommission.error ? <p>{(setCommission.error as Error).message}</p> : null}
+      {activatePolicy.error ? <p>{(activatePolicy.error as Error).message}</p> : null}
       <h3>Policies</h3>
       <ul>
         {(policies.data?.policies ?? []).map((row) => (
           <li key={row.id}>
             {row.service} · v{row.version} · {row.status} · {row.percentageBps} bps · minimum {row.minimumMinor ?? "none"} {row.currency} · live charge {String(row.liveChargeEnabled)}
+            {row.status === "DRAFT" ? (
+              <button type="button" disabled={activatePolicy.isPending || !policies.data?.activation?.activationOpen} onClick={() => activatePolicy.mutate(row.id)}>
+                Activate policy
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
 /**
- * Default-off Buy & Deliver intake.
+ * Default-off Buy & Deliver intake and commission activation.
  * Run: npx tsx scripts/test-commercial-activation.ts
  */
 import "./local-regression-isolate.js";
@@ -15,6 +15,7 @@ import type { AddressInfo } from "node:net";
 process.env.NODE_ENV = "development";
 process.env.BIGIE_ENABLED = "true";
 delete process.env.BIGIE_BUY_AND_DELIVER_INTAKE;
+delete process.env.BIGIE_COMMISSION_ACTIVATION;
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
@@ -37,10 +38,12 @@ async function main() {
   const { adminRouter } = await import("../src/modules/admin/admin.routes.js");
   const { bigieRouter } = await import("../src/modules/bigie/bigie.routes.js");
   const { createPurchase } = await import("../src/modules/bigie/purchase.service.js");
+  const { activatePolicy, createDraftPolicy } = await import("../src/modules/bigie/finance.service.js");
   const { AppError } = await import("../src/lib/errors.js");
 
   let server: Server | undefined;
   const emails = ["activation-customer@example.com", "activation-admin@example.com"];
+  let policyId = "";
 
   try {
     const app = express();
@@ -124,9 +127,56 @@ async function main() {
     assert.equal(((closed.body?.buyAndDeliver as Json).intakeOpen), false);
     check("an administrator can open and close Buy & Deliver intake");
 
+    const draft = await createDraftPolicy(admin.id, {
+      service: "SEND_AND_DELIVER",
+      basis: "PERCENTAGE_WITH_MINIMUM",
+      currency: "usd",
+      percentageBps: 2000,
+      fixedMinor: 0,
+      minimumMinor: 50,
+      version: 91001,
+      effectiveFrom: new Date(Date.now() - 60_000).toISOString()
+    });
+    policyId = draft.policy.id;
+    await assert.rejects(
+      () => activatePolicy(admin.id, policyId),
+      (error: unknown) => error instanceof AppError && error.code === "COMMISSION_ACTIVATION_LOCKED"
+    );
+    const commissionNoOwner = await call("/v1/admin/commercial-activation/commission", {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ enabled: true, ownerApproval: "authorized" })
+    });
+    assert.equal(commissionNoOwner.body?.code, "OWNER_APPROVAL_REQUIRED");
+    check("commission policy activation stays locked by default");
+
+    process.env.BIGIE_COMMISSION_ACTIVATION = "authorized";
+    const commissionOpen = await call("/v1/admin/commercial-activation/commission", {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ enabled: true, ownerApproval: "authorized" })
+    });
+    assert.equal(commissionOpen.status, 200, JSON.stringify(commissionOpen.body));
+    const activated = await activatePolicy(admin.id, policyId);
+    assert.equal(activated.policy.status, "ACTIVE");
+    assert.equal(activated.policy.liveChargeEnabled, false);
+    const commissionClosed = await call("/v1/admin/commercial-activation/commission", {
+      method: "POST",
+      headers: adminHeader,
+      body: JSON.stringify({ enabled: false })
+    });
+    assert.equal(((commissionClosed.body?.commission as Json).activationOpen), false);
+    await assert.rejects(
+      () => activatePolicy(admin.id, policyId),
+      (error: unknown) => error instanceof AppError && error.code === "COMMISSION_ACTIVATION_LOCKED"
+    );
+    check("an administrator can open commission activation and later close it");
+
     console.log(JSON.stringify({ ok: true, passed: passed.length }));
   } finally {
     delete process.env.BIGIE_BUY_AND_DELIVER_INTAKE;
+    delete process.env.BIGIE_COMMISSION_ACTIVATION;
+    if (policyId) await prisma.bigieCommissionPolicy.delete({ where: { id: policyId } }).catch(() => undefined);
     await prisma.auditLog.deleteMany({ where: { entity: "CommercialActivation", entityId: "default" } });
     await prisma.user.deleteMany({ where: { email: { in: emails } } }).catch(() => undefined);
     if (server) await new Promise<void>((resolveClose) => server!.close(() => resolveClose()));
