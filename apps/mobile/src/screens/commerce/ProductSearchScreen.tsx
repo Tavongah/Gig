@@ -87,6 +87,21 @@ export function ProductSearchScreen({ route, navigation }: Props) {
         <StorePage>
           <Text className="mt-3 text-lg font-extrabold text-ink">{title}</Text>
           {webRequestReady ? <RequestProductsPanel key={queryText} searchQuery={queryText} /> : null}
+          {products.length === 0 && !query.isLoading && !skipCatalogFetch ? (
+            <Pressable
+              onPress={() =>
+                browse.token
+                  ? navigation.navigate("BigieProductRequest", { q: q.trim() || undefined })
+                  : navigation.navigate("GuestCheckoutChoice")
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Request a product"
+              className="mt-4 min-h-[44px] items-center justify-center rounded-2xl px-5 py-3"
+              style={{ backgroundColor: DUTS.purple }}
+            >
+              <Text className="text-center text-sm font-extrabold text-white">Request a product</Text>
+            </Pressable>
+          ) : null}
           {query.isError ? (
             <View className="mt-8 gap-2">
               <Text className="text-sm text-muted">Couldn't load results.</Text>

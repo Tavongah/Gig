@@ -2321,6 +2321,11 @@ export interface BigieJobDto {
   recommendTransport?: boolean | null;
   customerOfferCents?: number | null;
   deliveryReach?: string | null;
+  requestKind?: string | null;
+  requestLabel?: string | null;
+  pickupArrangement?: string | null;
+  deliveryArrangement?: string | null;
+  hasCollectionNote?: boolean;
   marketplace?: boolean;
   marketplaceLabel?: string | null;
   merchantName?: string | null;

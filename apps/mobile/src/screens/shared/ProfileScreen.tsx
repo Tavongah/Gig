@@ -237,7 +237,8 @@ function WorkerAccountScreen() {
         <Section title="Account">
           {bigieEnabled ? (
             <>
-              <ProfileRow icon="chatbubble-ellipses-outline" label="Ask Bigie" onPress={() => navigation.navigate("BigieChat")} />
+              <ProfileRow icon="basket-outline" label="Request a product" onPress={() => navigation.navigate("BigieProductRequest")} />
+              <ProfileRow icon="chatbubble-ellipses-outline" label="Send a parcel" onPress={() => navigation.navigate("BigieChat")} />
               <ProfileRow icon="list-outline" label="My Requests" onPress={() => navigation.navigate("BigieRequests")} />
               <ProfileRow
                 icon="briefcase-outline"

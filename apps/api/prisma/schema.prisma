@@ -2354,6 +2354,12 @@ model BigieTask {
   deliveryScope              String?
   /// LOCAL or CITY_TO_CITY from confirmed cities. Null when a city is missing or on older rows.
   deliveryReach              String?
+  /// PRODUCT_COLLECTION, CUSTOM_PRODUCT_REQUEST, or BUY_AND_DELIVER. Null is an ordinary send.
+  requestKind                String?
+  /// HOME or MEETING_POINT. Null on older rows, which keep the address the customer already entered.
+  pickupArrangement          String?
+  /// HOME or MEETING_POINT. Independent of pickup. Null on older rows.
+  deliveryArrangement        String?
   /// Reviewer practice request. Hidden from working Bigies and excluded from dispatch.
   demonstration              Boolean         @default(false)
   /// COORDINATE or MANUAL. Null on historical rows, which keep coordinate coverage.

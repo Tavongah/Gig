@@ -384,8 +384,15 @@ export function CustomerAccountScreen() {
           {bigieCustomerReady ? (
             <>
               <DashRow
+                icon="basket-outline"
+                label="Request a product"
+                detail="Ask a Bigie to collect it"
+                iconColor={DUTS.bigieIcon}
+                onPress={() => navigation.navigate("BigieProductRequest")}
+              />
+              <DashRow
                 icon="chatbubble-ellipses-outline"
-                label="Ask Bigie"
+                label="Send a parcel"
                 detail="Describe a delivery for Bigies"
                 iconColor={DUTS.bigieIcon}
                 onPress={() => navigation.navigate("BigieChat")}
@@ -393,7 +400,7 @@ export function CustomerAccountScreen() {
               <DashRow
                 icon="list-outline"
                 label="My Requests"
-                detail="Offers you receive"
+                detail="Your deliveries and requests"
                 iconColor={DUTS.bigieIcon}
                 onPress={() => navigation.navigate("BigieRequests")}
               />
@@ -401,8 +408,14 @@ export function CustomerAccountScreen() {
           ) : (
             <>
               <DashRow
+                icon="basket-outline"
+                label="Request a product"
+                iconColor={DUTS.bigieIcon}
+                detail={summaryPending ? "Loading" : "Bigie is not available"}
+              />
+              <DashRow
                 icon="chatbubble-ellipses-outline"
-                label="Ask Bigie"
+                label="Send a parcel"
                 iconColor={DUTS.bigieIcon}
                 detail={summaryPending ? "Loading" : "Bigie is not available"}
               />

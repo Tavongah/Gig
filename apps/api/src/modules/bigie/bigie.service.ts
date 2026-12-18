@@ -120,6 +120,9 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     destination: placeFrom(task, "destination"),
     deliveryScope: task.deliveryScope,
     deliveryReach: task.deliveryReach,
+    requestKind: task.requestKind,
+    pickupArrangement: task.pickupArrangement,
+    deliveryArrangement: task.deliveryArrangement,
     serviceability: task.serviceability,
     timingMode: task.timingMode,
     scheduledStart: task.scheduledStart?.toISOString() ?? null,
@@ -344,6 +347,9 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     if (patch.parcelQuantity !== undefined) data.parcelQuantity = patch.parcelQuantity;
     if (patch.declaredValueCents !== undefined) data.declaredValueCents = patch.declaredValueCents;
     if (patch.fragile !== undefined) data.fragile = patch.fragile;
+    if (patch.requestKind !== undefined) data.requestKind = patch.requestKind;
+    if (patch.pickupArrangement !== undefined) data.pickupArrangement = patch.pickupArrangement;
+    if (patch.deliveryArrangement !== undefined) data.deliveryArrangement = patch.deliveryArrangement;
     if (patch.timingMode !== undefined || patch.scheduledStart !== undefined || patch.scheduledEnd !== undefined) {
       const mode = (patch.timingMode ?? task.timingMode) === "SCHEDULED" ? "SCHEDULED" : "ASAP";
       if (mode === "ASAP") {
@@ -431,7 +437,10 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       handlingNotes: task.handlingNotes,
       preferredMethod: task.preferredMethod,
       recommendTransport: task.recommendTransport,
-      customerOfferCents: task.customerOfferCents ?? undefined
+      customerOfferCents: task.customerOfferCents ?? undefined,
+      requestKind: task.requestKind,
+      pickupArrangement: task.pickupArrangement,
+      deliveryArrangement: task.deliveryArrangement
     });
     if (!verdict.ok && (verdict.code === "BIGIE_NOT_ALLOWED" || verdict.code === "BIGIE_DELIVERY_ONLY")) {
       throw new AppError(verdict.message, 400, verdict.code);
@@ -492,6 +501,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
         deliveryPin: pins.deliveryHash,
+        pickupArrangement: task.pickupArrangement ?? "HOME",
+        deliveryArrangement: task.deliveryArrangement ?? "HOME",
         goodsMovement: bigieLooksLikeGoodsMovement({
           category: task.category,
           itemCategory: task.itemCategory,

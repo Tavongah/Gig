@@ -9,6 +9,7 @@ import {
   bigiePublicTextOrNull,
   bigieSuitableTransportMethods,
   firstBigieRefusal,
+  isProductRequestKind,
   isBigieTransportMethod,
   normalizeBigieOfferCurrency,
   parseBigieContactNumber,
@@ -79,7 +80,7 @@ function prohibited(task: BigieTask): boolean {
       task.destinationLine,
       task.destinationCity,
       task.destinationRegion
-    ]) != null
+    ], { allowProductRequest: isProductRequestKind(task.requestKind) }) != null
   );
 }
 
@@ -224,6 +225,18 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
     scheduledEnd: task.scheduledEnd?.toISOString() ?? null,
     parcelQuantity: task.parcelQuantity,
     fragile: task.fragile,
+    requestKind: task.requestKind,
+    requestLabel:
+      task.requestKind === "PRODUCT_COLLECTION"
+        ? "Product collection"
+        : task.requestKind === "CUSTOM_PRODUCT_REQUEST"
+          ? "Custom product request"
+          : task.requestKind === "BUY_AND_DELIVER"
+            ? "Buy and deliver"
+            : "Send and deliver",
+    pickupArrangement: task.pickupArrangement,
+    deliveryArrangement: task.deliveryArrangement,
+    hasCollectionNote: Boolean(task.privateInstructions?.trim()),
     myOffer: myOffer ? presentOffer(myOffer) : null
   };
 }
@@ -379,7 +392,16 @@ function openWhere(
         ? { serviceability: "MANUAL" }
         : serviceability === "route"
           ? { OR: [{ serviceability: null }, { serviceability: "MANUAL" }, { serviceability: "COORDINATE" }] }
-          : { OR: [{ serviceability: null }, { serviceability: "COORDINATE" }] },
+          : {
+            OR: [
+              { serviceability: null },
+              { serviceability: "COORDINATE" },
+              {
+                serviceability: "MANUAL",
+                requestKind: { in: ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST"] }
+              }
+            ]
+          },
       ...(cursor
         ? [
             {
@@ -489,7 +511,9 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
       if (demonstrations.has(task.id)) continue;
       if (!localTaskMatchesBoard(task, board)) continue;
       if (prohibited(task) || task.customerOfferCents == null || methodsForHelper(task, approved).length === 0) continue;
-      if (!manual && (!helper || !helperCanSeeNewTask(helper, task))) continue;
+      const listedWithoutCoordinates =
+        task.requestKind === "PRODUCT_COLLECTION" || task.requestKind === "CUSTOM_PRODUCT_REQUEST";
+      if (!manual && !listedWithoutCoordinates && (!helper || !helperCanSeeNewTask(helper, task))) continue;
       if (jobs.length === limit) {
         hasMore = true;
         break;

@@ -284,6 +284,9 @@ export async function recordAgreedSnapshot(
         maximumMinor: policy.maximumMinor
       })
     : null;
+  if (calculated && calculated.ok === false) {
+    throw new AppError("That delivery fee cannot be accepted with the current commission rule.", 409, calculated.code);
+  }
   const available = calculated?.ok === true;
   const snapshot = await db.bigieFinancialSnapshot.create({
     data: {
@@ -304,7 +307,7 @@ export async function recordAgreedSnapshot(
       providerFeeMinor: null,
       taxMinor: null,
       customerTotalMinor: input.agreedServiceMinor + productAmountMinor,
-      commissionStatus: available ? "CALCULATED" : policy ? calculated?.ok === false ? calculated.code : "UNAVAILABLE" : "UNAVAILABLE",
+      commissionStatus: available ? "CALCULATED" : "UNAVAILABLE",
       estimate: true
     }
   });

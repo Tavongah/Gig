@@ -453,11 +453,15 @@ const EXACT_CHOICE_TEXT = new Set(
   ].map((option) => option.label.toLowerCase())
 );
 
-export function detectBigieRefusal(text: string | null | undefined): BigieRefusal | null {
+export function detectBigieRefusal(
+  text: string | null | undefined,
+  options?: { allowProductRequest?: boolean }
+): BigieRefusal | null {
   const value = text?.trim();
   if (!value) return null;
   if (EXACT_CHOICE_TEXT.has(value.toLowerCase())) return null;
   for (const rule of REFUSAL_RULES) {
+    if (options?.allowProductRequest && rule.code === "SHOP_PURCHASE") continue;
     if (rule.pattern.test(value)) {
       return { code: rule.code, message: REFUSAL_COPY[rule.code] };
     }
@@ -465,12 +469,24 @@ export function detectBigieRefusal(text: string | null | undefined): BigieRefusa
   return null;
 }
 
-export function firstBigieRefusal(texts: Array<string | null | undefined>): BigieRefusal | null {
+export function firstBigieRefusal(
+  texts: Array<string | null | undefined>,
+  options?: { allowProductRequest?: boolean }
+): BigieRefusal | null {
   for (const text of texts) {
-    const found = detectBigieRefusal(text);
+    const found = detectBigieRefusal(text, options);
     if (found) return found;
   }
   return null;
+}
+
+export const BIGIE_REQUEST_KINDS = ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST", "BUY_AND_DELIVER"] as const;
+export type BigieRequestKind = (typeof BIGIE_REQUEST_KINDS)[number];
+export const BIGIE_HANDOVER_ARRANGEMENTS = ["HOME", "MEETING_POINT"] as const;
+export type BigieHandoverArrangement = (typeof BIGIE_HANDOVER_ARRANGEMENTS)[number];
+
+export function isProductRequestKind(value: unknown): boolean {
+  return value === "PRODUCT_COLLECTION" || value === "CUSTOM_PRODUCT_REQUEST";
 }
 
 export const bigiePlaceSchema = z.object({
@@ -537,6 +553,9 @@ export const bigiePatchSchema = z
     parcelQuantity: z.number().int().min(1).max(99).nullable().optional(),
     declaredValueCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
     fragile: z.boolean().nullable().optional(),
+    requestKind: z.enum(BIGIE_REQUEST_KINDS).nullable().optional(),
+    pickupArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
+    deliveryArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
     transcript: z.array(bigieTranscriptInputSchema).max(30).optional()
   })
   .strict();
@@ -559,8 +578,11 @@ export const bigieConfirmSchema = z
     destination: bigiePlaceSchema.nullable().optional(),
     itemCategory: z.enum(BIGIE_ITEM_CATEGORIES),
     parcelSize: z.enum(BIGIE_PARCEL_SIZES).nullable().optional(),
-    sizeDeclared: z.literal(true),
-    weightBand: z.enum(BIGIE_WEIGHT_BANDS),
+    sizeDeclared: z.boolean().optional(),
+    weightBand: z.enum(BIGIE_WEIGHT_BANDS).nullable().optional(),
+    requestKind: z.enum(BIGIE_REQUEST_KINDS).nullable().optional(),
+    pickupArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
+    deliveryArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
     handlingNotes: z.string().trim().max(240).nullable().optional(),
     preferredMethod: z.enum(BIGIE_TRANSPORT_METHODS).nullable().optional(),
     recommendTransport: z.boolean(),
@@ -602,12 +624,19 @@ export const bigieConfirmSchema = z
     if (value.handlingNotes && !bigiePublicTextOrNull(value.handlingNotes)) {
       ctx.addIssue({ code: "custom", path: ["handlingNotes"], message: BIGIE_HANDLING_UNSAFE });
     }
+    const productRequest = isProductRequestKind(value.requestKind);
+    if (!productRequest && value.sizeDeclared !== true) {
+      ctx.addIssue({ code: "custom", path: ["sizeDeclared"], message: "Choose a parcel size before confirming." });
+    }
+    if (!productRequest && !value.weightBand) {
+      ctx.addIssue({ code: "custom", path: ["weightBand"], message: "Choose a weight limit before confirming." });
+    }
     const transportReady = bigieTransportSelectionReady({
       preferredMethod: value.preferredMethod ?? null,
       recommendTransport: value.recommendTransport,
       parcelSize: value.parcelSize ?? null,
       sizeDeclared: value.sizeDeclared === true,
-      weightBand: value.weightBand,
+      weightBand: value.weightBand ?? null,
       itemCategory: value.itemCategory
     });
     if (!transportReady) {
@@ -832,7 +861,8 @@ function stringsFromUnknown(value: unknown): string[] {
 }
 
 export function validateBigieConfirm(input: unknown): BigieConfirmResult {
-  const refusal = firstBigieRefusal(stringsFromUnknown(input));
+  const kind = input && typeof input === "object" ? (input as { requestKind?: unknown }).requestKind : null;
+  const refusal = firstBigieRefusal(stringsFromUnknown(input), { allowProductRequest: isProductRequestKind(kind) });
   if (refusal) return { ok: false, code: "BIGIE_NOT_ALLOWED", message: refusal.message };
   if (input && typeof input === "object") {
     const record = input as { category?: unknown; otherKind?: unknown };
@@ -854,7 +884,8 @@ export function validateBigieConfirm(input: unknown): BigieConfirmResult {
 }
 
 export function refusalInBigiePatch(input: unknown): BigieRefusal | null {
-  return firstBigieRefusal(stringsFromUnknown(input));
+  const kind = input && typeof input === "object" ? (input as { requestKind?: unknown }).requestKind : null;
+  return firstBigieRefusal(stringsFromUnknown(input), { allowProductRequest: isProductRequestKind(kind) });
 }
 
 export type BigieCollected = {

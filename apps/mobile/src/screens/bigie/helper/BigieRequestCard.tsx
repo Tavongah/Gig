@@ -168,6 +168,16 @@ export function BigieRequestCard({
         </View>
       ) : null}
       <Text className="text-sm leading-5 text-muted">Exact address stays private until a customer accepts you.</Text>
+      {job.requestLabel ? <Text className="text-sm font-bold text-ink">{job.marketplace ? "Marketplace delivery" : job.requestLabel}</Text> : null}
+      {job.pickupArrangement ? (
+        <Text className="text-base text-ink">Pickup: {job.pickupArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}</Text>
+      ) : null}
+      {job.deliveryArrangement ? (
+        <Text className="text-base text-ink">Delivery: {job.deliveryArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}</Text>
+      ) : null}
+      {job.hasCollectionNote ? (
+        <Text className="text-sm leading-5 text-muted">Collection instructions are shared after you are accepted.</Text>
+      ) : null}
       {job.marketplace ? (
         <View className="gap-1">
           <Text className="text-sm font-bold text-ink">Marketplace delivery</Text>

@@ -17,6 +17,7 @@ import { ShopSouthAfricaScreen } from "../screens/commerce/ShopSouthAfricaScreen
 import { CrossBorderPayScreen } from "../screens/commerce/CrossBorderPayScreen";
 import { CrossBorderTrackScreen } from "../screens/commerce/CrossBorderTrackScreen";
 import { BigieChatScreen } from "../screens/bigie/BigieChatScreen";
+import { BigieProductRequestScreen } from "../screens/bigie/BigieProductRequestScreen";
 import { BigieBuyScreen } from "../screens/bigie/BigieBuyScreen";
 import { BigieTripsScreen } from "../screens/bigie/BigieTripsScreen";
 import { BigieRequestsScreen } from "../screens/bigie/BigieRequestsScreen";
@@ -60,7 +61,8 @@ export function GuestAppNavigator() {
       />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
-      <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />
+      <Stack.Screen name="BigieProductRequest" component={BigieProductRequestScreen} options={{ title: "Request a product" }} />
+      <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Send a parcel" }} />
       <Stack.Screen name="BigieRequests" component={BigieRequestsScreen} options={{ title: "My Requests" }} />
       <Stack.Screen name="BigieTrips" component={BigieTripsScreen} options={{ title: "Trips" }} />
       <Stack.Screen name="BigieBuy" component={BigieBuyScreen} options={{ title: "Buy & Deliver" }} />

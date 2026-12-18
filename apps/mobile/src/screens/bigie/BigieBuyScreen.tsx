@@ -40,7 +40,7 @@ type PurchaseView = {
   task?: { status: string };
 };
 
-export function BigieBuyScreen({ route }: Props) {
+export function BigieBuyScreen({ route, navigation }: Props) {
   const session = useSessionStore((state) => state.session);
   const international = route.params?.scope === "international";
   const deliveries = route.params?.mode === "deliveries";
@@ -74,10 +74,15 @@ export function BigieBuyScreen({ route }: Props) {
           <Text className="text-base font-bold text-white">{busy ? "Working…" : "Show deliveries"}</Text>
         </Pressable>
       ) : (
-        <ComingSoonCard
-          title="Buy and Deliver"
-          detail="Buying on a customer's behalf is not open yet. This screen does not place an order or take a payment. Deliveries you already started stay under My Deliveries."
-        />
+        <>
+          <ComingSoonCard
+            title="Buy and Deliver"
+            detail="Buying on a customer's behalf is not open. DUTS has no approved merchant payout and no funded way to reimburse a Bigie, so nobody is asked to spend their own money. You can still request a product for collection. This screen does not place an order or take a payment."
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Request a product" onPress={() => navigation.navigate("BigieProductRequest")} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
+            <Text className="text-base font-bold text-white">Request a product</Text>
+          </Pressable>
+        </>
       )}
       {message ? <Text className="text-sm leading-5 text-muted">{message}</Text> : null}
       {purchases.map((purchase) => (
