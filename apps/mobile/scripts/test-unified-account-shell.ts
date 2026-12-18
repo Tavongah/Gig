@@ -32,7 +32,7 @@ assert.ok(session.includes("defaultActiveRole(user)"));
 assert.ok(account.includes('navigate("CourierCenter")'));
 assert.equal(account.includes('setActiveRole("WORKER")'), false);
 assert.ok(header.includes("shouldOfferWebAppDownload"));
-assert.ok(header.includes("Get App"));
+assert.ok(header.includes("Get the App"));
 assert.ok(header.includes("notifications-outline"));
 assert.equal(home.includes("AndroidAppDownload"), false);
 assert.equal(home.includes("Shop by category"), false);

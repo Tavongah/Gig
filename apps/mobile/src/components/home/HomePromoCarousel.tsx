@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent
@@ -17,7 +18,7 @@ import { HOME_PURPLE, type HomeSlide, type HomeSlideAction } from "./home-slides
 const ROTATE_MS = 5000;
 const HOLD_MS = 8000;
 
-function bannerHeight(width: number) {
+export function homeBannerHeight(width: number) {
   if (width >= 1280) return 320;
   if (width >= 1024) return 280;
   if (width >= 768) return 240;
@@ -26,10 +27,12 @@ function bannerHeight(width: number) {
 
 export function HomePromoCarousel({
   slides,
-  onAction
+  onAction,
+  flush = false
 }: {
   slides: HomeSlide[];
   onAction: (action: HomeSlideAction) => void;
+  flush?: boolean;
 }) {
   const scroller = useRef<ScrollView>(null);
   const holdUntil = useRef(0);
@@ -40,7 +43,7 @@ export function HomePromoCarousel({
   const [reduceMotion, setReduceMotion] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [slideWidth, setSlideWidth] = useState(0);
-  const [viewport, setViewport] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
 
   useEffect(() => {
     let alive = true;
@@ -103,8 +106,8 @@ export function HomePromoCarousel({
     setIndex(clamped);
   }
 
-  const height = bannerHeight(viewport || slideWidth || 360);
-  const showArrows = viewport >= 1024;
+  const height = homeBannerHeight(windowWidth);
+  const showArrows = windowWidth >= 1024;
   const slide = slides[index] ?? slides[0];
 
   return (
@@ -118,10 +121,9 @@ export function HomePromoCarousel({
       }}
       onLayout={(event) => {
         const width = Math.round(event.nativeEvent.layout.width);
-        if (width !== viewport) setViewport(width);
         if (width !== slideWidth) setSlideWidth(width);
       }}
-      style={{ marginTop: 16 }}
+      style={{ marginTop: flush ? 0 : 16 }}
     >
       <View style={{ height, borderRadius: 24, overflow: "hidden" }}>
         <ScrollView
@@ -152,13 +154,13 @@ export function HomePromoCarousel({
                   alignItems: "center"
                 }}
               >
-                <View style={{ flex: 1, paddingLeft: showArrows ? 64 : viewport >= 768 ? 28 : 16, paddingRight: showArrows ? 16 : 8, minWidth: 0 }}>
+                <View style={{ flex: 1, paddingLeft: showArrows ? 64 : windowWidth >= 768 ? 28 : 16, paddingRight: showArrows ? 16 : 8, minWidth: 0 }}>
                   <Text
                     numberOfLines={3}
                     style={{
                       color: "#1A1028",
-                      fontSize: viewport >= 1024 ? 32 : viewport >= 768 ? 26 : 20,
-                      lineHeight: viewport >= 1024 ? 38 : viewport >= 768 ? 32 : 25,
+                      fontSize: windowWidth >= 1024 ? 32 : windowWidth >= 768 ? 26 : 20,
+                      lineHeight: windowWidth >= 1024 ? 38 : windowWidth >= 768 ? 32 : 25,
                       fontWeight: "800"
                     }}
                   >
@@ -169,8 +171,8 @@ export function HomePromoCarousel({
                     style={{
                       marginTop: 6,
                       color: "#3D3550",
-                      fontSize: viewport >= 768 ? 16 : 13,
-                      lineHeight: viewport >= 768 ? 22 : 18,
+                      fontSize: windowWidth >= 768 ? 16 : 13,
+                      lineHeight: windowWidth >= 768 ? 22 : 18,
                       fontWeight: "600"
                     }}
                   >
@@ -197,9 +199,9 @@ export function HomePromoCarousel({
                 </View>
                 <View
                   style={{
-                    width: viewport >= 768 ? "42%" : "38%",
-                    height: height - (viewport >= 768 ? 28 : 16),
-                    marginRight: viewport >= 768 ? 14 : 8,
+                    width: windowWidth >= 768 ? "42%" : "38%",
+                    height: height - (windowWidth >= 768 ? 28 : 16),
+                    marginRight: windowWidth >= 768 ? 14 : 8,
                     borderRadius: 18,
                     overflow: "hidden",
                     backgroundColor: "rgba(255,255,255,0.45)"

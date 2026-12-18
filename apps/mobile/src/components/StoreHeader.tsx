@@ -112,12 +112,12 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
     <Pressable
       onPress={openGetApp}
       accessibilityRole="button"
-      accessibilityLabel="Get App"
+      accessibilityLabel="Get the App"
       className="duts-focus-ring min-h-[44px] items-center justify-center px-1.5"
       hitSlop={4}
     >
-      <Text className="text-xs font-extrabold" style={{ color: DUTS.purple }}>
-        Get App
+      <Text className="text-xs font-extrabold" style={{ color: HOME_PURPLE }} numberOfLines={1}>
+        Get the App
       </Text>
     </Pressable>
   ) : null;
@@ -336,8 +336,11 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           <>
             <View className="flex-row items-center justify-between">
               {logoControl}
+              {getAppControl}
+            </View>
+            <View className="mt-1 flex-row items-center justify-between">
+              {locationControl}
               <View className="flex-row items-center">
-                {locationControl}
                 {cartControl}
                 {notificationControl}
                 {guestSignIn}
@@ -352,9 +355,9 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   );
 }
 
-export function StorePage({ children }: { children: ReactNode }) {
+export function StorePage({ children, maxWidth }: { children: ReactNode; maxWidth?: number }) {
   return (
-    <View className="w-full flex-1 self-center" style={storefrontShellStyle}>
+    <View className="w-full flex-1 self-center" style={[storefrontShellStyle, maxWidth ? { maxWidth } : null]}>
       {children}
     </View>
   );

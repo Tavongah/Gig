@@ -24,7 +24,7 @@ assert.ok(card.includes("Checksum will be published with the APK."));
 assert.ok(card.includes("shouldOfferWebAppDownload"));
 assert.equal(card.includes("https://app.duts.tech/downloads/"), false);
 assert.equal(home.includes("AndroidAppDownload"), false, "homepage does not host the APK card");
-assert.ok(header.includes("Get App") || header.includes("GetApp"), "compact Get App stays in the header");
+assert.ok(header.includes("Get the App"), "Get the App stays in the header");
 assert.ok(header.includes("shouldOfferWebAppDownload"), "Get App is hidden in the native app");
 assert.ok(getApp.includes("AndroidAppDownload"));
 assert.ok(getApp.includes("info@duts.tech"));

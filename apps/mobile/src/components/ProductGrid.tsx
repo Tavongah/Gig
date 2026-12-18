@@ -18,10 +18,13 @@ type Props = {
   onPress: (product: ProductCardData) => void;
   onAdd?: (product: ProductCardData) => void;
   pricePrefix?: (product: ProductCardData) => string;
+  columns?: number;
 };
 
-export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix }: Props) {
-  const { columns, gap } = useStorefrontLayout();
+export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix, columns: columnsOverride }: Props) {
+  const layout = useStorefrontLayout();
+  const columns = columnsOverride ?? layout.columns;
+  const gap = layout.gap;
   const skeletons = Array.from({ length: columns * 2 }, (_, i) => i);
   const cellWidth = `${100 / columns}%` as `${number}%`;
   const items = loading && !products.length ? skeletons : products;

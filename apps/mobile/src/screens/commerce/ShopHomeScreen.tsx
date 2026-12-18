@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { ProductGrid, ProductRail } from "../../components/ProductGrid";
 import { SectionReveal } from "../../components/motion/SectionReveal";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
 import { HomeCategoryRow } from "../../components/home/HomeCategoryRow";
-import { HomePromoCarousel } from "../../components/home/HomePromoCarousel";
+import { HomePromoCarousel, homeBannerHeight } from "../../components/home/HomePromoCarousel";
 import { HomeRecruitBanner } from "../../components/home/HomeRecruitBanner";
 import { HomeServiceCards } from "../../components/home/HomeServiceCards";
 import { slidesForAudience, type HomeSlideAction } from "../../components/home/home-slides";
@@ -31,12 +31,18 @@ import { useShopAreaStore, timezoneAreaHint } from "../../stores/shop-area.store
 import { useCommerceCartStore } from "../../stores/commerce-cart.store";
 
 function ServiceShortcuts({
+  mode = "stack",
+  cardHeight,
+  featureHeight,
   onShop,
   onBigie,
   onRequest,
   onImports,
   onDiaspora
 }: {
+  mode?: "stack" | "grid" | "feature";
+  cardHeight?: number;
+  featureHeight?: number;
   onShop: () => void;
   onBigie: () => void;
   onRequest: () => void;
@@ -45,6 +51,9 @@ function ServiceShortcuts({
 }) {
   return (
     <HomeServiceCards
+      mode={mode}
+      cardHeight={cardHeight}
+      featureHeight={featureHeight}
       onShop={onShop}
       onBigie={onBigie}
       onRequest={onRequest}
@@ -63,6 +72,10 @@ const FALLBACK_AREAS = [
 
 export function ShopHomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { width } = useWindowDimensions();
+  const split = width >= 1024;
+  const ultra = width >= 1760;
+  const banner = homeBannerHeight(width);
   const browse = useShopBrowse();
   const setArea = useShopAreaStore((s) => s.setArea);
   const pendingCheckout = useCommerceCartStore((s) => s.pendingCheckout);
@@ -191,15 +204,59 @@ export function ShopHomeScreen() {
     <View className="flex-1 bg-background" style={{ backgroundColor: "#FFFFFF" }}>
       <StoreHeader categories={catalogNames} showCategories={false} />
       <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: "#FFFFFF" }} contentContainerStyle={{ paddingBottom: 48, backgroundColor: "#FFFFFF" }}>
-        <StorePage>
-          <HomePromoCarousel slides={slides} onAction={openPromo} />
-          <ServiceShortcuts
-            onShop={() => navigation.navigate("AllCategories")}
-            onBigie={() => navigation.navigate("BigieChat")}
-            onRequest={() => navigation.navigate("BigieProductRequest")}
-            onImports={() => navigation.navigate("ShopSouthAfrica")}
-            onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
-          />
+        <StorePage maxWidth={ultra ? 1560 : undefined}>
+          {split ? (
+            <View style={{ marginTop: 16, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <View style={{ flex: ultra ? 1.15 : 1.3, minWidth: 0 }}>
+                <HomePromoCarousel slides={slides} onAction={openPromo} flush />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <ServiceShortcuts
+                  mode="grid"
+                  cardHeight={Math.floor((banner - 12) / 2)}
+                  onShop={() => navigation.navigate("AllCategories")}
+                  onBigie={() => navigation.navigate("BigieChat")}
+                  onRequest={() => navigation.navigate("BigieProductRequest")}
+                  onImports={() => navigation.navigate("ShopSouthAfrica")}
+                  onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+                />
+              </View>
+              {ultra ? (
+                <View style={{ flex: 0.95, minWidth: 0 }}>
+                  <ServiceShortcuts
+                    mode="feature"
+                    featureHeight={banner}
+                    onShop={() => navigation.navigate("AllCategories")}
+                    onBigie={() => navigation.navigate("BigieChat")}
+                    onRequest={() => navigation.navigate("BigieProductRequest")}
+                    onImports={() => navigation.navigate("ShopSouthAfrica")}
+                    onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <>
+              <HomePromoCarousel slides={slides} onAction={openPromo} />
+              <ServiceShortcuts
+                onShop={() => navigation.navigate("AllCategories")}
+                onBigie={() => navigation.navigate("BigieChat")}
+                onRequest={() => navigation.navigate("BigieProductRequest")}
+                onImports={() => navigation.navigate("ShopSouthAfrica")}
+                onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+              />
+            </>
+          )}
+          {split && !ultra ? (
+            <ServiceShortcuts
+              mode="feature"
+              onShop={() => navigation.navigate("AllCategories")}
+              onBigie={() => navigation.navigate("BigieChat")}
+              onRequest={() => navigation.navigate("BigieProductRequest")}
+              onImports={() => navigation.navigate("ShopSouthAfrica")}
+              onDiaspora={() => navigation.navigate("BigieTrips", { scope: "international" })}
+            />
+          ) : null}
           {shoppingClosed ? (
             <View className="mt-4 gap-3 rounded-3xl border bg-white p-4" style={{ borderColor: DUTS.purple }}>
               <Text className="text-lg font-black text-ink">
@@ -245,13 +302,17 @@ export function ShopHomeScreen() {
               Shop anywhere in Zimbabwe. Get it delivered by a Bigie near you.
             </Text>
           )}
+          <View style={split ? { marginTop: 8, flexDirection: "row", alignItems: "flex-start", gap: 20 } : undefined}>
+          <View style={split ? { flex: 1, minWidth: 0 } : undefined}>
           <HomeCategoryRow
             categories={photoCategories}
             onPress={(category) => openStorefrontCategory(navigation, category, catalogNames)}
             onViewAll={() => navigation.navigate("AllCategories")}
+            singleRow={split}
           />
+          </View>
 
-          {!shoppingClosed ? <SectionReveal className="mt-5">
+          {!shoppingClosed ? <View style={split ? { flex: 1.05, minWidth: 0 } : undefined}><SectionReveal className="mt-5">
             <View className="mb-2 min-h-[44px] flex-row items-center justify-between">
               <Text className="text-lg font-extrabold text-ink">Discover products</Text>
               <Pressable
@@ -290,9 +351,11 @@ export function ShopHomeScreen() {
                 onPress={openProduct}
                 onAdd={addProduct}
                 pricePrefix={fromPrefix}
+                columns={split ? 2 : undefined}
               />
             )}
-          </SectionReveal> : null}
+          </SectionReveal></View> : null}
+          </View>
 
           {!shoppingClosed && sectionCategories.length > 0 ? (
             <View className="mt-5">

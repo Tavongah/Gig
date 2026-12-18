@@ -5,11 +5,13 @@ import { categoryPhoto } from "./home-photos";
 export function HomeCategoryRow({
   categories,
   onPress,
-  onViewAll
+  onViewAll,
+  singleRow = false
 }: {
   categories: ResolvedStorefrontCategory[];
   onPress: (category: ResolvedStorefrontCategory) => void;
   onViewAll: () => void;
+  singleRow?: boolean;
 }) {
   const { width } = useWindowDimensions();
   if (!categories.length) return null;
@@ -44,7 +46,7 @@ export function HomeCategoryRow({
           <Text style={{ color: "#6F11C0", fontWeight: "800" }}>All categories</Text>
         </Pressable>
       </View>
-      {wide ? (
+      {wide && !singleRow ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>{tiles}</View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 8 }}>

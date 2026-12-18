@@ -14,7 +14,9 @@ type Card = {
   wide?: boolean;
 };
 
-function PhotoCard({ card, width }: { card: Card; width: number }) {
+function PhotoCard({ card, width, height }: { card: Card; width: number; height?: number }) {
+  const compactWide = Boolean(card.wide && width < 520);
+  const tight = !card.wide && width < 260;
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,7 +24,8 @@ function PhotoCard({ card, width }: { card: Card; width: number }) {
       onPress={card.onPress}
       style={({ pressed }) => ({
         width,
-        minHeight: card.wide ? 176 : 148,
+        height,
+        minHeight: height ?? (card.wide ? (compactWide ? 176 : 188) : tight ? 136 : 156),
         borderRadius: 22,
         overflow: "hidden",
         backgroundColor: card.background,
@@ -31,17 +34,25 @@ function PhotoCard({ card, width }: { card: Card; width: number }) {
         opacity: pressed ? 0.94 : 1
       })}
     >
-      <View style={{ flex: 1, paddingLeft: 16, paddingRight: 8, paddingVertical: 14, minWidth: 0 }}>
+      <View style={{ flex: 1, paddingLeft: 16, paddingRight: 8, paddingVertical: height && height < 160 ? 10 : 14, minWidth: 0 }}>
         {card.eyebrow ? (
           <Text numberOfLines={1} style={{ color: HOME_PURPLE, fontSize: 12, fontWeight: "800", marginBottom: 4 }}>
             {card.eyebrow}
           </Text>
         ) : null}
-        <Text numberOfLines={3} style={{ color: "#1A1028", fontSize: card.wide ? 22 : 16, lineHeight: card.wide ? 28 : 21, fontWeight: "800" }}>
+        <Text
+          numberOfLines={card.wide ? 4 : 3}
+          style={{
+            color: "#1A1028",
+            fontSize: card.wide ? (compactWide ? 22 : 26) : tight ? 15 : 16,
+            lineHeight: card.wide ? (compactWide ? 28 : 32) : tight ? 19 : 21,
+            fontWeight: "800"
+          }}
+        >
           {card.title}
         </Text>
         <Text
-          numberOfLines={2}
+          numberOfLines={3}
           style={{
             marginTop: 6,
             color: HOME_PURPLE,
@@ -56,7 +67,7 @@ function PhotoCard({ card, width }: { card: Card; width: number }) {
       </View>
       <View
         style={{
-          width: card.wide ? "42%" : "46%",
+          width: card.wide ? (compactWide ? "38%" : "40%") : tight ? "34%" : "40%",
           alignSelf: "stretch",
           margin: 10,
           borderRadius: 16,
@@ -75,22 +86,28 @@ export function HomeServiceCards({
   onBigie,
   onRequest,
   onImports,
-  onDiaspora
+  onDiaspora,
+  mode = "stack",
+  cardHeight,
+  featureHeight
 }: {
   onShop: () => void;
   onBigie: () => void;
   onRequest: () => void;
   onImports: () => void;
   onDiaspora: () => void;
+  mode?: "stack" | "grid" | "feature";
+  cardHeight?: number;
+  featureHeight?: number;
 }) {
   const { width } = useWindowDimensions();
   const [rowWidth, setRowWidth] = useState(0);
-  const columns = width >= 1100 ? 4 : width >= 560 ? 2 : 1;
+  const columns = mode === "grid" ? 2 : width >= 560 ? 2 : 1;
   const gap = 12;
   const cardWidth = rowWidth
     ? columns === 1
       ? rowWidth
-      : Math.floor((rowWidth - gap * (columns - 1)) / columns)
+      : Math.floor((rowWidth - gap * (columns - 1)) / columns) - 1
     : 0;
   const cards: Card[] = [
     {
@@ -137,17 +154,25 @@ export function HomeServiceCards({
     wide: true
   };
 
+  if (mode === "feature") {
+    return (
+      <View onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))} style={{ marginTop: featureHeight ? 0 : 12 }}>
+        {rowWidth > 0 ? <PhotoCard card={diaspora} width={rowWidth} height={featureHeight} /> : null}
+      </View>
+    );
+  }
+
   return (
-    <View style={{ marginTop: 8, gap }}>
-      <View
-        onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
-        style={{ flexDirection: "row", flexWrap: "wrap", gap }}
-      >
+    <View
+      onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
+      style={{ marginTop: mode === "grid" ? 0 : 8, gap }}
+    >
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
         {cardWidth > 0
-          ? cards.map((card) => <PhotoCard key={card.key} card={card} width={cardWidth} />)
+          ? cards.map((card) => <PhotoCard key={card.key} card={card} width={cardWidth} height={cardHeight} />)
           : null}
       </View>
-      {rowWidth > 0 ? <PhotoCard card={diaspora} width={rowWidth} /> : null}
+      {mode === "stack" && rowWidth > 0 ? <PhotoCard card={diaspora} width={rowWidth} /> : null}
     </View>
   );
 }
