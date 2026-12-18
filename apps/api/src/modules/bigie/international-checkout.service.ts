@@ -304,8 +304,70 @@ async function verifyProductFunding(charge: { purchaseId: string | null; amountM
   });
 }
 
-export async function applyBigieCheckoutEvent(event: { type: string; data: { object: SessionRecord & { id?: string; metadata?: Stripe.Metadata | null; last_payment_error?: { message?: string } } } }) {
+async function reverseRetainedCommission(charge: { taskId: string; stripePaymentIntentId: string | null; customerId: string }, actorId: string, reason: "refund" | "dispute") {
+  const snapshot = await prisma.bigieFinancialSnapshot.findUnique({ where: { taskId: charge.taskId } });
+  if (!snapshot) return;
+  const earning = await prisma.bigieEarning.findUnique({ where: { snapshotId: snapshot.id } });
+  if (!earning) return;
+  const evidence = await prisma.bigieCommissionEvidence.findUnique({ where: { earningId: earning.id } });
+  if (evidence && charge.stripePaymentIntentId && evidence.reference === charge.stripePaymentIntentId) {
+    await prisma.bigieCommissionEvidence.update({ where: { id: evidence.id }, data: { verified: false } });
+  }
+  await prisma.bigieEarning.update({
+    where: { id: earning.id },
+    data: {
+      obligationStatus: reason === "dispute" ? "DISPUTED" : "ESTIMATED",
+      outstandingMinor: 0,
+      financiallySettled: false,
+      payoutAvailable: false
+    }
+  });
+  await prisma.auditLog.create({
+    data: {
+      actorId,
+      action: reason === "dispute" ? "bigie.commission.disputed" : "bigie.commission.reversed_after_refund",
+      entity: "BigieEarning",
+      entityId: earning.id,
+      metadata: { collectedRevenue: false, verifiedCommissionReceived: false, financiallySettled: false, bigieNetPayable: false }
+    }
+  });
+}
+
+async function reverseProductFunding(charge: { purchaseId: string | null; stripePaymentIntentId: string | null; customerId: string }, actorId: string) {
+  if (!charge.purchaseId || !charge.stripePaymentIntentId) return;
+  const purchase = await prisma.bigiePurchase.findUnique({ where: { id: charge.purchaseId } });
+  if (!purchase || purchase.fundingPaymentReference !== charge.stripePaymentIntentId || purchase.purchaseAuthorizedAt) return;
+  await prisma.bigiePurchase.update({
+    where: { id: purchase.id },
+    data: {
+      fundingVerifiedAt: null,
+      fundingPaymentReference: null,
+      fundingDisposition: "REFUND_REQUIRED",
+      execution: "NOT_PERMITTED"
+    }
+  });
+  await prisma.auditLog.create({
+    data: {
+      actorId,
+      action: "bigie.purchase.funding_reversed",
+      entity: "BigiePurchase",
+      entityId: purchase.id,
+      metadata: { purchaseAuthorized: false, execution: "NOT_PERMITTED" }
+    }
+  });
+}
+
+export async function applyBigieCheckoutEvent(event: { type: string; data: { object: SessionRecord & { id?: string; metadata?: Stripe.Metadata | null; payment_intent?: string | { id: string } | null; last_payment_error?: { message?: string } } } }) {
   const object = event.data.object;
+  if (event.type === "charge.dispute.created") {
+    const paymentIntent = intentId(object.payment_intent);
+    if (!paymentIntent) return { handled: false };
+    const disputed = await prisma.bigieCardCharge.findUnique({ where: { stripePaymentIntentId: paymentIntent } });
+    if (!disputed) return { handled: false };
+    if (disputed.purpose === "DELIVERY_FEE") await reverseRetainedCommission(disputed, disputed.customerId, "dispute");
+    if (disputed.purpose === "PRODUCT_BUDGET") await reverseProductFunding(disputed, disputed.customerId);
+    return { handled: true, status: "DISPUTED" };
+  }
   const chargeId = object.metadata?.bigieChargeId;
   if (!chargeId) return { handled: false };
   const charge = await prisma.bigieCardCharge.findUnique({ where: { id: chargeId } });
@@ -374,10 +436,16 @@ export async function refundInternationalCharge(
     { payment_intent: charge.stripePaymentIntentId, amount: remaining, metadata: { bigieChargeId: charge.id, adminId } },
     { idempotencyKey: `bigie-refund-${charge.id}-${charge.refundedMinor}-${remaining}` }
   );
-  await prisma.bigieCardCharge.update({
+  const refunded = await prisma.bigieCardCharge.update({
     where: { id: charge.id },
     data: { refundedMinor: charge.amountMinor, stripeRefundId: refund.id }
   });
+  if (refunded.refundedMinor >= refunded.amountMinor && refunded.purpose === "DELIVERY_FEE") {
+    await reverseRetainedCommission(refunded, adminId, "refund");
+  }
+  if (refunded.refundedMinor >= refunded.amountMinor && refunded.purpose === "PRODUCT_BUDGET") {
+    await reverseProductFunding(refunded, adminId);
+  }
   await prisma.auditLog.create({
     data: {
       actorId: adminId,

@@ -329,7 +329,29 @@ async function main() {
     assert.equal(refunded.duplicate, false);
     assert.equal(refundedAgain.duplicate, true);
     assert.equal(stripe.counts().refunds, 1);
-    check("a refund is idempotent");
+    const reversed = (await listObligationsForAdmin()).obligations.find((row) => row.grossMinor === 1000 && row.netMinor === 800);
+    assert.equal(reversed?.verifiedCommissionReceived, false);
+    assert.equal(reversed?.collectedRevenue, false);
+    assert.equal(reversed?.financiallySettled, false);
+    assert.equal(reversed?.outstandingMinor, 0);
+    const disputed = await checkout.applyBigieCheckoutEvent({
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_test", status: "needs_response", url: null, payment_intent: current.stripePaymentIntentId } }
+    });
+    assert.equal(disputed.status, "DISPUTED");
+    const afterDispute = (await listObligationsForAdmin()).obligations.find((row) => row.grossMinor === 1000 && row.netMinor === 800);
+    assert.equal(afterDispute?.obligationStatus, "DISPUTED");
+    assert.equal(afterDispute?.collectedRevenue, false);
+    assert.equal(afterDispute?.financiallySettled, false);
+    const budgetRefund = await checkout.refundInternationalCharge(admin.id, budgetRow.id, stripe.client);
+    assert.equal(budgetRefund.duplicate, false);
+    const unfunded = await prisma.bigiePurchase.findUniqueOrThrow({ where: { id: purchase.id } });
+    assert.equal(unfunded.fundingVerifiedAt, null);
+    assert.equal(unfunded.fundingPaymentReference, null);
+    assert.equal(unfunded.fundingDisposition, "REFUND_REQUIRED");
+    assert.equal(unfunded.execution, "NOT_PERMITTED");
+    assert.equal(unfunded.purchaseAuthorizedAt, null);
+    check("a refund is idempotent and reverses retained commission, funding, and disputed earnings");
 
     const app = express();
     app.use("/v1/payments/webhook", express.raw({ type: "application/json" }));

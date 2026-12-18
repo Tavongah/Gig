@@ -107,7 +107,7 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
     const event = stripe.webhooks.constructEvent(req.body, signature, env.STRIPE_WEBHOOK_SECRET);
     console.info("[stripe] webhook_received", { type: event.type, id: event.id });
     const object = event.data.object as { metadata?: { bigieChargeId?: string } | null };
-    if (object.metadata?.bigieChargeId) {
+    if (object.metadata?.bigieChargeId || event.type === "charge.dispute.created") {
       await applyBigieCheckoutEvent(event as never);
       res.json({ received: true });
       return;
