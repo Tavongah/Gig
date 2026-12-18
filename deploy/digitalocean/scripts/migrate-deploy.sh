@@ -23,5 +23,5 @@ fi
 
 cd "$ROOT"
 echo "Applying prisma migrate deploy in a one-off container..."
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile migrate run --rm migrate
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile migrate run --pull never --rm --no-deps migrate
 echo "Migrate job finished. API was not restarted by this script."

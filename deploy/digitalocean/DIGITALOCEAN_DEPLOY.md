@@ -353,7 +353,7 @@ Workflow: `.github/workflows/deploy-digitalocean.yml`
 
 **GitHub environment:** `production` (optional approval gate)
 
-On push to `main`: typecheck → build → SSH deploy → smoke test `/health` and `/ready`. The workflow stays enabled. It checks out the pushed commit, builds the API, migration, and nginx images while the current API is still serving, then stops API writers, verifies a new private backup, applies migrations, and writes `RELEASE_SHA` only after health, readiness, and smoke tests pass.
+On push to `main`: typecheck → build → SSH deploy → smoke test `/health` and `/ready`. The workflow stays enabled. It checks out the pushed commit, builds the API, migration, and nginx images while the current API is still serving, then stops API writers, verifies a new private backup, applies migrations, and writes `RELEASE_SHA` only after health, readiness, and smoke tests pass. The Droplet's Compose accepts `--no-build` on `up` and rejects it on `run`. The migration container is started with `run --pull never --rm --no-deps` only after the built migration image id is checked.
 
 Rollback: `deploy.sh` tags the preserved image back to `gigflow-api` and starts it with `--no-build`. It does not restore the database and does not write the release marker for a failed deploy.
 
@@ -383,7 +383,7 @@ Equivalent compose form:
 cd /opt/gigflow
 docker compose --env-file /opt/gigflow/.env.production \
   -f deploy/digitalocean/docker-compose.prod.yml \
-  --profile migrate run --rm migrate
+  --profile migrate run --pull never --rm --no-deps migrate
 ```
 
 **Emergency migrate-on-boot only:** set `MIGRATE_BEFORE_LISTEN=true` in `/opt/gigflow/.env.production` for one restart, then set it back to `false`.

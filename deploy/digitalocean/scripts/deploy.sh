@@ -17,6 +17,8 @@ CANDIDATE_LATEST_MIGRATION="20261218210000_reviewer_demonstration"
 HEALTH_ATTEMPTS="${GIGFLOW_HEALTH_ATTEMPTS:-40}"
 HEALTH_SLEEP_SECONDS="${GIGFLOW_HEALTH_SLEEP_SECONDS:-5}"
 API_CONTAINER="${GIGFLOW_API_CONTAINER:-gigflow-api-1}"
+KNOWN_ROLLBACK_TAG="gigflow-api:rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76"
+KNOWN_ROLLBACK_ID="sha256:1f92c9256f07f28a4af9728948d0a46799e6913b083879670a124a780b22d7a9"
 PHASE="running"
 PREVIOUS_COMMIT="${GIGFLOW_PREVIOUS_COMMIT:-}"
 ROLLBACK_TAG=""
@@ -75,6 +77,12 @@ trap on_error ERR
 
 compose() {
   docker compose -p gigflow --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
+
+require_known_rollback_image() {
+  local actual
+  actual="$(docker image inspect -f '{{.Id}}' "$KNOWN_ROLLBACK_TAG" 2>/dev/null || true)"
+  [[ "$actual" == "$KNOWN_ROLLBACK_ID" ]] || die "existing rollback image is ${actual:-missing}"
 }
 
 psql_at() {
@@ -137,12 +145,17 @@ ROLLBACK_TAG="gigflow-api:rollback-${PREVIOUS_COMMIT}"
 running_image="$(docker inspect -f '{{.Image}}' "$API_CONTAINER")"
 docker tag "$running_image" "$ROLLBACK_TAG"
 [[ "$(docker image inspect -f '{{.Id}}' "$ROLLBACK_TAG")" == "$running_image" ]] || die "rollback image was not preserved"
+require_known_rollback_image
 echo "Preserved rollback image ${ROLLBACK_TAG}"
 
 echo "Building candidate images while the current API keeps serving..."
 compose build api migrate nginx
 [[ "$(docker inspect -f '{{.Image}}' "$API_CONTAINER")" == "$running_image" ]] || die "build replaced the running API"
 [[ "$(docker image inspect -f '{{.Id}}' "$ROLLBACK_TAG")" == "$running_image" ]] || die "build moved the rollback image"
+require_known_rollback_image
+MIGRATE_IMAGE_ID="$(docker image inspect -f '{{.Id}}' gigflow-migrate)"
+[[ "$MIGRATE_IMAGE_ID" == sha256:* ]] || die "migration image identity is missing"
+[[ "$MIGRATE_IMAGE_ID" != "$running_image" ]] || die "migration image is the serving API image"
 
 container_env="$(mktemp)"
 chmod 600 "$container_env"
@@ -222,8 +235,12 @@ anonymous_code="$(curl -sS -o /dev/null -w '%{http_code}' \
   "https://${BACKUP_SPACES_BUCKET}.${endpoint_host}/backups/postgres/${backup_name}")"
 [[ "$anonymous_code" == "403" || "$anonymous_code" == "404" ]] || die "anonymous backup request returned ${anonymous_code}"
 
-echo "Applying database migrations..."
-compose --profile migrate run --no-build --rm migrate
+current_migrate="$(docker image inspect -f '{{.Id}}' gigflow-migrate)"
+[[ "$current_migrate" == "$MIGRATE_IMAGE_ID" ]] || die "migration image changed before execution"
+echo "Applying database migrations from ${MIGRATE_IMAGE_ID}..."
+# This Compose release rejects "run --no-build". "--pull never" runs the image built above.
+compose --profile migrate run --pull never --rm --no-deps migrate
+[[ "$(docker image inspect -f '{{.Id}}' gigflow-migrate)" == "$MIGRATE_IMAGE_ID" ]] || die "migration command replaced the migration image"
 expected_count=0
 expected_latest=""
 while IFS= read -r migration_path; do

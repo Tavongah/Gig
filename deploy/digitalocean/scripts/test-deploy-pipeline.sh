@@ -251,7 +251,19 @@ if [[ "\$1" == "inspect" ]]; then
   printf '%s\n' "sha256:previousimage"
   exit 0
 fi
+if [[ "\$*" == *' run '* && "\$*" == *--no-build* ]]; then
+  echo "unknown flag: --no-build" >&2
+  exit 1
+fi
 if [[ "\$1" == "image" ]]; then
+  if [[ "\$*" == *gigflow-migrate* ]]; then
+    printf '%s\n' "sha256:migrateimage"
+    exit 0
+  fi
+  if [[ "\$*" == *rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76* ]]; then
+    printf '%s\n' "sha256:1f92c9256f07f28a4af9728948d0a46799e6913b083879670a124a780b22d7a9"
+    exit 0
+  fi
   printf '%s\n' "sha256:previousimage"
   exit 0
 fi
@@ -435,7 +447,7 @@ simulate() {
     local build_line stop_line migrate_line start_line
     build_line="$(line_of ' build api migrate nginx' "$docker_log")"
     stop_line="$(line_of ' stop nginx api' "$docker_log")"
-    migrate_line="$(line_of ' run --no-build --rm migrate' "$docker_log")"
+    migrate_line="$(line_of ' run --pull never --rm --no-deps migrate' "$docker_log")"
     start_line="$(line_of ' up -d --no-build --no-deps api' "$docker_log")"
     [[ -n "$build_line" && -n "$stop_line" && -n "$migrate_line" && -n "$start_line" ]] || fail "deploy did not build, stop, migrate, and start"
     [[ "$build_line" -lt "$stop_line" && "$stop_line" -lt "$migrate_line" && "$migrate_line" -lt "$start_line" ]] || fail "deploy ran migration before the backup window"
@@ -452,6 +464,11 @@ simulate() {
     if grep -q -- '--build' "$docker_log"; then
       fail "deploy rebuilt a container during the maintenance window"
     fi
+    if grep -q 'run --no-build' "$docker_log"; then
+      fail "deploy used the unsupported compose run flag"
+    fi
+    grep -q 'Applying database migrations from sha256:migrateimage' "$tmp/deploy.out" || fail "deploy did not record the migration image id"
+    grep -q 'rollback-a1d2cd107593083f3f24fd3a665bdde6c4472f76' "$docker_log" || fail "deploy did not check the existing rollback image"
   else
     [[ "$rc" -ne 0 ]] || fail "failed deploy exited 0"
     [[ "$head" == "$sha_b" ]] || fail "failed deploy removed the candidate backup script"
