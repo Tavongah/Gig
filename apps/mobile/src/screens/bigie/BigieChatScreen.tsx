@@ -455,7 +455,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
         accepting.id,
         accepting.amountCents,
         accepting.revision,
-        accepting.transportMethod
+        accepting.transportMethod,
+        true
       );
       setTaskView(saved.task);
       setAccepting(null);
@@ -737,7 +738,10 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {accepting ? (
           <DutsCard className="mb-3 gap-3 p-4">
             <Text className="text-base font-black text-ink">
-              Accept {accepting.helperName} for the agreed amount of {formatMoney(accepting.amountCents)}?
+              Accept {accepting.helperName} for {formatMoney(accepting.amountCents)} and the collection and delivery arrangements?
+            </Text>
+            <Text className="text-sm leading-5 text-ink">
+              Pickup: {taskView?.pickupArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}. Delivery: {taskView?.deliveryArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}.
             </Text>
             <Text className="text-sm leading-5 text-muted">
               {BIGIE_PILOT_PAYMENT_DISCLOSURE} {BIGIE_OFFER_ACCEPTED_COPY}

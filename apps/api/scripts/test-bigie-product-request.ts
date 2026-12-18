@@ -125,6 +125,35 @@ async function main() {
     assert.equal(walkerJobs.jobs.some((job) => job.id === draft.id), false);
     check("a van can see the request without the street, and an unknown size stays off a walker");
 
+    const agreed = await submitBigieOffer(vanUser.id, draft.id, {
+      amountCents: 800,
+      currency: "usd",
+      transportMethod: "VAN",
+      kind: "MATCH",
+      coverageConfirmed: true,
+      arrangementsAccepted: true,
+      selectedVehicleId: vehicle.id
+    });
+    assert.equal(agreed.offer.acceptedPickupArrangement, "MEETING_POINT");
+    assert.equal(agreed.offer.acceptedDeliveryArrangement, "HOME");
+    await prisma.bigieTask.update({ where: { id: draft.id }, data: { deliveryArrangement: "MEETING_POINT" } });
+    await assert.rejects(
+      acceptBigieOffer(customer.id, draft.id, agreed.offer.id, {
+        offerId: agreed.offer.id,
+        amountCents: 800,
+        currency: "usd",
+        expectedRevision: agreed.offer.revision,
+        transportMethod: "VAN",
+        arrangementsAccepted: true
+      }),
+      (error: unknown) => {
+        assert.equal((error as { code?: string }).code, "ARRANGEMENTS_CHANGED");
+        return true;
+      }
+    );
+    await prisma.bigieTask.update({ where: { id: draft.id }, data: { deliveryArrangement: "HOME" } });
+    check("a Bigie agreement is kept, and a changed arrangement cannot be accepted");
+
     const purchase = await createPurchase(customer.id, {
       taskId: draft.id,
       productDescription: "2kg rice",
@@ -160,8 +189,11 @@ async function main() {
       currency: "usd",
       transportMethod: "WALKER",
       kind: "MATCH",
-      coverageConfirmed: true
+      coverageConfirmed: true,
+      arrangementsAccepted: true
     });
+    assert.equal(offer.offer.acceptedPickupArrangement, "HOME");
+    assert.equal(offer.offer.acceptedDeliveryArrangement, "HOME");
     const drafted = await createDraftPolicy(customer.id, {
       service: "SEND_AND_DELIVER",
       basis: "PERCENTAGE_WITH_MINIMUM",
@@ -180,7 +212,8 @@ async function main() {
         amountCents: 40,
         currency: "usd",
         expectedRevision: offer.offer.revision,
-        transportMethod: "WALKER"
+        transportMethod: "WALKER",
+        arrangementsAccepted: true
       }),
       (error: unknown) => {
         assert.equal((error as { code?: string }).code, "COMMISSION_EXCEEDS_SERVICE");

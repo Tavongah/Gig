@@ -679,7 +679,8 @@ export const bigieOfferCreateSchema = z
     kind: z.enum(["MATCH", "COUNTER"]).optional(),
     expectedRevision: z.number().int().positive().max(1_000_000).optional(),
     coverageConfirmed: z.boolean().optional(),
-    tripId: z.string().uuid().optional()
+    tripId: z.string().uuid().optional(),
+    arrangementsAccepted: z.literal(true).optional()
   })
   .strict();
 
@@ -690,7 +691,8 @@ export const bigieOfferAcceptSchema = z
     currency: z.string().trim().min(1).max(8).optional(),
     expectedRevision: z.number().int().positive().max(1_000_000),
     transportMethod: z.enum(BIGIE_TRANSPORT_METHODS),
-    selectedVehicleId: z.string().uuid().nullable().optional()
+    selectedVehicleId: z.string().uuid().nullable().optional(),
+    arrangementsAccepted: z.literal(true).optional()
   })
   .strict();
 

@@ -52,6 +52,7 @@ export function HelperJobScreen({ navigation, route }: Props) {
   const [cashError, setCashError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [coverConfirmed, setCoverConfirmed] = useState(false);
+  const [arrangementsAccepted, setArrangementsAccepted] = useState(false);
   const me = useQuery({
     queryKey: ["bigie-helper-me", session?.user.id],
     enabled: Boolean(session && enabled),
@@ -135,11 +136,17 @@ export function HelperJobScreen({ navigation, route }: Props) {
         setBusy(false);
         return;
       }
+      if (!arrangementsAccepted) {
+        setError("Agree to the collection and delivery arrangements before you offer.");
+        setBusy(false);
+        return;
+      }
       const result = await api.bigieSubmitOffer(session.token, route.params.taskId, amountCents, selected, {
         kind,
         expectedRevision: job.data?.job?.myOffer?.status === "PROPOSED" ? job.data.job.myOffer.revision : undefined,
         selectedVehicleId: vehicleId,
-        coverageConfirmed: job.data?.job?.serviceability === "MANUAL" ? coverConfirmed : undefined
+        coverageConfirmed: job.data?.job?.serviceability === "MANUAL" ? coverConfirmed : undefined,
+        arrangementsAccepted: true
       });
       setSent(
         result.created
@@ -286,6 +293,11 @@ export function HelperJobScreen({ navigation, route }: Props) {
                 </Text>
               </Pressable>
             ) : null}
+            <Pressable accessibilityRole="button" onPress={() => setArrangementsAccepted((current) => !current)} className="min-h-[44px] justify-center">
+              <Text className="text-base text-ink">
+                {arrangementsAccepted ? "I agree to these collection and delivery arrangements" : "Tap to agree to the collection and delivery arrangements"}
+              </Text>
+            </Pressable>
             {detailMethods(detail.eligibleTransportMethods).length > 1 ? (
               <View className="gap-2">
                 <Text className="text-sm font-semibold text-ink">Transport method</Text>

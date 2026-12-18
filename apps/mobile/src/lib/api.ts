@@ -2076,7 +2076,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2090,7 +2090,8 @@ export const api = {
           ...(extra?.expectedRevision != null ? { expectedRevision: extra.expectedRevision } : {}),
           ...(extra?.selectedVehicleId ? { selectedVehicleId: extra.selectedVehicleId } : {}),
           ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {}),
-          ...(extra?.tripId ? { tripId: extra.tripId } : {})
+          ...(extra?.tripId ? { tripId: extra.tripId } : {}),
+          ...(extra?.arrangementsAccepted ? { arrangementsAccepted: true } : {})
         })
       },
       token
@@ -2148,11 +2149,22 @@ export const api = {
     offerId: string,
     amountCents: number,
     expectedRevision: number,
-    transportMethod: string
+    transportMethod: string,
+    arrangementsAccepted?: true
   ) =>
     request<{ task: BigieTaskDto }>(
       `/bigie/tasks/${taskId}/offers/${offerId}/accept`,
-      { method: "POST", body: JSON.stringify({ offerId, amountCents, currency: "usd", expectedRevision, transportMethod }) },
+      {
+        method: "POST",
+        body: JSON.stringify({
+          offerId,
+          amountCents,
+          currency: "usd",
+          expectedRevision,
+          transportMethod,
+          ...(arrangementsAccepted ? { arrangementsAccepted: true } : {})
+        })
+      },
       token
     ),
 
@@ -2451,6 +2463,8 @@ export interface BigieTaskDto {
   idempotencyKey: string;
   deliveryScope?: string | null;
   deliveryReach?: string | null;
+  pickupArrangement?: string | null;
+  deliveryArrangement?: string | null;
   confirmedPriceCents: number | null;
   customerOfferCents?: number | null;
   legacyPricingMessage?: string | null;

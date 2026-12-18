@@ -53,6 +53,8 @@ type OfferSnapshot = Pick<
   | "kind"
   | "revision"
   | "selectedVehicleId"
+  | "acceptedPickupArrangement"
+  | "acceptedDeliveryArrangement"
 >;
 
 function isUniqueConflict(error: unknown): boolean {
@@ -135,6 +137,8 @@ function presentOffer(offer: OfferSnapshot) {
     selectedVehicleId: offer.selectedVehicleId,
     kind: offer.kind,
     revision: offer.revision,
+    acceptedPickupArrangement: offer.acceptedPickupArrangement,
+    acceptedDeliveryArrangement: offer.acceptedDeliveryArrangement,
     submittedAt: offer.createdAt.toISOString(),
     updatedAt: offer.updatedAt.toISOString()
   };
@@ -430,6 +434,8 @@ async function offersFor(helperId: string, taskIds: string[]) {
       kind: true,
       revision: true,
       selectedVehicleId: true,
+      acceptedPickupArrangement: true,
+      acceptedDeliveryArrangement: true,
       createdAt: true,
       updatedAt: true
     }
@@ -634,6 +640,8 @@ export async function getHelperJob(userId: string, taskId: string) {
       kind: true,
       revision: true,
       selectedVehicleId: true,
+      acceptedPickupArrangement: true,
+      acceptedDeliveryArrangement: true,
       createdAt: true,
       updatedAt: true
     }
@@ -842,10 +850,13 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           revision: number;
           selectedVehicleId: string | null;
           tripId: string | null;
+          acceptedPickupArrangement: string | null;
+          acceptedDeliveryArrangement: string | null;
         }>
       >`
         SELECT "id", "amountCents", "status"::text AS "status", "transportMethod"::text AS "transportMethod",
-               "kind"::text AS "kind", "revision", "selectedVehicleId", "tripId"
+               "kind"::text AS "kind", "revision", "selectedVehicleId", "tripId",
+               "acceptedPickupArrangement", "acceptedDeliveryArrangement"
         FROM "BigieOffer"
         WHERE "taskId" = ${taskId} AND "helperId" = ${helperId}
         FOR UPDATE
@@ -860,7 +871,10 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
         existing.transportMethod === method &&
         existing.kind === kind &&
         (existing.selectedVehicleId ?? null) === (vehicle.vehicleId ?? null) &&
-        (existing.tripId ?? null) === routeTripId;
+        (existing.tripId ?? null) === routeTripId &&
+        (input.arrangementsAccepted !== true ||
+          ((existing.acceptedPickupArrangement ?? null) === (task.pickupArrangement ?? null) &&
+            (existing.acceptedDeliveryArrangement ?? null) === (task.deliveryArrangement ?? null)));
       if (input.expectedRevision != null && (!existing || existing.revision !== input.expectedRevision) && !samePayload) {
         throw new AppError(BIGIE_OFFER_CHANGED_COPY, 409, "OFFER_CHANGED");
       }
@@ -878,7 +892,13 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
             transportMethod: method,
             selectedVehicleId: vehicle.vehicleId,
             tripId: routeTripId,
-            revision: existing.revision + 1
+            revision: existing.revision + 1,
+            ...(input.arrangementsAccepted === true
+              ? {
+                  acceptedPickupArrangement: task.pickupArrangement,
+                  acceptedDeliveryArrangement: task.deliveryArrangement
+                }
+              : {})
           }
         });
         await writeOfferAudit(tx, {
@@ -914,7 +934,13 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
           selectedVehicleId: vehicle.vehicleId,
           tripId: routeTripId,
           kind,
-          revision: 1
+          revision: 1,
+          ...(input.arrangementsAccepted === true
+            ? {
+                acceptedPickupArrangement: task.pickupArrangement,
+                acceptedDeliveryArrangement: task.deliveryArrangement
+              }
+            : {})
         }
       });
       await writeOfferAudit(tx, {
@@ -1010,10 +1036,13 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
             revision: number;
             selectedVehicleId: string | null;
             tripId: string | null;
+            acceptedPickupArrangement: string | null;
+            acceptedDeliveryArrangement: string | null;
           }>
         >`
           SELECT "id", "amountCents", "currency", "status"::text AS "status", "helperId",
-                 "transportMethod"::text AS "transportMethod", "revision", "selectedVehicleId", "tripId"
+                 "transportMethod"::text AS "transportMethod", "revision", "selectedVehicleId", "tripId",
+                 "acceptedPickupArrangement", "acceptedDeliveryArrangement"
           FROM "BigieOffer"
           WHERE "id" = ${offerId} AND "taskId" = ${taskId}
           FOR UPDATE
@@ -1040,6 +1069,21 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
         }
         if (!offer || offer.status !== "PROPOSED") {
           throw new AppError("That offer can't be accepted.", 409, "OFFER_NOT_OPEN");
+        }
+        if (offer.acceptedPickupArrangement != null || offer.acceptedDeliveryArrangement != null) {
+          if (input.arrangementsAccepted !== true) {
+            throw new AppError("Accept the collection and delivery arrangements with this offer.", 409, "ARRANGEMENTS_NOT_ACCEPTED");
+          }
+          const current = await tx.bigieTask.findUnique({
+            where: { id: taskId },
+            select: { pickupArrangement: true, deliveryArrangement: true }
+          });
+          if (
+            current?.pickupArrangement !== offer.acceptedPickupArrangement ||
+            current?.deliveryArrangement !== offer.acceptedDeliveryArrangement
+          ) {
+            throw new AppError("Those arrangements changed. Review them before accepting.", 409, "ARRANGEMENTS_CHANGED");
+          }
         }
         if (
           input.expectedRevision !== offer.revision ||

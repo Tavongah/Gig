@@ -402,6 +402,23 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
   });
 }
 
+function agreedArrangement(
+  task: {
+    pickupArrangement: string | null;
+    deliveryArrangement: string | null;
+    locationCountry: string | null;
+    destinationCountry: string | null;
+  },
+  end: "pickup" | "delivery"
+): string {
+  const current = end === "pickup" ? task.pickupArrangement : task.deliveryArrangement;
+  if (current === "HOME" || current === "MEETING_POINT") return current;
+  const origin = task.locationCountry?.trim().toUpperCase() ?? "";
+  const destination = task.destinationCountry?.trim().toUpperCase() ?? "";
+  if (origin && destination && origin !== destination) return "MEETING_POINT";
+  return "HOME";
+}
+
 export async function confirmBigieTask(customerId: string, taskId: string) {
   return prisma.$transaction(async (tx) => {
     const task = await tx.bigieTask.findFirst({ where: { id: taskId, customerId } });
@@ -501,8 +518,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
         deliveryPin: pins.deliveryHash,
-        pickupArrangement: task.pickupArrangement ?? "HOME",
-        deliveryArrangement: task.deliveryArrangement ?? "HOME",
+        pickupArrangement: agreedArrangement(task, "pickup"),
+        deliveryArrangement: agreedArrangement(task, "delivery"),
         goodsMovement: bigieLooksLikeGoodsMovement({
           category: task.category,
           itemCategory: task.itemCategory,
