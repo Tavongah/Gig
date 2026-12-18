@@ -159,10 +159,10 @@ export function HomePromoCarousel({
                   <Text
                     numberOfLines={3}
                     style={{
-                      color: "#1A1028",
+                      color: item.onDark ? "#FFFFFF" : "#1A1028",
                       fontSize: cramped ? 22 : windowWidth >= 1024 ? 32 : windowWidth >= 768 ? 26 : 20,
                       lineHeight: cramped ? 28 : windowWidth >= 1024 ? 38 : windowWidth >= 768 ? 32 : 25,
-                      fontWeight: "800"
+                      fontWeight: "700"
                     }}
                   >
                     {item.headline}
@@ -171,10 +171,10 @@ export function HomePromoCarousel({
                     numberOfLines={3}
                     style={{
                       marginTop: 6,
-                      color: "#3D3550",
+                      color: item.onDark ? "rgba(255,255,255,0.92)" : "#3D3550",
                       fontSize: windowWidth >= 768 ? 16 : 13,
                       lineHeight: windowWidth >= 768 ? 22 : 18,
-                      fontWeight: "600"
+                      fontWeight: "500"
                     }}
                   >
                     {item.description}
@@ -189,13 +189,13 @@ export function HomePromoCarousel({
                       minHeight: 44,
                       paddingHorizontal: 16,
                       borderRadius: 999,
-                      backgroundColor: HOME_PURPLE,
+                      backgroundColor: item.onDark ? "#FFFFFF" : HOME_PURPLE,
                       alignItems: "center",
                       justifyContent: "center",
                       opacity: pressed ? 0.88 : 1
                     })}
                   >
-                    <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 14 }}>{item.button}</Text>
+                    <Text style={{ color: item.onDark ? HOME_PURPLE : "#FFFFFF", fontWeight: "700", fontSize: 14 }}>{item.button}</Text>
                   </Pressable>
                 </View>
                 <View
@@ -204,8 +204,7 @@ export function HomePromoCarousel({
                     height: height - (windowWidth >= 768 ? 28 : 16),
                     marginRight: windowWidth >= 768 ? 14 : 8,
                     borderRadius: 18,
-                    overflow: "hidden",
-                    backgroundColor: "rgba(255,255,255,0.45)"
+                    overflow: "hidden"
                   }}
                 >
                   {near ? (

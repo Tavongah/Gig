@@ -12,12 +12,19 @@ type Card = {
   photo: (typeof HOME_PHOTOS)[keyof typeof HOME_PHOTOS];
   onPress: () => void;
   wide?: boolean;
+  onDark?: boolean;
 };
 
 function PhotoCard({ card, width, height }: { card: Card; width: number; height?: number }) {
-  const compactWide = Boolean(card.wide && width < 520);
-  const tight = !card.wide && width < 200;
+  const onDark = Boolean(card.onDark);
+  const ink = onDark ? "#FFFFFF" : "#1A1028";
+  const action = onDark ? "#FFFFFF" : HOME_PURPLE;
+  const sideBySide = Boolean(card.wide && (height || width >= 560));
   const [hovered, setHovered] = useState(false);
+  const photoHeight = Math.round(width * (card.wide ? 0.56 : 0.7));
+  const titleSize = card.wide ? (width < 520 ? 22 : 26) : width < 180 ? 14 : 16;
+  const titleLine = card.wide ? (width < 520 ? 28 : 32) : width < 180 ? 18 : 21;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -27,62 +34,68 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({
         width,
-        height,
-        minHeight: height ?? (card.wide ? (compactWide ? 176 : 188) : tight ? 132 : 156),
-        borderRadius: 22,
+        height: sideBySide ? height : undefined,
+        minHeight: sideBySide ? height ?? 210 : undefined,
+        borderRadius: 20,
         overflow: "hidden",
         backgroundColor: card.background,
-        borderWidth: 1,
-        borderColor: "rgba(26,16,40,0.08)",
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: sideBySide ? "row" : "column",
+        alignItems: sideBySide ? "stretch" : undefined,
         opacity: pressed ? 0.94 : 1,
         transform: hovered && Platform.OS === "web" && !pressed ? [{ translateY: -2 }] : undefined
       })}
     >
-      <View style={{ flex: 1, paddingLeft: tight ? 8 : 16, paddingRight: tight ? 4 : 8, paddingVertical: tight ? 8 : height && height < 160 ? 10 : 14, minWidth: 0 }}>
+      {sideBySide ? null : (
+        <View style={{ height: photoHeight, width: "100%", backgroundColor: "rgba(0,0,0,0.06)" }}>
+          <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
+        </View>
+      )}
+      <View
+        style={{
+          flex: sideBySide ? 1 : undefined,
+          justifyContent: sideBySide ? "center" : undefined,
+          paddingHorizontal: card.wide ? 20 : width < 180 ? 10 : 12,
+          paddingTop: sideBySide ? 16 : 10,
+          paddingBottom: sideBySide ? 16 : 12,
+          minWidth: 0
+        }}
+      >
         {card.eyebrow ? (
-          <Text numberOfLines={1} style={{ color: HOME_PURPLE, fontSize: 12, fontWeight: "800", marginBottom: 4 }}>
+          <Text numberOfLines={1} style={{ color: onDark ? "#E8D5FF" : HOME_PURPLE, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
             {card.eyebrow}
           </Text>
         ) : null}
         <Text
-          numberOfLines={card.wide ? 4 : tight ? 3 : 3}
+          numberOfLines={card.wide ? 3 : 2}
           style={{
-            color: "#1A1028",
-            fontSize: card.wide ? (compactWide ? 22 : 26) : tight ? 12 : 16,
-            lineHeight: card.wide ? (compactWide ? 28 : 32) : tight ? 15 : 21,
-            fontWeight: "800"
+            color: ink,
+            fontSize: titleSize,
+            lineHeight: titleLine,
+            fontWeight: "700",
+            minHeight: card.wide ? undefined : titleLine * 2
           }}
         >
           {card.title}
         </Text>
         <Text
-          numberOfLines={tight ? 3 : 3}
+          numberOfLines={2}
           style={{
-            marginTop: tight ? 4 : 6,
-            color: HOME_PURPLE,
-            fontSize: tight ? 10 : 14,
-            lineHeight: tight ? 13 : 18,
-            fontWeight: "700",
+            marginTop: 4,
+            color: action,
+            fontSize: card.wide ? 15 : width < 180 ? 12 : 13,
+            lineHeight: card.wide ? 20 : width < 180 ? 16 : 18,
+            fontWeight: "600",
             ...(Platform.OS === "web" ? ({ whiteSpace: "normal" } as object) : {})
           }}
         >
           {card.subtitle}
         </Text>
       </View>
-      <View
-        style={{
-          width: card.wide ? (compactWide ? "38%" : "40%") : tight ? 46 : "40%",
-          alignSelf: "stretch",
-          margin: tight ? 6 : 10,
-          borderRadius: 16,
-          overflow: "hidden",
-          backgroundColor: "rgba(255,255,255,0.4)"
-        }}
-      >
-        <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
-      </View>
+      {sideBySide ? (
+        <View style={{ width: "46%", alignSelf: "stretch" }}>
+          <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -121,7 +134,7 @@ export function HomeServiceCards({
       key: "shop",
       title: "Shop on DUTS",
       subtitle: "Discover local stores →",
-      background: "#F4E9FF",
+      background: "#E8D5FF",
       photo: HOME_PHOTOS.shopper,
       onPress: onShop
     },
@@ -129,7 +142,7 @@ export function HomeServiceCards({
       key: "bigie",
       title: "Send with Bigie",
       subtitle: "Request a delivery →",
-      background: "#FFF3E4",
+      background: "#FFD080",
       photo: HOME_PHOTOS.courier,
       onPress: onBigie
     },
@@ -137,7 +150,7 @@ export function HomeServiceCards({
       key: "request",
       title: "Can't find it?",
       subtitle: "Request it →",
-      background: "#E7F2FF",
+      background: "#C4E5FF",
       photo: HOME_PHOTOS.search,
       onPress: onRequest
     },
@@ -145,7 +158,7 @@ export function HomeServiceCards({
       key: "imports",
       title: "Shop in South Africa",
       subtitle: "Explore imports →",
-      background: "#E5F6EE",
+      background: "#C4EBCB",
       photo: HOME_PHOTOS.imports,
       onPress: onImports
     }
@@ -155,10 +168,11 @@ export function HomeServiceCards({
     eyebrow: "DUTS Diaspora",
     title: "Connecting Zimbabwe to the world.",
     subtitle: "Explore international Bigie →",
-    background: "#F7E8FF",
+    background: "#42117C",
     photo: HOME_PHOTOS.diaspora,
     onPress: onDiaspora,
-    wide: true
+    wide: true,
+    onDark: true
   };
 
   if (mode === "feature") {

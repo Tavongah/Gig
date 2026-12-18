@@ -46,9 +46,9 @@ export function HomeCategoryRow({
   return (
     <View style={{ marginTop: 22 }}>
       <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ color: "#1A1028", fontSize: 20, fontWeight: "800" }}>Explore categories</Text>
+        <Text style={{ color: "#1A1028", fontSize: 20, fontWeight: "700" }}>Explore categories</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="All categories" onPress={onViewAll} style={{ minHeight: 44, justifyContent: "center" }}>
-          <Text style={{ color: "#6F11C0", fontWeight: "800" }}>All categories</Text>
+          <Text style={{ color: "#6F11C0", fontWeight: "700" }}>All categories</Text>
         </Pressable>
       </View>
       {wide && !singleRow ? (

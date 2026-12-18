@@ -12,6 +12,8 @@ export type HomeSlide = {
   button: string;
   photo: ImageSourcePropType;
   background: string;
+  /** Light text and a white button, for saturated banner colors. */
+  onDark?: boolean;
   action: HomeSlideAction;
 };
 
@@ -22,7 +24,8 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "Discover shops and delivery services across Zimbabwe.",
     button: "Explore DUTS",
     photo: HOME_PHOTOS.shopper,
-    background: "#F4E9FF",
+    background: "#6F11C0",
+    onDark: true,
     action: "shop"
   },
   {
@@ -31,7 +34,7 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "Across town or from city to city.",
     button: "Request a delivery",
     photo: HOME_PHOTOS.courier,
-    background: "#FFF3E4",
+    background: "#FF9F1C",
     action: "bigie"
   },
   {
@@ -40,7 +43,8 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "Tell us what you're looking for.",
     button: "Request a product",
     photo: HOME_PHOTOS.search,
-    background: "#E7F2FF",
+    background: "#1D7FE0",
+    onDark: true,
     action: "request"
   },
   {
@@ -49,7 +53,8 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "More products. More possibilities.",
     button: "Explore imports",
     photo: HOME_PHOTOS.imports,
-    background: "#E5F6EE",
+    background: "#14924C",
+    onDark: true,
     action: "imports"
   },
   {
@@ -58,7 +63,8 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "Connecting Zimbabweans around the world.",
     button: "Explore international Bigie",
     photo: HOME_PHOTOS.diaspora,
-    background: "#F7E8FF",
+    background: "#42117C",
+    onDark: true,
     action: "diaspora"
   },
   {
@@ -67,7 +73,8 @@ const ZIMBABWE_SLIDES: HomeSlide[] = [
     description: "Become a verified Bigie and deliver along your way.",
     button: "Become a Bigie",
     photo: HOME_PHOTOS.journey,
-    background: "#FFF0E6",
+    background: "#FF5A36",
+    onDark: true,
     action: "apply"
   }
 ];
@@ -77,10 +84,11 @@ const DIASPORA_SLIDES: HomeSlide[] = [
   {
     id: "send-home",
     headline: "Sending something to Zimbabwe?",
-    description: "Use international Bigie where a corridor is approved.",
+    description: "Send something home with international Bigie.",
     button: "Explore international Bigie",
     photo: HOME_PHOTOS.diaspora,
-    background: "#F7E8FF",
+    background: "#42117C",
+    onDark: true,
     action: "diaspora"
   },
   {
@@ -89,25 +97,27 @@ const DIASPORA_SLIDES: HomeSlide[] = [
     description: "Request it through international Bigie.",
     button: "Explore international Bigie",
     photo: HOME_PHOTOS.imports,
-    background: "#E7F2FF",
+    background: "#1D7FE0",
+    onDark: true,
     action: "diaspora"
   },
   {
     id: "travelling",
     headline: "Travelling to or from Zimbabwe?",
-    description: "A journey can be published only on an approved corridor.",
+    description: "Travelling soon? Deliver along the way.",
     button: "Explore international Bigie",
     photo: HOME_PHOTOS.journey,
-    background: "#FFF3E4",
+    background: "#FF9F1C",
     action: "diaspora"
   },
   {
     id: "earn",
     headline: "Earn money delivering along your way.",
-    description: "Become a verified Bigie. Approval is required before delivery work.",
+    description: "Become a verified Bigie and earn along your route.",
     button: "Become a Bigie",
     photo: HOME_PHOTOS.courier,
-    background: "#F4E9FF",
+    background: "#6F11C0",
+    onDark: true,
     action: "apply"
   }
 ];

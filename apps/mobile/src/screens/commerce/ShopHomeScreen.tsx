@@ -314,7 +314,7 @@ export function ShopHomeScreen() {
 
           {!shoppingClosed ? <View style={split ? { flex: 1.05, minWidth: 0 } : undefined}><SectionReveal className="mt-5">
             <View className="mb-2 min-h-[44px] flex-row items-center justify-between">
-              <Text className="text-lg font-extrabold text-ink">Discover products</Text>
+              <Text className="text-lg font-bold text-ink">Discover products</Text>
               <Pressable
                 onPress={() => navigation.navigate("ProductSearch", { q: undefined })}
                 accessibilityRole="button"
@@ -368,7 +368,7 @@ export function ShopHomeScreen() {
                 return (
                   <SectionReveal key={cat.name} className="mb-5">
                     <View className="mb-2 min-h-[44px] flex-row items-center justify-between">
-                      <Text className="flex-1 pr-3 text-lg font-extrabold text-ink">{presentCategoryLabel(cat.name)}</Text>
+                      <Text className="flex-1 pr-3 text-lg font-bold text-ink">{presentCategoryLabel(cat.name)}</Text>
                       <Pressable
                         onPress={() => navigation.navigate("ProductSearch", { category: cat.name, q: undefined })}
                         accessibilityRole="button"
@@ -396,7 +396,7 @@ export function ShopHomeScreen() {
 
           {!shoppingClosed && moreCatalog.length > 0 ? (
             <SectionReveal className="mt-5">
-              <Text className="mb-2 text-lg font-extrabold text-ink">More products</Text>
+              <Text className="mb-2 text-lg font-bold text-ink">More products</Text>
               <ProductGrid
                 products={moreCatalog}
                 onPress={openProduct}
