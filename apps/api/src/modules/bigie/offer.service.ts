@@ -505,8 +505,9 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
 
   const mine = await offersFor(userId, jobs.map((job) => job.id));
   const last = jobs[jobs.length - 1];
+  const { withMarketplaceJobs } = await import("../commerce/marketplace-delivery.service.js");
   return {
-    jobs: jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved))),
+    jobs: await withMarketplaceJobs(jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved)))),
     nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null
   };
 }
@@ -566,8 +567,11 @@ async function listAlongRoute(userId: string, tripId: string, query: { limit?: u
   }
   const mine = await offersFor(userId, jobs.map((job) => job.id));
   const last = jobs[jobs.length - 1];
+  const { withMarketplaceJobs } = await import("../commerce/marketplace-delivery.service.js");
   return {
-    jobs: jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved).filter((method) => method === journeyMethod))),
+    jobs: await withMarketplaceJobs(
+      jobs.map((job) => presentOpen(job, mine.get(job.id) ?? null, methodsForHelper(job, approved).filter((method) => method === journeyMethod)))
+    ),
     nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
     matching: "along-my-way" as const
   };
@@ -610,7 +614,9 @@ export async function getHelperJob(userId: string, taskId: string) {
       updatedAt: true
     }
     });
-    return { job: presentOpen(task, offer, eligible) };
+    const { withMarketplaceJobs } = await import("../commerce/marketplace-delivery.service.js");
+    const [job] = await withMarketplaceJobs([presentOpen(task, offer, eligible)]);
+    return { job };
   }
   if (task.acceptedHelperId === userId && HELPER_ASSIGNED_STATUSES.has(task.status)) {
     const reviews = await helperSupportSummaries([task.id]);
@@ -1169,15 +1175,30 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
           offerId: offer.id
         });
         const { recordAgreedSnapshot } = await import("./finance.service.js");
+        const linked = await tx.bigieTask.findUnique({
+          where: { id: taskId },
+          select: { commerceOrderId: true, commerceCheckoutId: true }
+        });
+        let productAmountMinor = 0;
+        if (linked?.commerceOrderId) {
+          productAmountMinor = (await tx.commerceOrder.findUnique({ where: { id: linked.commerceOrderId }, select: { subtotalCents: true } }))?.subtotalCents ?? 0;
+        } else if (linked?.commerceCheckoutId) {
+          productAmountMinor = (await tx.commerceCheckout.findUnique({ where: { id: linked.commerceCheckoutId }, select: { itemsSubtotalCents: true } }))?.itemsSubtotalCents ?? 0;
+        }
         await recordAgreedSnapshot(tx, {
           service: "SEND_AND_DELIVER",
           customerId,
           helperId: offer.helperId,
           currency: offer.currency,
           agreedServiceMinor: offer.amountCents,
+          productAmountMinor,
           taskId,
           countryCode: stored.locationCountry
         });
+        if (linked?.commerceOrderId || linked?.commerceCheckoutId) {
+          const { syncMarketplaceOrder } = await import("../commerce/marketplace-delivery.service.js");
+          await syncMarketplaceOrder(tx, taskId, "COURIER_ASSIGNED", offer.amountCents);
+        }
         return { task: await presentOwnedBigieTask(customerId, taskId, tx), acceptedHelperId: offer.helperId };
       },
       { timeout: 15000 }

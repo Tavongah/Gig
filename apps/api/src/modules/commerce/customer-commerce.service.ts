@@ -881,7 +881,51 @@ export async function checkoutCart(input: {
   confirmFeeCents?: number;
   /** Exact order total the customer is confirming. */
   confirmTotalCents?: number;
+  /** Customer-confirmed delivery fee. It is not the calculated quote. */
+  proposedDeliveryFeeCents?: number | null;
+  idempotencyKey?: string | null;
 }) {
+  const { explicitProposedDeliveryFee, findMarketplaceReplay } = await import("./marketplace-delivery.service.js");
+  const proposedDeliveryFeeCents = explicitProposedDeliveryFee(input.proposedDeliveryFeeCents);
+  if (input.idempotencyKey) {
+    const replay = await findMarketplaceReplay(input.userId, input.idempotencyKey);
+    if (replay?.commerceOrderId) {
+      const existing = await prisma.commerceOrder.findUnique({ where: { id: replay.commerceOrderId } });
+      if (existing) {
+        return {
+          order: {
+            id: existing.id,
+            orderNumber: existing.orderNumber,
+            status: existing.status,
+            statusLabel: "Order confirmed",
+            totalCents: existing.totalCents,
+            currency: existing.currency,
+            paymentStatus: existing.paymentStatus,
+            paymentMethod: existing.paymentMethod,
+            bigieTaskId: replay.id
+          }
+        };
+      }
+    }
+    if (replay?.commerceCheckoutId) {
+      const existing = await prisma.commerceCheckout.findUnique({ where: { id: replay.commerceCheckoutId } });
+      if (existing) {
+        return {
+          order: {
+            id: existing.id,
+            orderNumber: existing.checkoutNumber,
+            status: existing.status,
+            statusLabel: "Order confirmed",
+            totalCents: existing.totalCents,
+            currency: existing.currency,
+            paymentStatus: existing.paymentStatus,
+            paymentMethod: existing.paymentMethod,
+            bigieTaskId: replay.id
+          }
+        };
+      }
+    }
+  }
   const checkoutLines = input.lines;
   if (isAuthenticatedCartEnabled()) {
     const cart = await getAuthenticatedCart(input.userId);
@@ -973,6 +1017,7 @@ export async function checkoutCart(input: {
       await import("./payment-mode.js");
     const method = resolveCommercePaymentMethod(paymentMethod);
     assertCommercePaymentMethodAllowed(method);
+    const multiQuote = quote as Awaited<ReturnType<typeof quoteCombinedCart>>;
     const checkout = await createMultiShopCheckout({
       userId: input.userId,
       lat: input.lat,
@@ -984,7 +1029,16 @@ export async function checkoutCart(input: {
       orderSource: "APP" as OrderSource,
       customerPhone: input.customerPhone,
       commerceCustomerId: commerceCustomer.id,
-      quote: quote as Awaited<ReturnType<typeof quoteCombinedCart>>
+      quote:
+        proposedDeliveryFeeCents == null
+          ? multiQuote
+          : {
+              ...multiQuote,
+              deliveryFeeCents: proposedDeliveryFeeCents,
+              totalCents: multiQuote.subtotalCents + proposedDeliveryFeeCents + multiQuote.serviceFeeCents
+            },
+      proposedDeliveryFeeCents,
+      marketplaceIdempotencyKey: input.idempotencyKey
     });
 
     if (paymentMethod !== "ECOCASH") {
@@ -1076,6 +1130,16 @@ export async function checkoutCart(input: {
     };
   }
 
+  const proposedTotals =
+    proposedDeliveryFeeCents == null
+      ? null
+      : {
+          subtotalCents: quote.subtotalCents,
+          deliveryFeeCents: proposedDeliveryFeeCents,
+          serviceFeeCents: quote.serviceFeeCents,
+          totalCents: quote.subtotalCents + proposedDeliveryFeeCents + quote.serviceFeeCents,
+          currency: "usd" as const
+        };
   const order = await createConfirmedCommerceOrder({
     customerId: input.userId,
     commerceCustomerId: commerceCustomer.id,
@@ -1090,9 +1154,12 @@ export async function checkoutCart(input: {
     customerWhatsAppPhone: input.customerPhone,
     paymentMethod,
     orderSource: "APP" as OrderSource,
-    presented,
-    unconfirmedDelivery,
-    legacyReview: !clientPresented
+    totals: proposedTotals ?? undefined,
+    presented: proposedTotals ? null : presented,
+    unconfirmedDelivery: proposedTotals ? false : unconfirmedDelivery,
+    legacyReview: proposedTotals ? false : !clientPresented,
+    proposedDeliveryFeeCents,
+    marketplaceIdempotencyKey: input.idempotencyKey
   });
 
   if (paymentMethod === "ECOCASH") {
@@ -1578,7 +1645,8 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
           customerDeliveryEstimateStart: true,
           customerDeliveryEstimateEnd: true
         }
-      }
+      },
+      bigieTask: { select: { id: true, status: true } }
     }
   });
   if (!order) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
@@ -1624,7 +1692,9 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
           fulfillmentType: i.fulfillmentTypeSnapshot
         })
       })),
-      deliveryStatus: order.linkedDeliveryGig?.status ?? null
+      deliveryStatus: order.linkedDeliveryGig?.status ?? order.bigieTask?.status ?? null,
+      bigieTaskId: order.bigieTask?.id ?? null,
+      proposedDeliveryFeeCents: order.proposedDeliveryFeeCents
     }
   };
 }

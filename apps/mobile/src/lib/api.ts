@@ -1502,6 +1502,11 @@ export const api = {
       currency: string;
       deliveryQuoteStatus: "final" | "deferred";
       shopCount?: number;
+      marketplaceDelivery?: {
+        enabled: true;
+        productSubtotalCents: number;
+        guidance: import("@gigflow/shared").PriceGuidance;
+      } | null;
       merchants?: Array<{
         id: string;
         name: string;
@@ -1587,6 +1592,8 @@ export const api = {
       customerPhone?: string;
       confirmFeeCents?: number;
       confirmTotalCents?: number;
+      proposedDeliveryFeeCents?: number;
+      idempotencyKey?: string;
     },
     token: string
   ) =>
@@ -2314,6 +2321,11 @@ export interface BigieJobDto {
   recommendTransport?: boolean | null;
   customerOfferCents?: number | null;
   deliveryReach?: string | null;
+  marketplace?: boolean;
+  marketplaceLabel?: string | null;
+  merchantName?: string | null;
+  collectionNote?: string | null;
+  items?: Array<{ name: string; quantity: number }>;
   parcelSize?: string | null;
   weightBand?: string | null;
   itemCategory?: string | null;

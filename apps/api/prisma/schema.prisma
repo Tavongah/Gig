@@ -1490,6 +1490,9 @@ model CommerceOrder {
   deliveryLongitude    Decimal               @db.Decimal(9, 6)
   linkedDeliveryGigId  String?               @unique
   linkedDeliveryGig    Gig?                  @relation(fields: [linkedDeliveryGigId], references: [id], onDelete: SetNull)
+  /// Set only when the customer confirms a delivery fee. Null means the stored fee is the older calculated quote.
+  proposedDeliveryFeeCents Int?
+  bigieTask            BigieTask?            @relation("MarketplaceOrderTask")
   customerWhatsAppPhone String?
   notes                String?
   /** Merchant must accept/reject before this time (Stage 4.5 timeout). */
@@ -1605,6 +1608,9 @@ model CommerceCheckout {
   customerWhatsAppPhone  String?
   linkedDeliveryGigId    String?                 @unique
   linkedDeliveryGig      Gig?                    @relation(fields: [linkedDeliveryGigId], references: [id], onDelete: SetNull)
+  /// Set only when the customer confirms one delivery fee for the whole checkout.
+  proposedDeliveryFeeCents Int?
+  bigieTask              BigieTask?              @relation("MarketplaceCheckoutTask")
   /** Ordered child CommerceOrder ids. */
   pickupSequence         Json
   currentPickupIndex     Int                     @default(0)
@@ -2378,6 +2384,12 @@ model BigieTask {
   notifications        Notification[]
   purchase             BigiePurchase?
   cashReceipt          BigieCashReceipt?
+  /// One marketplace order. Null on standalone Bigie requests and on older rows.
+  commerceOrderId      String?         @unique
+  commerceOrder        CommerceOrder?  @relation("MarketplaceOrderTask", fields: [commerceOrderId], references: [id], onDelete: Cascade)
+  /// One multi-shop checkout. Null unless this task is that checkout's single delivery.
+  commerceCheckoutId   String?         @unique
+  commerceCheckout     CommerceCheckout? @relation("MarketplaceCheckoutTask", fields: [commerceCheckoutId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, status])

@@ -174,6 +174,8 @@ export async function startBigieTask(helperId: string, taskId: string) {
         throw new AppError("Enter the pickup code from the customer.", 409, "PICKUP_PIN_REQUIRED");
       }
       if (task.status !== "OFFER_ACCEPTED") mismatch();
+      const { assertMarketplaceDispatchAllowed } = await import("../commerce/marketplace-delivery.service.js");
+      await assertMarketplaceDispatchAllowed(tx, taskId);
 
       const moved = await tx.bigieTask.updateMany({
         where: { id: taskId, acceptedHelperId: helperId, status: "OFFER_ACCEPTED" },
@@ -259,6 +261,8 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
         mismatch();
       }
       await writeTaskAudit(tx, { actorId: customerId, action: "bigie.task.complete", taskId, status: "COMPLETED" });
+      const { syncMarketplaceOrder } = await import("../commerce/marketplace-delivery.service.js");
+      await syncMarketplaceOrder(tx, taskId, "DELIVERED");
       await completeTripParcel(tx, taskId);
       const { markDeliveryCompleted } = await import("./finance.service.js");
       await markDeliveryCompleted(tx, taskId);
@@ -461,6 +465,8 @@ export async function confirmBigiePickupPin(
       if (!bigiePinMatches(row.pickupPin, pin, taskId)) {
         return { failure: await notePinFailure(tx, taskId, "pickup", row.pickupPinFailCount) };
       }
+      const { assertMarketplaceDispatchAllowed } = await import("../commerce/marketplace-delivery.service.js");
+      await assertMarketplaceDispatchAllowed(tx, taskId);
       const moved = await tx.bigieTask.updateMany({
         where: { id: taskId, acceptedHelperId: helperId, status: "OFFER_ACCEPTED", pickupConfirmedAt: null },
         data: {
@@ -480,6 +486,8 @@ export async function confirmBigiePickupPin(
         mismatch();
       }
       await markTripParcelCollected(tx, taskId);
+      const { syncMarketplaceOrder } = await import("../commerce/marketplace-delivery.service.js");
+      await syncMarketplaceOrder(tx, taskId, "PICKED_UP");
       await writeTaskAudit(tx, { actorId: helperId, action: "bigie.task.pickup_confirm", taskId, status: "IN_PROGRESS" });
       return { task: await helperView(tx, taskId) };
     },
@@ -533,6 +541,8 @@ export async function confirmBigieDeliveryPin(
         }
         mismatch();
       }
+      const { syncMarketplaceOrder } = await import("../commerce/marketplace-delivery.service.js");
+      await syncMarketplaceOrder(tx, taskId, "OUT_FOR_DELIVERY");
       await writeTaskAudit(tx, {
         actorId: helperId,
         action: "bigie.task.delivery_confirm",

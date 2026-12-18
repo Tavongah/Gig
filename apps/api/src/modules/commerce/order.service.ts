@@ -432,6 +432,10 @@ export async function assertBasketTotalsCurrent(input: {
   return { lines, totals: { ...decision.totals, currency: "usd" } };
 }
 
+type ConfirmedCommerceOrder = Prisma.CommerceOrderGetPayload<{
+  include: { items: true; merchant: true; customer: true; commerceCustomer: true };
+}>;
+
 export async function createConfirmedCommerceOrder(input: {
   /** Authenticated app User id (optional for WhatsApp / guest). */
   customerId?: string;
@@ -471,9 +475,26 @@ export async function createConfirmedCommerceOrder(input: {
   unconfirmedDelivery?: boolean;
   /** Set for app checkouts that did not send confirmFeeCents. WhatsApp leaves this unset. */
   legacyReview?: boolean;
-}) {
+  /** Explicit customer delivery fee. Ignored unless marketplace Bigie orders are enabled. */
+  proposedDeliveryFeeCents?: number | null;
+  marketplaceIdempotencyKey?: string | null;
+}): Promise<ConfirmedCommerceOrder> {
   if (input.lines.length === 0) {
     throw new AppError("Basket is empty.", 400, "EMPTY_BASKET");
+  }
+  const { bigieMarketplaceOrdersEnabled, findMarketplaceReplay } = await import("./marketplace-delivery.service.js");
+  const proposed = bigieMarketplaceOrdersEnabled() ? input.proposedDeliveryFeeCents : null;
+  if (!input.db && proposed != null && input.customerId && input.marketplaceIdempotencyKey && !input.checkoutId) {
+    const replay = await findMarketplaceReplay(input.customerId, input.marketplaceIdempotencyKey);
+    if (replay?.commerceOrderId) {
+      return prisma.commerceOrder.findUniqueOrThrow({
+        where: { id: replay.commerceOrderId },
+        include: { items: true, merchant: true, customer: true, commerceCustomer: true }
+      });
+    }
+  }
+  if (!input.db && proposed != null && input.customerId && !input.checkoutId) {
+    return prisma.$transaction((tx) => createConfirmedCommerceOrder({ ...input, db: tx }));
   }
   const db = input.db ?? prisma;
   const suppliedSource = input.orderSource;
@@ -546,7 +567,15 @@ export async function createConfirmedCommerceOrder(input: {
     merchantLng: Number(merchant.longitude)
   });
   const lines = priced.lines;
-  const totals = priced.totals;
+  const quoted = priced.totals;
+  const totals =
+    proposed != null && !input.checkoutId && !input.totals
+      ? {
+          ...quoted,
+          deliveryFeeCents: proposed,
+          totalCents: quoted.subtotalCents + proposed + quoted.serviceFeeCents
+        }
+      : quoted;
 
   const isMobileMoney =
     paymentMethod === CommercePaymentMethod.ECOCASH ||
@@ -582,6 +611,7 @@ export async function createConfirmedCommerceOrder(input: {
       customerWhatsAppPhone: input.customerWhatsAppPhone
         ? normalizePhoneNumber(input.customerWhatsAppPhone)
         : null,
+      proposedDeliveryFeeCents: proposed != null && !input.checkoutId ? proposed : null,
       confirmedAt,
       merchantRespondBy,
       items: {
@@ -605,6 +635,11 @@ export async function createConfirmedCommerceOrder(input: {
     },
     include: { items: true, merchant: true, customer: true, commerceCustomer: true }
   });
+
+  if (proposed != null && order.customerId && !order.checkoutId) {
+    const { attachOrderMarketplaceTask } = await import("./marketplace-delivery.service.js");
+    await attachOrderMarketplaceTask(db, order, proposed, input.marketplaceIdempotencyKey);
+  }
 
   logDutsFlow("COMMERCE_ORDER_CONFIRMED", {
     gigId: undefined,
@@ -692,8 +727,10 @@ export async function merchantRejectOrder(merchantId: string, orderIdOrNumber: s
       cancelledAt: order.checkoutId ? null : new Date(),
       ...(notes != null ? { notes } : {})
     },
-    include: { items: true, merchant: true, customer: true }
+    include: { items: true, merchant: true, customer: true, bigieTask: { select: { id: true } } }
   });
+  const { cancelMarketplaceDelivery } = await import("./marketplace-delivery.service.js");
+  await cancelMarketplaceDelivery(prisma, updated.bigieTask?.id, "The shop rejected the order.");
   if (order.checkoutId) {
     const { markCheckoutNeedsAttention } = await import("./multi-shop-checkout.service.js");
     await markCheckoutNeedsAttention(order.checkoutId, FULFILLMENT_NOTE.MERCHANT_REJECTED);
@@ -839,6 +876,35 @@ export async function merchantMarkReadyForPickup(
   io: Server
 ) {
   const order = await findMerchantOrder(merchantId, orderIdOrNumber);
+
+  const marketplaceTask = await prisma.bigieTask.findUnique({
+    where: { commerceOrderId: order.id },
+    select: { id: true, status: true }
+  });
+  if (
+    marketplaceTask &&
+    (order.status === CommerceOrderStatus.READY_FOR_PICKUP ||
+      order.status === CommerceOrderStatus.COURIER_ASSIGNED ||
+      order.status === CommerceOrderStatus.PICKED_UP ||
+      order.status === CommerceOrderStatus.OUT_FOR_DELIVERY ||
+      order.status === CommerceOrderStatus.DELIVERED)
+  ) {
+    return { order, delivery: { delivery: null, secrets: null, idempotentReplay: true as const } };
+  }
+
+  if (marketplaceTask && order.status === CommerceOrderStatus.MERCHANT_ACCEPTED) {
+    const task = marketplaceTask;
+    const next =
+      task?.status === "OFFER_ACCEPTED" || task?.status === "IN_PROGRESS"
+        ? CommerceOrderStatus.COURIER_ASSIGNED
+        : CommerceOrderStatus.READY_FOR_PICKUP;
+    const updated = await prisma.commerceOrder.update({
+      where: { id: order.id },
+      data: { status: next, readyAt: new Date() },
+      include: { items: true, merchant: true, customer: true, commerceCustomer: true, linkedDeliveryGig: true }
+    });
+    return { order: updated, delivery: { delivery: null, secrets: null, idempotentReplay: false as const } };
+  }
 
   // Idempotent: READY (or later) with an existing linked gig must not create a second delivery.
   if (

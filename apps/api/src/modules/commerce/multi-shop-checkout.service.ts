@@ -282,6 +282,8 @@ export async function createMultiShopCheckout(input: {
   customerPhone?: string;
   commerceCustomerId: string;
   quote: Awaited<ReturnType<typeof quoteCombinedCart>>;
+  proposedDeliveryFeeCents?: number | null;
+  marketplaceIdempotencyKey?: string | null;
 }) {
   const key = checkoutIdempotencyKey({
     userId: input.userId,
@@ -409,6 +411,26 @@ export async function createMultiShopCheckout(input: {
       include: { orders: { include: { merchant: { select: { name: true } } } } }
     });
 
+    if (input.proposedDeliveryFeeCents != null && checkout.customerId) {
+      const first = checkout.orders[0];
+      if (first) {
+        const merchant = await prisma.merchant.findUniqueOrThrow({ where: { id: first.merchantId } });
+        const items = await prisma.commerceOrderItem.findMany({
+          where: { orderId: { in: checkout.orders.map((order) => order.id) } },
+          select: { productNameSnapshot: true, quantity: true }
+        });
+        const { attachCheckoutMarketplaceTask } = await import("./marketplace-delivery.service.js");
+        await attachCheckoutMarketplaceTask(
+          prisma,
+          checkout,
+          merchant,
+          items,
+          input.proposedDeliveryFeeCents,
+          input.marketplaceIdempotencyKey
+        );
+      }
+    }
+
     logDutsFlow("COMMERCE_MULTI_SHOP_CHECKOUT", {
       userId: input.userId,
       checkoutId: checkout.id,
@@ -419,6 +441,7 @@ export async function createMultiShopCheckout(input: {
 
     return checkout;
   } catch (err) {
+    await prisma.bigieTask.deleteMany({ where: { commerceCheckoutId: parent.id } }).catch(() => undefined);
     await prisma.commerceCheckoutPickupStop.deleteMany({ where: { checkoutId: parent.id } }).catch(() => undefined);
     await prisma.commerceOrder.deleteMany({ where: { checkoutId: parent.id } }).catch(() => undefined);
     await prisma.commerceCheckout.delete({ where: { id: parent.id } }).catch(() => undefined);
@@ -646,10 +669,14 @@ export async function ensureCombinedCheckoutDelivery(checkoutId: string, io: Ser
       orders: { include: { merchant: true, items: true, customer: true, commerceCustomer: true } },
       commerceCustomer: true,
       customer: true,
-      linkedDeliveryGig: true
+      linkedDeliveryGig: true,
+      bigieTask: { select: { id: true } }
     }
   });
   if (!checkout) throw new AppError("Checkout not found.", 404, "ORDER_NOT_FOUND");
+  if (checkout.bigieTask) {
+    return { delivery: null, secrets: null, idempotentReplay: true as const };
+  }
   if (checkout.linkedDeliveryGigId) {
     return {
       delivery: checkout.linkedDeliveryGig,

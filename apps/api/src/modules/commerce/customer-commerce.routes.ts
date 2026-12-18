@@ -417,7 +417,20 @@ const prepareSchema = z.object({
 
 customerCommerceRouter.post("/cart/prepare", optionalAuth, validateBody(prepareSchema), async (req, res, next) => {
   try {
-    res.json(await prepareCheckout({ ...req.body, userId: req.auth?.userId }));
+    const prepared = await prepareCheckout({ ...req.body, userId: req.auth?.userId });
+    if (!prepared || !("subtotalCents" in prepared) || !("merchant" in prepared)) {
+      res.json(prepared);
+      return;
+    }
+    const { marketplaceCheckoutGuidance } = await import("./marketplace-delivery.service.js");
+    const marketplaceDelivery = await marketplaceCheckoutGuidance({
+      merchantId: prepared.merchant?.id ?? null,
+      deliveryLabel: req.body.deliveryLabel ?? null,
+      deliveryLat: req.body.lat,
+      deliveryLng: req.body.lng,
+      subtotalCents: prepared.subtotalCents
+    });
+    res.json(marketplaceDelivery ? { ...prepared, marketplaceDelivery } : prepared);
   } catch (err) {
     next(err);
   }
@@ -475,6 +488,8 @@ const checkoutSchema = z.object({
   customerPhone: z.string().min(7).max(24).optional(),
   confirmFeeCents: z.number().int().nonnegative().optional(),
   confirmTotalCents: z.number().int().nonnegative().optional(),
+  proposedDeliveryFeeCents: z.number().int().positive().optional(),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
   lines: z
     .array(
       z.object({

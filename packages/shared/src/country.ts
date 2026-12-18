@@ -1,7 +1,11 @@
 /**
  * ISO country and currency checks, plus Bigie local/international classification.
  * Market availability lives in CountryMarket rows, not in this list.
- * International booking is not implemented. A configuration flag cannot turn it on.
+ * Local, city-to-city, and international use this one task, offer, matching,
+ * commission, and delivery lifecycle. Pickup and handover may each be a home
+ * or a meeting point once both parties confirm it. A price or location change
+ * needs the same mutual agreement. International booking is not implemented.
+ * A configuration flag cannot turn it on.
  */
 
 export const INTERNATIONAL_BOOKING_AVAILABLE = false;

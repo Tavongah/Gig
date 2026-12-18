@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AppButton } from "../../components/AppButton";
+import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
 import { api, ApiRequestError } from "../../lib/api";
 import { friendlyCheckoutError, moneyLabel } from "../../lib/checkout-flow";
 import { DUTS } from "../../lib/theme";
@@ -12,7 +13,7 @@ import { useShopLocationStore } from "../../stores/shop-location.store";
 import { cartLineKey, useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { applyMerchantCatalogCart, toCheckoutLine } from "../../lib/storefront-cart";
 import { useDesiredBasketStore } from "../../stores/desired-basket.store";
-import { formatFlavorCustomerLine, resolveCustomerPrimaryMerchant } from "@gigflow/shared";
+import { formatFlavorCustomerLine, parseBigieUsdToCents, resolveCustomerPrimaryMerchant } from "@gigflow/shared";
 import { SellerPilotCheckout } from "./SellerPilotCheckout";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CommerceCheckout">;
@@ -57,6 +58,8 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
   const [ecoCashPhone, setEcoCashPhone] = useState(user?.phoneNumber ?? "");
   const [error, setError] = useState("");
   const [updatedTotals, setUpdatedTotals] = useState<ShownTotals | null>(null);
+  const [proposedCents, setProposedCents] = useState<number | null>(null);
+  const checkoutKey = useRef(`mkt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const lineKey = lines.map((l) => `${cartLineKey(l)}:${l.quantity}`).join(",");
 
   useEffect(() => {
@@ -144,6 +147,13 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
       if (!shown || !("deliveryFeeCents" in shown) || !("totalCents" in shown)) {
         throw new Error("Review the delivery fee before placing the order.");
       }
+      const negotiated = prepQuery.data?.marketplaceDelivery?.enabled === true;
+      if (negotiated && proposedCents == null) {
+        throw new Error("Confirm the delivery fee before placing the order.");
+      }
+      const deliveryFeeCents = negotiated ? proposedCents! : shown.deliveryFeeCents;
+      const serviceFeeCents = shown.serviceFeeCents;
+      const subtotalCents = shown.subtotalCents;
       return api.commerceCheckout(
         {
           lat: location.latitude,
@@ -153,8 +163,9 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
           lines: lines.map(toCheckoutLine),
           paymentMethod: method,
           customerPhone: method === "ECOCASH" ? ecoCashPhone.trim() : user.phoneNumber ?? undefined,
-          confirmFeeCents: shown.deliveryFeeCents,
-          confirmTotalCents: shown.totalCents
+          confirmFeeCents: deliveryFeeCents,
+          confirmTotalCents: subtotalCents + deliveryFeeCents + serviceFeeCents,
+          ...(negotiated ? { proposedDeliveryFeeCents: deliveryFeeCents, idempotencyKey: checkoutKey.current } : {})
         },
         token
       );
@@ -331,7 +342,23 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
               ))}
         </View>
 
-        {quote ? (
+        {quote?.marketplaceDelivery?.enabled ? (
+          <View className="mt-4 gap-3">
+            <Text className="text-sm text-muted">Items {moneyLabel(quote.subtotalCents)}</Text>
+            <DeliveryPriceOffer
+              guidance={quote.marketplaceDelivery.guidance}
+              disabled={placing}
+              onConfirm={(amount) => {
+                const cents = parseBigieUsdToCents(amount);
+                if (cents != null) setProposedCents(cents);
+              }}
+            />
+            <Text className="text-sm text-muted">Proposed delivery fee {proposedCents != null ? moneyLabel(proposedCents) : "Confirm an amount"}</Text>
+            <Text className="text-lg font-black text-ink">
+              Proposed total {proposedCents != null ? moneyLabel(quote.subtotalCents + proposedCents + quote.serviceFeeCents) : "—"}
+            </Text>
+          </View>
+        ) : quote ? (
           <View className="mt-4 gap-1 rounded-2xl border border-border bg-surface p-4">
             <Text className="text-sm text-muted">Items          {moneyLabel(updatedTotals?.subtotalCents ?? quote.subtotalCents)}</Text>
             <Text className="text-sm text-muted">Delivery       {moneyLabel(updatedTotals?.deliveryFeeCents ?? quote.deliveryFeeCents)}</Text>
@@ -385,7 +412,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
             if (!ready || placing) return;
             checkoutMut.mutate();
           }}
-          disabled={!ready || !lines.length || (method === "ECOCASH" && !ecoCashPhone.trim())}
+          disabled={!ready || !lines.length || (method === "ECOCASH" && !ecoCashPhone.trim()) || (quote?.marketplaceDelivery?.enabled === true && proposedCents == null)}
           loading={placing}
         />
       </View>

@@ -168,6 +168,18 @@ export function BigieRequestCard({
         </View>
       ) : null}
       <Text className="text-sm leading-5 text-muted">Exact address stays private until a customer accepts you.</Text>
+      {job.marketplace ? (
+        <View className="gap-1">
+          <Text className="text-sm font-bold text-ink">Marketplace delivery</Text>
+          {job.merchantName ? <Text className="text-base text-ink">Collect from {job.merchantName}</Text> : null}
+          {job.items?.map((item) => (
+            <Text key={`${item.name}-${item.quantity}`} className="text-base text-ink">
+              {item.quantity}× {item.name}
+            </Text>
+          ))}
+          {job.collectionNote ? <Text className="text-sm leading-5 text-muted">{job.collectionNote}</Text> : null}
+        </View>
+      ) : null}
 
       {item || size || weight || job.parcelQuantity || job.fragile ? (
         <View className="gap-1">
