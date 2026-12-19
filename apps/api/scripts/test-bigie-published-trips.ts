@@ -288,6 +288,10 @@ async function main() {
       ] }))
     });
     assert.equal(foreign.status, 201, JSON.stringify(foreign.body));
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "US" } });
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "US", activated: false, operational: false, currencies: ["USD"] }
+    });
     const foreignPublish = await call(`/v1/bigie/trips/${String((foreign.body?.trip as { id: string }).id)}/publish`, {
       method: "POST",
       headers: travellerHeader,

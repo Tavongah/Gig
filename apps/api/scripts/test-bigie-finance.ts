@@ -238,6 +238,10 @@ async function main() {
     });
     assert.equal(forwardQuote.body?.commissionMinor, 150);
     assert.equal(reverseQuote.body?.commissionMinor, 50);
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "ZA" } });
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "ZA", activated: false, operational: false, currencies: ["USD"] }
+    });
     const closed = await call("/v1/bigie/trips", {
       method: "POST",
       headers: travellerHeader,

@@ -147,7 +147,10 @@ async function assertEligible(customerId: string, taskId: string, purpose: Inter
     throw new AppError("Electronic payment is only for an international delivery.", 409, "INTERNATIONAL_PAYMENT_ONLY");
   }
   if (task.awaitingAvailability) {
-    throw new AppError("This request is awaiting availability and confirmation.", 409, "AWAITING_AVAILABILITY");
+    const { releaseAwaitingInternationalTask } = await import("./bigie.service.js");
+    if (!(await releaseAwaitingInternationalTask(task.id))) {
+      throw new AppError("This request is awaiting availability and confirmation.", 409, "AWAITING_AVAILABILITY");
+    }
   }
   if (task.status === "DRAFT" || task.status === "OPEN_FOR_OFFERS" || task.status === "CANCELLED") {
     throw new AppError("Accept a Bigie offer before paying.", 409, "PAYMENT_NOT_READY");

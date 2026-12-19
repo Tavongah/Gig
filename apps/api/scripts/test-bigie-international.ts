@@ -134,6 +134,10 @@ async function main() {
       })
     });
     assert.equal(unapproved.status, 201, JSON.stringify(unapproved.body));
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "GB" } });
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "GB", activated: false, operational: false, currencies: ["USD"] }
+    });
     const unapprovedPublish = await call(`/v1/bigie/trips/${String((unapproved.body?.trip as Json).id)}/publish`, {
       method: "POST",
       headers: bigieHeader,
@@ -141,8 +145,9 @@ async function main() {
     });
     assert.equal(unapprovedPublish.status, 409);
     assert.equal(unapprovedPublish.body?.code, "CORRIDOR_NOT_APPROVED");
-    await prisma.internationalRoute.create({
-      data: { originCountry: "ZW", destinationCountry: "GB", activated: true, operational: true, currencies: ["USD"] }
+    await prisma.internationalRoute.update({
+      where: { originCountry_destinationCountry: { originCountry: "ZW", destinationCountry: "GB" } },
+      data: { activated: true, operational: true, currencies: ["USD"] }
     });
     check("a Zimbabwe journey can be registered before the corridor is approved, and publishing stays closed");
 

@@ -608,6 +608,10 @@ async function main() {
     const buyCash = await call(`/v1/bigie/tasks/${buyTaskId}/cash-declaration`, { method: "POST", headers: customerHeader, body: "{}" });
     assert.equal(buyCash.status, 409);
     assert.equal(buyCash.body?.code, "CASH_NOT_AVAILABLE");
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "ZA" } });
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "ZA", activated: false, operational: false, currencies: ["USD"] }
+    });
     const trip = await call("/v1/bigie/trips", {
       method: "POST",
       headers: helperHeader,

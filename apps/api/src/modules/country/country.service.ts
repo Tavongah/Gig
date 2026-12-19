@@ -210,6 +210,16 @@ export async function setBrowsingCountry(userId: string, country: string) {
   return bigieMarketView(userId);
 }
 
+function corridorUsdReady(
+  origin: string,
+  destination: string,
+  route: { activated: boolean; operational: boolean; currencies: string[] } | null
+): boolean {
+  if (!zimbabweLinkedRoute(origin, destination)) return false;
+  if (!route) return true;
+  return Boolean(route.activated && route.operational && route.currencies.some((item) => item.toUpperCase() === "USD"));
+}
+
 /** Manual delivery for one approved Zimbabwe corridor. Card payment is a separate flag. */
 export async function assertApprovedInternationalCorridor(origin: string, destination: string, db: Db = prisma): Promise<void> {
   const pickup = normalizeCountryCode(origin);
@@ -220,8 +230,7 @@ export async function assertApprovedInternationalCorridor(origin: string, destin
   const route = await db.internationalRoute.findUnique({
     where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
   });
-  const currencies = route?.currencies.map((item) => item.toUpperCase()) ?? [];
-  if (!route?.activated || !route.operational || !currencies.includes("USD")) {
+  if (!corridorUsdReady(pickup, dropoff, route)) {
     throw new AppError("This Zimbabwe route is not approved for booking yet.", 409, "CORRIDOR_NOT_APPROVED");
   }
 }
@@ -233,8 +242,7 @@ export async function internationalCorridorOperational(origin: string, destinati
   const route = await db.internationalRoute.findUnique({
     where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
   });
-  const currencies = route?.currencies.map((item) => item.toUpperCase()) ?? [];
-  return Boolean(route?.activated && route.operational && currencies.includes("USD"));
+  return corridorUsdReady(pickup, dropoff, route);
 }
 
 export async function assertZimbabweLinkedInternational(origin: string, destination: string): Promise<void> {
@@ -288,33 +296,23 @@ export async function describeInternationalRoute(origin: string, destination: st
       where: { originCountry_destinationCountry: { originCountry: destinationCountry, destinationCountry: originCountry } }
     })
   ]);
+  const corridorOpen = corridorUsdReady(originCountry, destinationCountry, forward);
+  const customerAllowed = Boolean(customerId && (await internationalRequestAllowedForCustomer(customerId)));
   return {
     originCountry,
     destinationCountry,
     directional: true,
-    activated: forward?.activated ?? false,
-    operational: forward?.operational ?? false,
-    currencies: forward?.currencies ?? [],
-    reverseActivated: reverse?.activated ?? false,
-    reverseOperational: reverse?.operational ?? false,
+    activated: forward?.activated ?? corridorOpen,
+    operational: forward?.operational ?? corridorOpen,
+    currencies: forward?.currencies ?? (corridorOpen ? ["USD"] : []),
+    reverseActivated: reverse?.activated ?? corridorUsdReady(destinationCountry, originCountry, reverse),
+    reverseOperational: reverse?.operational ?? corridorUsdReady(destinationCountry, originCountry, reverse),
     requestIntakeAvailable: zimbabweLinkedRoute(originCountry, destinationCountry),
     requestAvailable: Boolean(
-      customerId &&
-        forward?.activated &&
-        forward.operational &&
-        zimbabweLinkedRoute(originCountry, destinationCountry) &&
-        forward.currencies.some((item) => item.toUpperCase() === "USD") &&
-        (await internationalRequestAllowedForCustomer(customerId))
+      customerAllowed && corridorOpen && zimbabweLinkedRoute(originCountry, destinationCountry)
     ),
     awaitingAvailability: Boolean(
-      zimbabweLinkedRoute(originCountry, destinationCountry) &&
-        !(
-          customerId &&
-          forward?.activated &&
-          forward.operational &&
-          forward.currencies.some((item) => item.toUpperCase() === "USD") &&
-          (await internationalRequestAllowedForCustomer(customerId))
-        )
+      zimbabweLinkedRoute(originCountry, destinationCountry) && !(customerAllowed && corridorOpen)
     ),
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
     liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
@@ -330,7 +328,9 @@ export async function describeInternationalRoute(origin: string, destination: st
     },
     trips: [],
     message:
-      "You can send this Zimbabwe request now. DUTS will confirm availability before any payment or Bigie assignment."
+      customerAllowed && corridorOpen
+        ? "You can send this Zimbabwe request now. Eligible Bigies can offer, and payment opens after you accept an offer."
+        : "You can send this Zimbabwe request now. DUTS will confirm availability before any payment or Bigie assignment."
   };
 }
 
@@ -426,10 +426,8 @@ export async function listInternationalRoutes() {
     routes: rows.map((row) => ({
       ...row,
       requestAvailable: Boolean(
-        row.activated &&
-          row.operational &&
-          zimbabweLinkedRoute(row.originCountry, row.destinationCountry) &&
-          row.currencies.some((item) => item.toUpperCase() === "USD")
+        corridorUsdReady(row.originCountry, row.destinationCountry, row) &&
+          zimbabweLinkedRoute(row.originCountry, row.destinationCountry)
       ),
       bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
     }))

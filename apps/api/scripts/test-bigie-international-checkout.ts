@@ -138,6 +138,10 @@ async function main() {
       }
     });
     process.env.BIGIE_INTERNATIONAL_CHECKOUT = "enabled";
+    await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "GB" } });
+    await prisma.internationalRoute.create({
+      data: { originCountry: "ZW", destinationCountry: "GB", activated: false, operational: false, currencies: ["USD"] }
+    });
     await assert.rejects(
       () => checkout.createInternationalCheckout(customer.id, task.id, "DELIVERY_FEE", stripe.client),
       (error: unknown) => error instanceof Error && "code" in error && error.code === "CORRIDOR_NOT_APPROVED"

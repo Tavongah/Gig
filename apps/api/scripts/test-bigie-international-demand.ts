@@ -126,7 +126,26 @@ async function main() {
 
     const unsupported = await call("/v1/bigie/routes?origin=GB&destination=US", { headers: customerHeader });
     assert.equal(unsupported.body?.requestIntakeAvailable, false);
+    assert.equal(unsupported.body?.operational, false);
     check("a route that does not touch Zimbabwe stays closed");
+
+    process.env.STRIPE_SECRET_KEY = "sk_test_123456789012345678901234";
+    process.env.STRIPE_PUBLISHABLE_KEY = "pk_test_123456789012345678901234";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_secret_value_1234567890";
+    process.env.BIGIE_INTERNATIONAL_CHECKOUT = "enabled";
+    const opened = await call("/v1/bigie/routes?origin=GB&destination=ZW", { headers: customerHeader });
+    assert.equal(opened.body?.requestAvailable, true);
+    assert.equal(opened.body?.awaitingAvailability, false);
+    const released = await call(`/v1/bigie/tasks/${taskId}`, { headers: customerHeader });
+    assert.equal((released.body?.task as Json).awaitingAvailability, false);
+    const offerOpen = await call(`/v1/bigie/tasks/${taskId}/offers`, {
+      method: "POST",
+      headers: bigieHeader,
+      body: JSON.stringify({ amountCents: 2500, currency: "usd", transportMethod: "BUS", kind: "MATCH", coverageConfirmed: true, arrangementsAccepted: true, carrierAcknowledged: true })
+    });
+    assert.notEqual(offerOpen.body?.code, "AWAITING_AVAILABILITY");
+    check("an unlisted Zimbabwe corridor opens fulfilment once checkout is authorized");
+    process.env.BIGIE_INTERNATIONAL_CHECKOUT = "";
 
     console.log(`international demand checks: ${passed.length}`);
   } finally {

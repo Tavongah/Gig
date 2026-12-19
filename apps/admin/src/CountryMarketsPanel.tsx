@@ -101,8 +101,8 @@ export function CountryMarketsPanel({ apiRequest }: { apiRequest: ApiRequest }) 
     <section className="panel">
       <h2>Markets</h2>
       <p>
-        Card payment stays off. A directional route opens a manually settled Zimbabwe delivery only when it is activated,
-        operational, and includes USD. Saving a country does not open a corridor, and no corridor starts operational.
+        Any Zimbabwe-linked corridor is operational unless that direction is saved as closed. Card payment still needs
+        checkout authorization. Saving a country does not by itself open payment.
       </p>
       {error ? <p className="notice">{error}</p> : null}
       <p>Booking available: {String(countries.data?.internationalBookingAvailable ?? false)}</p>

@@ -239,6 +239,40 @@ async function ownTask(customerId: string, taskId: string) {
   return task;
 }
 
+export async function releaseAwaitingInternationalTask(taskId: string) {
+  const task = await prisma.bigieTask.findUnique({
+    where: { id: taskId },
+    select: {
+      id: true,
+      customerId: true,
+      status: true,
+      deliveryScope: true,
+      awaitingAvailability: true,
+      locationCountry: true,
+      destinationCountry: true
+    }
+  });
+  if (!task?.awaitingAvailability || task.deliveryScope !== "INTERNATIONAL" || task.status === "CANCELLED" || task.status === "DRAFT") {
+    return false;
+  }
+  if (!(await internationalFulfilmentOpen(task.customerId, task.locationCountry ?? "", task.destinationCountry ?? ""))) {
+    return false;
+  }
+  const released = await prisma.bigieTask.updateMany({
+    where: { id: task.id, awaitingAvailability: true },
+    data: { awaitingAvailability: false }
+  });
+  if (released.count !== 1) return false;
+  const updated = await prisma.bigieTask.findUnique({ where: { id: task.id } });
+  if (updated) {
+    const { enqueueEligibleDeliveryRequest } = await import("./bigie-request-notify.js");
+    await prisma.$transaction(async (tx) => {
+      await enqueueEligibleDeliveryRequest(tx, updated);
+    });
+  }
+  return true;
+}
+
 export async function createBigieDraft(customerId: string, idempotencyKey: string) {
   const existing = await prisma.bigieTask.findUnique({
     where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
@@ -668,15 +702,19 @@ export async function listOwnBigieTasks(customerId: string) {
   );
   const presented = [];
   for (const task of tasks) {
-    const custody = await loadCustodySummary(prisma, task);
+    if (task.awaitingAvailability) await releaseAwaitingInternationalTask(task.id);
+    const current = task.awaitingAvailability
+      ? ((await prisma.bigieTask.findFirst({ where: { id: task.id }, include: listInclude })) ?? task)
+      : task;
+    const custody = await loadCustodySummary(prisma, current);
     presented.push(
-      withSupportReviews(presentBigieTask(task, false), reviews.get(task.id), {
+      withSupportReviews(presentBigieTask(current, false), reviews.get(current.id), {
         packageCustody: custody.packageCustody,
         packageCustodyNote: custody.packageCustodyNote,
         handoverConfirmationMethod: custody.handoverConfirmationMethod,
-        goodsMovement: task.goodsMovement,
-        acceptedVehicleId: task.acceptedVehicleId,
-        acceptedVehicleNote: task.acceptedVehicleNote
+        goodsMovement: current.goodsMovement,
+        acceptedVehicleId: current.acceptedVehicleId,
+        acceptedVehicleNote: current.acceptedVehicleNote
       })
     );
   }
@@ -684,6 +722,7 @@ export async function listOwnBigieTasks(customerId: string) {
 }
 
 export async function getOwnBigieTask(customerId: string, taskId: string) {
+  await releaseAwaitingInternationalTask(taskId);
   const task = await ownTask(customerId, taskId);
   const reviews = await supportReviewSummaries(prisma, [task.id]);
   const custody = await loadCustodySummary(prisma, task);
