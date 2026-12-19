@@ -45,7 +45,9 @@ assert.ok(request.includes("Should the Bigie buy the items?"));
 assert.ok(request.includes("DeliveryPriceOffer"));
 assert.ok(request.includes('scope: "international"') || request.includes('requestedScope'));
 assert.equal(request.includes("Use this country"), false);
-assert.ok(request.includes("This international route is not available yet") || request.includes("not available yet"));
+assert.ok(request.includes("International delivery needs Zimbabwe at one end."));
+assert.ok(request.includes("City-to-city delivery is part of Local."));
+assert.ok(request.includes("Should the Bigie buy the items?"));
 
 assert.ok(requests.includes("My deliveries"));
 assert.ok(home.includes('navigate("BigieProductRequest", { scope: "international" })'));

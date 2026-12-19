@@ -12,12 +12,12 @@ const read = (rel: string) => readFileSync(join(mobile, rel), "utf8");
 const shared = readFileSync(join(root, "..", "..", "packages", "shared", "src", "bigie.ts"), "utf8");
 const sharedIndex = readFileSync(join(root, "..", "..", "packages", "shared", "src", "index.ts"), "utf8");
 
-const payDirect = "Customers pay providers directly during the pilot.";
-const doesNotCollect = "DUTS does not collect or process Bigie payments.";
-const noFee = "DUTS does not add a platform fee during the pilot.";
-const acceptDoesNotCharge = "Accepting an offer does not charge a card, EcoCash, wallet, or other payment method.";
+const payDirect = "Local cash is paid directly to the Bigie.";
+const doesNotCollect = "DUTS collects EcoCash for local deliveries and card payments for international deliveries after you accept an offer.";
+const noFee = "Commission is taken from the Bigie's earnings and is not added to the customer's price.";
+const acceptDoesNotCharge = "Accepting an offer does not by itself charge a card, EcoCash, wallet, or other payment method.";
 const agreed =
-  "The agreed amount is what the customer pays the provider directly. DUTS is not collecting it and is not adding a platform fee.";
+  "The agreed amount is the delivery price. Local cash is paid to the Bigie. EcoCash and international card payments are collected by DUTS. Commission comes from the Bigie's earnings.";
 
 for (const sentence of [payDirect, doesNotCollect, noFee, acceptDoesNotCharge, agreed]) {
   assert.ok(shared.includes(sentence), sentence);

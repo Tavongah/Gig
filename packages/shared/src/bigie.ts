@@ -4,7 +4,7 @@
  * Stage C adds one price offer per helper and a single customer acceptance.
  * Stage D moves an accepted task from start through customer confirmation.
  * A disagreement stays on the task and does not finish it. No settlement.
- * Stage E2 states the pilot payment disclosure. DUTS does not collect the agreed amount.
+ * Stage E2 states the current payment disclosure for cash, EcoCash, and international card checkout.
  */
 import { z } from "zod";
 import { isIsoCountryCode, normalizeCountryCode } from "./country.js";
@@ -192,21 +192,23 @@ export function bigieLooksLikeGoodsMovement(input: {
 export function bigiePackageCustodyNote(looksLikeGoods: boolean): string {
   return looksLikeGoods ? BIGIE_CUSTODY_UNKNOWN_GOODS_COPY : BIGIE_CUSTODY_NO_HANDOFF_RECORDED_COPY;
 }
-/** Pilot payment facts. Reuse these sentences instead of a vague "not a payment" line. */
-export const BIGIE_PILOT_PAY_DIRECT_COPY = "Customers pay providers directly during the pilot.";
-export const BIGIE_PILOT_DUTS_DOES_NOT_COLLECT_COPY = "DUTS does not collect or process Bigie payments.";
-export const BIGIE_PILOT_NO_PLATFORM_FEE_COPY = "DUTS does not add a platform fee during the pilot.";
+/** Current payment facts. Reuse these sentences instead of a vague "not a payment" line. */
+export const BIGIE_PILOT_PAY_DIRECT_COPY = "Local cash is paid directly to the Bigie.";
+export const BIGIE_PILOT_DUTS_DOES_NOT_COLLECT_COPY =
+  "DUTS collects EcoCash for local deliveries and card payments for international deliveries after you accept an offer.";
+export const BIGIE_PILOT_NO_PLATFORM_FEE_COPY =
+  "Commission is taken from the Bigie's earnings and is not added to the customer's price.";
 export const BIGIE_PILOT_ACCEPT_DOES_NOT_CHARGE_COPY =
-  "Accepting an offer does not charge a card, EcoCash, wallet, or other payment method.";
+  "Accepting an offer does not by itself charge a card, EcoCash, wallet, or other payment method.";
 export const BIGIE_PILOT_PAYMENT_DISCLOSURE = [
   BIGIE_PILOT_PAY_DIRECT_COPY,
   BIGIE_PILOT_DUTS_DOES_NOT_COLLECT_COPY,
   BIGIE_PILOT_NO_PLATFORM_FEE_COPY,
   BIGIE_PILOT_ACCEPT_DOES_NOT_CHARGE_COPY
 ].join(" ");
-/** Shorter line for an agreed amount. The four pilot facts stay on the offer and the accept confirmation. */
+/** Shorter line for an agreed amount. The four payment facts stay on the offer and the accept confirmation. */
 export const BIGIE_AGREED_AMOUNT_COPY =
-  "The agreed amount is what the customer pays the provider directly. DUTS is not collecting it and is not adding a platform fee.";
+  "The agreed amount is the delivery price. Local cash is paid to the Bigie. EcoCash and international card payments are collected by DUTS. Commission comes from the Bigie's earnings.";
 export const BIGIE_NO_BUILTIN_CHAT_COPY =
   "Bigie does not currently provide built-in customer-provider chat, so the number is only for the customer and the selected provider to coordinate directly during the active task.";
 export const BIGIE_PUBLIC_SUMMARY_PROMPT =
