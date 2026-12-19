@@ -508,6 +508,25 @@ adminRouter.post("/bigie-charges/:id/refund", async (req, res, next) => {
   }
 });
 
+adminRouter.get("/staff-stripe-test", async (req, res, next) => {
+  try {
+    const { describeStaffStripeVerification } = await import("../bigie/international-checkout.service.js");
+    res.json(await describeStaffStripeVerification(req.auth!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/staff-stripe-test/checkout", async (req, res, next) => {
+  try {
+    const { createStaffStripeVerificationCheckout } = await import("../bigie/international-checkout.service.js");
+    const { getStripe } = await import("../../lib/stripe.js");
+    res.json(await createStaffStripeVerificationCheckout(req.auth!.userId, getStripe()));
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.post("/payments/:paymentId/refund", validateBody(refundSchema), async (req, res, next) => {
   try {
     const { createAdminRefund } = await import("../payments/payment.service.js");

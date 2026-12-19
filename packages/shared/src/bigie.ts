@@ -108,8 +108,9 @@ export const BIGIE_PROVIDER_PROBLEM_COPY =
   "Tell DUTS if the customer is unavailable, pickup is wrong, goods differ, the place is unsafe, you cannot access the drop-off, goods are missing or damaged, you cannot complete the work, or custody is uncertain. This is not an emergency service.";
 export const BIGIE_HANDOVER_NO_RECIPIENT_PIN_COPY =
   "Secure recipient-specific confirmation is not implemented. Customer receipt confirmation does not prove a third-party recipient's identity. Helper finish is not handover.";
+export const BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION = "identity-us-transfer-v1";
 export const BIGIE_IDENTITY_PRIVACY_NOTICE =
-  "DUTS collects your legal name, date of birth, identification photograph, and a profile photograph so an administrator can confirm that you are at least 18 and are the person on the document. The files stay private for that manual review. Customers do not see them. DUTS does not use facial recognition or a paid identity service. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification.";
+  "DUTS collects your legal name, date of birth, identification photograph, and a profile photograph so an administrator can confirm that you are at least 18 and are the person on the document. The files are encrypted, scanned for malware, and stored in a private DigitalOcean Spaces bucket in the United States, separate from marketplace images. Access is limited to the verification review. Other customers, shops, and Bigies do not receive the document. The proposed retention period is 365 days from upload, after which the encrypted file is deleted. That period is an operating proposal. You may decline this transfer. If you decline, DUTS cannot complete identity verification or approve delivery work. DUTS does not use facial recognition or a paid identity service. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification.";
 export const BIGIE_APPLICATION_REVIEW_COPY =
   "Your application is under review. We will notify you once your account is approved.";
 export const BIGIE_VERIFIED_LABEL = "Verified Bigie";
@@ -121,7 +122,8 @@ export const bigieIdentityDraftSchema = z
     idDocumentType: z.enum(["NATIONAL_ID", "PASSPORT"]).optional(),
     idIssuingCountry: z.string().trim().length(2).optional(),
     accuracyConfirmed: z.boolean().optional(),
-    privacyAcknowledged: z.boolean().optional()
+    privacyAcknowledged: z.boolean().optional(),
+    privacyNoticeVersion: z.string().trim().max(80).optional()
   })
   .strict();
 

@@ -458,6 +458,65 @@ async function main() {
     );
     check("a reviewer demonstration cannot create a payment");
 
+    process.env.BIGIE_STAFF_STRIPE_TEST = "authorized";
+    process.env.BIGIE_INTERNATIONAL_CHECKOUT = "";
+    await assert.rejects(
+      () => checkout.createStaffStripeVerificationCheckout(customer.id, stripe.client),
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "FORBIDDEN"
+    );
+    const staffCheckout = await checkout.createStaffStripeVerificationCheckout(admin.id, stripe.client);
+    assert.equal(staffCheckout.amountMinor, 100);
+    assert.equal(staffCheckout.deliveryCreated, false);
+    assert.ok(staffCheckout.checkoutUrl);
+    const staffAgain = await checkout.createStaffStripeVerificationCheckout(admin.id, stripe.client);
+    assert.equal(staffAgain.chargeId, staffCheckout.chargeId);
+    const staffCharge = await prisma.bigieCardCharge.findUniqueOrThrow({ where: { id: staffCheckout.chargeId } });
+    assert.equal(staffCharge.purpose, "STAFF_VERIFICATION");
+    const staffVerifyTask = await prisma.bigieTask.findUniqueOrThrow({ where: { id: staffCharge.taskId } });
+    assert.equal(staffVerifyTask.status, "CANCELLED");
+    assert.equal(staffVerifyTask.acceptedHelperId, null);
+    const staffPaid = await checkout.applyBigieCheckoutEvent({
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: staffCharge.stripeCheckoutSessionId,
+          payment_status: "paid",
+          amount_total: 100,
+          currency: "usd",
+          payment_intent: "pi_staff_verify",
+          metadata: { bigieChargeId: staffCharge.id }
+        }
+      }
+    });
+    assert.equal(staffPaid.status, "PAID");
+    const staffDuplicate = await checkout.applyBigieCheckoutEvent({
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: staffCharge.stripeCheckoutSessionId,
+          payment_status: "paid",
+          amount_total: 100,
+          currency: "usd",
+          payment_intent: "pi_staff_verify",
+          metadata: { bigieChargeId: staffCharge.id }
+        }
+      }
+    });
+    assert.equal(staffDuplicate.duplicate, true);
+    const staffRefund = await checkout.refundInternationalCharge(admin.id, staffCharge.id, stripe.client);
+    assert.equal(staffRefund.amountMinor, 100);
+    const staffRefundAgain = await checkout.refundInternationalCharge(admin.id, staffCharge.id, stripe.client);
+    assert.equal(staffRefundAgain.duplicate, true);
+    await checkout.applyBigieCheckoutEvent({
+      type: "charge.refunded",
+      data: { object: { payment_intent: "pi_staff_verify", amount_refunded: 100, metadata: { bigieChargeId: staffCharge.id } } }
+    });
+    const staffSettled = await prisma.bigieCardCharge.findUniqueOrThrow({ where: { id: staffCharge.id } });
+    assert.equal(staffSettled.refundedMinor, 100);
+    assert.equal(await prisma.bigieFinancialSnapshot.count({ where: { taskId: staffVerifyTask.id } }), 0);
+    check("an isolated staff checkout can verify payment, webhook, refund, and duplicate prevention without a Bigie");
+    delete process.env.BIGIE_STAFF_STRIPE_TEST;
+
     console.log(JSON.stringify({ ok: true, passed: passed.length, stripeTestModeCharges: 0 }));
   } finally {
     if (server) await new Promise<void>((done) => server!.close(() => done()));

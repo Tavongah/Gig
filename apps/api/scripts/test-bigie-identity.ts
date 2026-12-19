@@ -171,7 +171,8 @@ async function main() {
         idDocumentType: "PASSPORT",
         idIssuingCountry: "GB",
         accuracyConfirmed: true,
-        privacyAcknowledged: true
+        privacyAcknowledged: true,
+        privacyNoticeVersion: "identity-us-transfer-v1"
       })
     });
     assert.equal(underage.status, 422);
@@ -187,10 +188,19 @@ async function main() {
         idDocumentType: "PASSPORT",
         idIssuingCountry: "GB",
         accuracyConfirmed: true,
-        privacyAcknowledged: true
+        privacyAcknowledged: true,
+        privacyNoticeVersion: "identity-us-transfer-v1"
       })
     });
     assert.equal(draft.status, 200);
+    const staleNotice = await call("/v1/bigie/helpers/application", {
+      method: "PATCH",
+      headers: applicantHeader,
+      body: JSON.stringify({ privacyAcknowledged: true, privacyNoticeVersion: "old" })
+    });
+    assert.equal(staleNotice.status, 422);
+    assert.equal(staleNotice.body?.code, "PRIVACY_NOTICE_REQUIRED");
+    check("identity acknowledgement requires the current privacy notice");
     const incomplete = await call("/v1/bigie/helpers/application/submit", { method: "POST", headers: applicantHeader, body: "{}" });
     assert.equal(incomplete.status, 409);
     assert.equal(incomplete.body?.code, "IDENTITY_INCOMPLETE");

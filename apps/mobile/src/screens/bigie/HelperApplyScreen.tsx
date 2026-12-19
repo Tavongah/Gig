@@ -10,6 +10,7 @@ import { Screen } from "../../components/Screen";
 import {
   BIGIE_APPLICATION_REVIEW_COPY,
   BIGIE_IDENTITY_PRIVACY_NOTICE,
+  BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION,
   BIGIE_TRANSPORT_CUSTOMER_OPTIONS,
   bigieTransportLabel,
   type BigieTransportMethod
@@ -87,6 +88,7 @@ export function HelperApplyScreen({ navigation }: Props) {
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [accuracyConfirmed, setAccuracyConfirmed] = useState(false);
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [plate, setPlate] = useState("");
   const [vehicleMethod, setVehicleMethod] = useState<BigieTransportMethod>("CAR");
   const addTransport = useMutation({
@@ -115,6 +117,10 @@ export function HelperApplyScreen({ navigation }: Props) {
       });
     }
   }, [enabled, navigation, ready, session]);
+
+  useEffect(() => {
+    if (query.data?.profile?.privacyAcknowledgedAt) setPrivacyAcknowledged(true);
+  }, [query.data?.profile?.privacyAcknowledgedAt]);
 
   if (!ready || !session) {
     return (
@@ -149,6 +155,11 @@ export function HelperApplyScreen({ navigation }: Props) {
         {profile && profile.status !== "PENDING" && profile.status !== "APPROVED" && profile.status !== "SUSPENDED" ? (
           <DutsCard className="gap-3 p-5">
             <Text className="text-sm leading-5 text-muted">{BIGIE_IDENTITY_PRIVACY_NOTICE}</Text>
+            <AppButton
+              label={privacyAcknowledged ? "Privacy notice acknowledged" : "Acknowledge the privacy notice"}
+              variant="secondary"
+              onPress={() => setPrivacyAcknowledged((current) => !current)}
+            />
             <FormInput label="Legal full name" value={legalName} onChangeText={setLegalName} />
             <FormInput label="Date of birth (YYYY-MM-DD)" value={dateOfBirth} onChangeText={setDateOfBirth} />
             <FormInput label="Document country" value={issuingCountry} onChangeText={setIssuingCountry} autoCapitalize="characters" />
@@ -181,7 +192,8 @@ export function HelperApplyScreen({ navigation }: Props) {
                       idDocumentType: idType,
                       idIssuingCountry: issuingCountry,
                       accuracyConfirmed,
-                      privacyAcknowledged: true
+                      privacyAcknowledged,
+                      privacyNoticeVersion: privacyAcknowledged ? BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION : undefined
                     });
                     if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
                     if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
@@ -195,7 +207,7 @@ export function HelperApplyScreen({ navigation }: Props) {
             />
             <AppButton
               label="Submit application"
-              disabled={!accuracyConfirmed}
+              disabled={!accuracyConfirmed || !privacyAcknowledged}
               onPress={() => {
                 setFormError(null);
                 void (async () => {
@@ -206,7 +218,8 @@ export function HelperApplyScreen({ navigation }: Props) {
                       idDocumentType: idType,
                       idIssuingCountry: issuingCountry,
                       accuracyConfirmed: true,
-                      privacyAcknowledged: true
+                      privacyAcknowledged: true,
+                      privacyNoticeVersion: BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION
                     });
                     if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
                     if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });

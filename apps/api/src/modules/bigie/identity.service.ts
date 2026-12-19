@@ -1,5 +1,5 @@
 import { BigieIdentityDocumentKind, BigieIdDocumentType, HelperStatus, type Prisma } from "@prisma/client";
-import { bigieDocumentUploadsEnabled, normalizeCountryCode } from "@gigflow/shared";
+import { BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION, bigieDocumentUploadsEnabled, normalizeCountryCode } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { activePrivateStore, backupObjectKey, identityRetentionUntil, readPrivateSpacesConfig } from "./private-spaces.js";
@@ -135,6 +135,7 @@ export async function saveIdentityDraft(
     idIssuingCountry?: string;
     accuracyConfirmed?: boolean;
     privacyAcknowledged?: boolean;
+    privacyNoticeVersion?: string;
   }
 ) {
   const profile = await prisma.helperProfile.findUnique({ where: { userId } });
@@ -144,6 +145,9 @@ export async function saveIdentityDraft(
   }
   const country = input.idIssuingCountry ? normalizeCountryCode(input.idIssuingCountry) : undefined;
   if (input.idIssuingCountry && !country) throw new AppError("Choose the document's country.", 422, "COUNTRY_REQUIRED");
+  if (input.privacyAcknowledged && input.privacyNoticeVersion !== BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION) {
+    throw new AppError("Acknowledge the current identity privacy notice, including storage in the United States.", 422, "PRIVACY_NOTICE_REQUIRED");
+  }
   const dateOfBirth = input.dateOfBirth ? parseDateOfBirth(input.dateOfBirth) : undefined;
   if (dateOfBirth) assertAdult(dateOfBirth);
   const saved = await prisma.helperProfile.update({
@@ -171,6 +175,9 @@ export async function uploadIdentityDocument(
   const profile = await prisma.helperProfile.findUnique({ where: { userId } });
   if (!profile) throw new AppError("Start a Bigie application first.", 404, "HELPER_NOT_FOUND");
   if (!editable(profile.status)) throw new AppError("This application is with DUTS and cannot be edited.", 409, "APPLICATION_LOCKED");
+  if (!profile.privacyAcknowledgedAt) {
+    throw new AppError("Acknowledge the identity privacy notice before uploading documents.", 409, "PRIVACY_ACKNOWLEDGEMENT_REQUIRED");
+  }
   const buffer = parseBigieDocumentBuffer(input.file);
   const stored = await writeBigiePrivateObject({ userId, buffer, claimedType: input.claimedType });
   if (input.kind === "PROFILE_PHOTO" && stored.contentType === "application/pdf") {

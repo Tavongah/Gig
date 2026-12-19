@@ -2084,6 +2084,7 @@ export const api = {
       idIssuingCountry?: string;
       accuracyConfirmed?: boolean;
       privacyAcknowledged?: boolean;
+      privacyNoticeVersion?: string;
     }
   ) => request<{ profile: HelperProfileDto }>("/bigie/helpers/application", { method: "PATCH", body: JSON.stringify(body) }, token),
 
@@ -2322,6 +2323,7 @@ export interface HelperProfileDto {
   rejectionReason: string | null;
   workEligible?: boolean;
   documentUploadsEnabled?: boolean;
+  privacyAcknowledgedAt?: string | null;
   transports?: BigieTransportDto[];
 }
 

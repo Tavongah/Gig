@@ -552,3 +552,193 @@ export async function deliveryFeePaidElectronically(taskId: string): Promise<boo
   const local = await prisma.bigieLocalPayment.findUnique({ where: { taskId_purpose: { taskId, purpose: "DELIVERY_FEE" } } });
   return local?.status === "PAID";
 }
+
+const STAFF_VERIFICATION_KEY = "staff-stripe-verification";
+const STAFF_VERIFICATION_PURPOSE = "STAFF_VERIFICATION";
+const STAFF_VERIFICATION_AMOUNT = 100;
+
+async function requireStaffStripeAdmin(adminId: string) {
+  if (!staffStripeTestEnabled()) {
+    throw new AppError("The staff Stripe test is not authorized.", 409, "STAFF_STRIPE_TEST_CLOSED");
+  }
+  const user = await prisma.user.findUnique({ where: { id: adminId }, select: { roles: true } });
+  if (!user?.roles.includes("ADMIN")) {
+    throw new AppError("Only an administrator can run the staff Stripe test.", 403, "FORBIDDEN");
+  }
+}
+
+async function staffVerificationTask(adminId: string) {
+  const existing = await prisma.bigieTask.findUnique({
+    where: { customerId_idempotencyKey: { customerId: adminId, idempotencyKey: STAFF_VERIFICATION_KEY } }
+  });
+  if (existing) return existing;
+  return prisma.bigieTask.create({
+    data: {
+      customerId: adminId,
+      idempotencyKey: STAFF_VERIFICATION_KEY,
+      status: "CANCELLED",
+      cancelledAt: new Date(),
+      cancellationReason: "Staff Stripe verification only. This is not a delivery.",
+      cancelledByUserId: adminId,
+      category: "PICKUP",
+      description: "Staff Stripe verification. Not a delivery request.",
+      publicDescription: "Staff Stripe verification.",
+      locationCountry: "ZW",
+      locationCity: "Harare",
+      destinationCountry: "GB",
+      destinationCity: "London",
+      deliveryScope: "INTERNATIONAL",
+      deliveryReach: "INTERNATIONAL",
+      customerOfferCents: STAFF_VERIFICATION_AMOUNT,
+      confirmedPriceCents: STAFF_VERIFICATION_AMOUNT,
+      crossBorderAcknowledged: true,
+      awaitingAvailability: false
+    }
+  });
+}
+
+export async function describeStaffStripeVerification(adminId: string) {
+  await requireStaffStripeAdmin(adminId);
+  const task = await prisma.bigieTask.findUnique({
+    where: { customerId_idempotencyKey: { customerId: adminId, idempotencyKey: STAFF_VERIFICATION_KEY } }
+  });
+  const charge = task
+    ? await prisma.bigieCardCharge.findUnique({
+        where: { taskId_purpose: { taskId: task.id, purpose: STAFF_VERIFICATION_PURPOSE } }
+      })
+    : null;
+  return {
+    amountMinor: STAFF_VERIFICATION_AMOUNT,
+    currency: "usd",
+    publicCheckoutOpen: internationalCheckoutEnabled(),
+    deliveryCreated: false,
+    charge: charge
+      ? {
+          id: charge.id,
+          status: charge.status,
+          amountMinor: charge.amountMinor,
+          refundedMinor: charge.refundedMinor,
+          paidAt: charge.paidAt?.toISOString() ?? null,
+          stripeRefundId: charge.stripeRefundId
+        }
+      : null
+  };
+}
+
+export async function createStaffStripeVerificationCheckout(adminId: string, client: InternationalCheckoutClient) {
+  await requireStaffStripeAdmin(adminId);
+  if (paymentSheetRequested()) {
+    throw new AppError("International payment uses hosted Checkout.", 409, "PAYMENT_SHEET_DISABLED");
+  }
+  const task = await staffVerificationTask(adminId);
+  const existing = await prisma.bigieCardCharge.findUnique({
+    where: { taskId_purpose: { taskId: task.id, purpose: STAFF_VERIFICATION_PURPOSE } }
+  });
+  if (existing?.status === "PAID") {
+    return {
+      alreadyPaid: true,
+      status: "PAID",
+      amountMinor: existing.amountMinor,
+      currency: "usd",
+      checkoutUrl: null,
+      chargeId: existing.id,
+      refundedMinor: existing.refundedMinor,
+      deliveryCreated: false
+    };
+  }
+  if (existing?.status === "PENDING" && existing.stripeCheckoutSessionId) {
+    const current = await client.checkout.sessions.retrieve(existing.stripeCheckoutSessionId);
+    if (current.status === "open" && current.url) {
+      return {
+        alreadyPaid: false,
+        status: "PENDING",
+        amountMinor: existing.amountMinor,
+        currency: "usd",
+        checkoutUrl: current.url,
+        chargeId: existing.id,
+        refundedMinor: existing.refundedMinor,
+        deliveryCreated: false
+      };
+    }
+    if (current.status === "complete" || current.payment_status === "paid") {
+      return {
+        alreadyPaid: false,
+        status: "PENDING",
+        amountMinor: existing.amountMinor,
+        currency: "usd",
+        checkoutUrl: null,
+        chargeId: existing.id,
+        awaitingWebhook: true,
+        refundedMinor: existing.refundedMinor,
+        deliveryCreated: false
+      };
+    }
+    if (current.status === "open") await client.checkout.sessions.expire?.(existing.stripeCheckoutSessionId);
+  }
+  const attempt = existing ? `${existing.id}:${Date.now()}` : `${task.id}:${STAFF_VERIFICATION_PURPOSE}`;
+  const idempotencyKey = `bigie:${task.id}:${STAFF_VERIFICATION_PURPOSE}:${attempt}`;
+  const charge = existing
+    ? await prisma.bigieCardCharge.update({
+        where: { id: existing.id },
+        data: { amountMinor: STAFF_VERIFICATION_AMOUNT, currency: "usd", status: "PENDING", idempotencyKey }
+      })
+    : await prisma.bigieCardCharge.create({
+        data: {
+          taskId: task.id,
+          customerId: adminId,
+          purpose: STAFF_VERIFICATION_PURPOSE,
+          amountMinor: STAFF_VERIFICATION_AMOUNT,
+          currency: "usd",
+          status: "PENDING",
+          idempotencyKey
+        }
+      });
+  const base = returnBase();
+  const session = await client.checkout.sessions.create(
+    {
+      mode: "payment",
+      client_reference_id: charge.id,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: STAFF_VERIFICATION_AMOUNT,
+            product_data: { name: "DUTS staff Stripe verification" }
+          }
+        }
+      ],
+      payment_intent_data: {
+        metadata: {
+          bigieChargeId: charge.id,
+          taskId: task.id,
+          purpose: STAFF_VERIFICATION_PURPOSE,
+          amountMinor: String(STAFF_VERIFICATION_AMOUNT)
+        }
+      },
+      metadata: {
+        bigieChargeId: charge.id,
+        taskId: task.id,
+        purpose: STAFF_VERIFICATION_PURPOSE,
+        amountMinor: String(STAFF_VERIFICATION_AMOUNT)
+      },
+      success_url: `${base}/v1/payments/bigie/return/success?taskId=${task.id}`,
+      cancel_url: `${base}/v1/payments/bigie/return/cancel?taskId=${task.id}`
+    },
+    { idempotencyKey: charge.idempotencyKey }
+  );
+  await prisma.bigieCardCharge.update({
+    where: { id: charge.id },
+    data: { stripeCheckoutSessionId: session.id, stripePaymentIntentId: intentId(session.payment_intent) }
+  });
+  return {
+    alreadyPaid: false,
+    status: "PENDING",
+    amountMinor: STAFF_VERIFICATION_AMOUNT,
+    currency: "usd",
+    checkoutUrl: session.url,
+    chargeId: charge.id,
+    refundedMinor: 0,
+    deliveryCreated: false
+  };
+}
