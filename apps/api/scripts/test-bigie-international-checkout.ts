@@ -155,6 +155,42 @@ async function main() {
     );
     check("checkout stays off until the flag is enabled");
 
+    process.env.BIGIE_STAFF_STRIPE_TEST = "authorized";
+    await assert.rejects(
+      () => checkout.createInternationalCheckout(customer.id, task.id, "DELIVERY_FEE", stripe.client),
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "CHECKOUT_UNAVAILABLE"
+    );
+    check("ordinary customers cannot use the staff Stripe test");
+
+    const staffTask = await prisma.bigieTask.create({
+      data: {
+        customerId: admin.id,
+        idempotencyKey: `pay-staff-${stamp}`,
+        status: "OFFER_ACCEPTED",
+        locationCountry: "ZW",
+        locationCity: "Harare",
+        destinationCountry: "GB",
+        destinationCity: "London",
+        deliveryScope: "INTERNATIONAL",
+        deliveryReach: "INTERNATIONAL",
+        confirmedPriceCents: 100,
+        acceptedOfferId: `offer-staff-${stamp}`,
+        acceptedHelperId: bigie.id,
+        crossBorderAcknowledged: true
+      }
+    });
+    const staffOpened = await checkout.createInternationalCheckout(admin.id, staffTask.id, "DELIVERY_FEE", stripe.client);
+    assert.equal(staffOpened.amountMinor, 100);
+    assert.ok(staffOpened.checkoutUrl);
+    check("an admin can open the staff-only Stripe test without public checkout");
+
+    delete process.env.BIGIE_STAFF_STRIPE_TEST;
+    await assert.rejects(
+      () => checkout.createInternationalCheckout(admin.id, staffTask.id, "DELIVERY_FEE", stripe.client),
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "CHECKOUT_UNAVAILABLE"
+    );
+    check("the staff Stripe test stays off until it is authorized");
+
     process.env.BIGIE_INTERNATIONAL_CHECKOUT = "enabled";
     const draft = await createDraftPolicy(admin.id, {
       service: "SEND_AND_DELIVER",
@@ -186,7 +222,7 @@ async function main() {
     assert.ok(opened.checkoutUrl);
     const again = await checkout.createInternationalCheckout(customer.id, task.id, "DELIVERY_FEE", stripe.client);
     assert.equal(again.checkoutUrl, opened.checkoutUrl);
-    assert.equal(stripe.counts().creates, 1);
+    assert.equal(stripe.counts().creates, 2);
     const stored = await prisma.bigieCardCharge.findUniqueOrThrow({ where: { taskId_purpose: { taskId: task.id, purpose: "DELIVERY_FEE" } } });
     assert.equal(stored.status, "PENDING");
     check("the server prices the delivery fee and reuses one open checkout");
@@ -358,8 +394,11 @@ async function main() {
     assert.equal(afterDispute?.obligationStatus, "DISPUTED");
     assert.equal(afterDispute?.collectedRevenue, false);
     assert.equal(afterDispute?.financiallySettled, false);
-    const budgetRefund = await checkout.refundInternationalCharge(admin.id, budgetRow.id, stripe.client);
+    const { recordLocalRefund } = await import("../src/modules/bigie/local-electronic-payment.service.js");
+    const budgetRefund = await recordLocalRefund(admin.id, budgetRow.id, `staff-refund-${stamp}`, 800, stripe.client);
+    const budgetRefundAgain = await recordLocalRefund(admin.id, budgetRow.id, `staff-refund-${stamp}`, 800, stripe.client);
     assert.equal(budgetRefund.duplicate, false);
+    assert.equal(budgetRefundAgain.duplicate, true);
     const unfunded = await prisma.bigiePurchase.findUniqueOrThrow({ where: { id: purchase.id } });
     assert.equal(unfunded.fundingVerifiedAt, null);
     assert.equal(unfunded.fundingPaymentReference, null);

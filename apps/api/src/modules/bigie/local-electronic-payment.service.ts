@@ -369,13 +369,30 @@ export async function settleLocalPayment(adminId: string, paymentId: string, ref
   return { recorded: true, settled: true, settlementReference: reference };
 }
 
-export async function recordLocalRefund(adminId: string, paymentId: string, referenceInput: string, amountMinor: number) {
+export async function recordLocalRefund(
+  adminId: string,
+  paymentId: string,
+  referenceInput: string,
+  amountMinor: number,
+  client?: import("./international-checkout.service.js").InternationalCheckoutClient
+) {
   const reference = referenceInput.trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9_.:/-]{7,79}$/.test(reference)) {
     throw new AppError("Enter the actual refund payment reference.", 409, "REFUND_REFERENCE_REQUIRED");
   }
   const payment = await prisma.bigieLocalPayment.findUnique({ where: { id: paymentId } });
-  if (!payment) throw new AppError("Payment not found.", 404, "NOT_FOUND");
+  if (!payment) {
+    const charge = await prisma.bigieCardCharge.findUnique({ where: { id: paymentId } });
+    if (!charge) throw new AppError("Payment not found.", 404, "NOT_FOUND");
+    if (charge.settledAt) throw new AppError("A settled payment needs a separate recovery record.", 409, "PAYMENT_ALREADY_SETTLED");
+    const remaining = charge.amountMinor - charge.refundedMinor;
+    if (amountMinor !== remaining && !(remaining <= 0 && amountMinor === charge.amountMinor)) {
+      throw new AppError("The refund cannot exceed the verified payment.", 409, "REFUND_AMOUNT_INVALID");
+    }
+    const { refundInternationalCharge } = await import("./international-checkout.service.js");
+    const stripeClient = client ?? ((await import("../../lib/stripe.js")).getStripe() as import("./international-checkout.service.js").InternationalCheckoutClient);
+    return refundInternationalCharge(adminId, charge.id, stripeClient);
+  }
   if (payment.status !== "PAID") throw new AppError("Only a verified payment can be refunded.", 409, "PAYMENT_NOT_PAID");
   if (payment.settledAt) throw new AppError("A settled payment needs a separate recovery record.", 409, "PAYMENT_ALREADY_SETTLED");
   if (payment.refundReference === reference) return { recorded: false, refundedMinor: payment.refundedMinor };

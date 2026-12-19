@@ -65,6 +65,23 @@ export function internationalCheckoutEnabled(): boolean {
   return isUsableStripePublishableKey(process.env.STRIPE_PUBLISHABLE_KEY);
 }
 
+/** Staff-only live test. Does not open public international checkout. */
+export function staffStripeTestEnabled(): boolean {
+  if ((process.env.BIGIE_STAFF_STRIPE_TEST ?? "").trim() !== "authorized") return false;
+  if (paymentSheetRequested()) return false;
+  if (!isUsableStripeSecretKey(process.env.STRIPE_SECRET_KEY) || !isUsableStripePublishableKey(process.env.STRIPE_PUBLISHABLE_KEY)) {
+    return false;
+  }
+  return Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim());
+}
+
+export async function internationalCheckoutAllowedFor(customerId: string): Promise<boolean> {
+  if (internationalCheckoutEnabled()) return true;
+  if (!staffStripeTestEnabled()) return false;
+  const user = await prisma.user.findUnique({ where: { id: customerId }, select: { roles: true } });
+  return Boolean(user?.roles.includes("ADMIN"));
+}
+
 function purposeOf(value: string): InternationalChargePurpose {
   if (value === "DELIVERY_FEE" || value === "PRODUCT_BUDGET") return value;
   throw new AppError("Choose the delivery fee or the approved product budget.", 422, "PAYMENT_PURPOSE_INVALID");
@@ -122,7 +139,7 @@ async function assertEligible(customerId: string, taskId: string, purpose: Inter
     throw new AppError("Accept a Bigie offer before paying.", 409, "PAYMENT_NOT_READY");
   }
   await assertApprovedInternationalCorridor(task.locationCountry ?? "", task.destinationCountry ?? "");
-  if (!internationalCheckoutEnabled()) {
+  if (!(await internationalCheckoutAllowedFor(customerId))) {
     throw new AppError("International card payment is not turned on.", 409, "CHECKOUT_UNAVAILABLE");
   }
   if (purpose === "DELIVERY_FEE") {
@@ -147,6 +164,7 @@ export async function describeInternationalPayment(taskId: string) {
   const task = await prisma.bigieTask.findUnique({
     where: { id: taskId },
     select: {
+      customerId: true,
       deliveryScope: true,
       deliveryReach: true,
       confirmedPriceCents: true,
@@ -159,7 +177,7 @@ export async function describeInternationalPayment(taskId: string) {
   const delivery = charges.find((row) => row.purpose === "DELIVERY_FEE") ?? null;
   const budget = charges.find((row) => row.purpose === "PRODUCT_BUDGET") ?? null;
   const international = task?.deliveryScope === "INTERNATIONAL" && task.deliveryReach === "INTERNATIONAL";
-  const enabled = internationalCheckoutEnabled();
+  const enabled = task ? await internationalCheckoutAllowedFor(task.customerId) : internationalCheckoutEnabled();
   const deliveryPayable =
     international &&
     enabled &&
