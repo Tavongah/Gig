@@ -59,6 +59,7 @@ export function BigieHelperAccountScreen() {
         </DutsCard>
         <AppButton label="Private journeys" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "mine", scope: "local" })} />
         <AppButton label="Register this journey" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "local" })} />
+        <AppButton label="Register an international journey" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "international" })} />
         <AppButton label="Helper Jobs" variant="secondary" onPress={() => navigation.navigate("HelperJobs")} />
         <AppButton label="My Offers" variant="secondary" onPress={() => navigation.navigate("HelperOffers")} />
         <AppButton label="Accepted tasks" variant="secondary" onPress={() => navigation.navigate("HelperAccepted")} />

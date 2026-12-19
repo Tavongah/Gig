@@ -2352,6 +2352,8 @@ model BigieTask {
   goodsMovement              Boolean?
   /// LOCAL or INTERNATIONAL. Null on historical rows. Not backfilled and not taken from the client.
   deliveryScope              String?
+  /// True when an international request is saved as demand and is not open for matching, payment, or dispatch.
+  awaitingAvailability       Boolean         @default(false)
   /// LOCAL, CITY_TO_CITY, or INTERNATIONAL. Null when a city is missing or on older rows.
   deliveryReach              String?
   /// PRODUCT_COLLECTION, CUSTOM_PRODUCT_REQUEST, or BUY_AND_DELIVER. Null is an ordinary send.

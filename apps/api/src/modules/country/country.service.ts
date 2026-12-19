@@ -100,7 +100,7 @@ export async function shoppingAccessFor(userId: string, db: Db = prisma) {
       identifiedOutside: true,
       bigiePrimary: true,
       browsingCountry: explicit,
-      message: "Shopping is not available outside Zimbabwe. Bigie is available for delivery. International services are coming soon."
+      message: "Shopping is not available outside Zimbabwe. You can still send a Zimbabwe delivery request."
     };
   }
   return {
@@ -111,7 +111,7 @@ export async function shoppingAccessFor(userId: string, db: Db = prisma) {
     bigiePrimary: gpsOutside,
     browsingCountry: null,
     message: gpsOutside
-      ? "Your saved location is outside Zimbabwe. Shopping stays closed. Bigie is the delivery service, and international booking is coming soon."
+      ? "Your saved location is outside Zimbabwe. Shopping stays closed. You can still send a Zimbabwe delivery request."
       : "Confirm Zimbabwe before shopping. An unset country does not open the marketplace."
   };
 }
@@ -226,6 +226,37 @@ export async function assertApprovedInternationalCorridor(origin: string, destin
   }
 }
 
+export async function internationalCorridorOperational(origin: string, destination: string, db: Db = prisma): Promise<boolean> {
+  const pickup = normalizeCountryCode(origin);
+  const dropoff = normalizeCountryCode(destination);
+  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) return false;
+  const route = await db.internationalRoute.findUnique({
+    where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
+  });
+  const currencies = route?.currencies.map((item) => item.toUpperCase()) ?? [];
+  return Boolean(route?.activated && route.operational && currencies.includes("USD"));
+}
+
+export async function assertZimbabweLinkedInternational(origin: string, destination: string): Promise<void> {
+  const pickup = normalizeCountryCode(origin);
+  const dropoff = normalizeCountryCode(destination);
+  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) {
+    throw new AppError("International delivery needs Zimbabwe at one end.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  }
+}
+
+/** Fulfilment stays closed until the corridor is operational and the customer is allowed to proceed. */
+export async function internationalFulfilmentOpen(
+  customerId: string,
+  origin: string,
+  destination: string,
+  db: Db = prisma
+): Promise<boolean> {
+  if (!(await internationalCorridorOperational(origin, destination, db))) return false;
+  const { internationalRequestAllowedFor } = await import("../bigie/international-checkout.service.js");
+  return internationalRequestAllowedFor(customerId);
+}
+
 /** Corridor approval is not enough. Ordinary customers stay closed until public checkout is authorized. */
 export async function assertInternationalDeliveryOpen(
   customerId: string,
@@ -266,6 +297,7 @@ export async function describeInternationalRoute(origin: string, destination: st
     currencies: forward?.currencies ?? [],
     reverseActivated: reverse?.activated ?? false,
     reverseOperational: reverse?.operational ?? false,
+    requestIntakeAvailable: zimbabweLinkedRoute(originCountry, destinationCountry),
     requestAvailable: Boolean(
       customerId &&
         forward?.activated &&
@@ -273,6 +305,16 @@ export async function describeInternationalRoute(origin: string, destination: st
         zimbabweLinkedRoute(originCountry, destinationCountry) &&
         forward.currencies.some((item) => item.toUpperCase() === "USD") &&
         (await internationalRequestAllowedForCustomer(customerId))
+    ),
+    awaitingAvailability: Boolean(
+      zimbabweLinkedRoute(originCountry, destinationCountry) &&
+        !(
+          customerId &&
+          forward?.activated &&
+          forward.operational &&
+          forward.currencies.some((item) => item.toUpperCase() === "USD") &&
+          (await internationalRequestAllowedForCustomer(customerId))
+        )
     ),
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
     liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
@@ -288,7 +330,7 @@ export async function describeInternationalRoute(origin: string, destination: st
     },
     trips: [],
     message:
-      "Card payment is not available. A delivery request opens only when this directional Zimbabwe corridor is activated, operational, and priced in US dollars."
+      "You can send this Zimbabwe request now. DUTS will confirm availability before any payment or Bigie assignment."
   };
 }
 

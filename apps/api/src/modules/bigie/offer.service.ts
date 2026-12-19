@@ -558,6 +558,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
         try {
           const { assertApprovedInternationalCorridor } = await import("../country/country.service.js");
           await assertApprovedInternationalCorridor(origin, destination);
+          if (task.awaitingAvailability) continue;
           const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
           if (!(await internationalMatchingOpenForCustomer(task.customerId))) continue;
         } catch {
@@ -634,7 +635,8 @@ async function listAlongRoute(userId: string, tripId: string, query: { limit?: u
     for (const task of batch) {
       scan = { createdAt: task.createdAt, id: task.id };
       if (demonstrations.has(task.id)) continue;
-      if (task.deliveryScope === "INTERNATIONAL") {
+        if (task.deliveryScope === "INTERNATIONAL") {
+        if (task.awaitingAvailability) continue;
         if (task.locationCountry !== trip.originCountryCode || task.destinationCountry !== trip.destinationCountryCode) continue;
         const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
         if (!(await internationalMatchingOpenForCustomer(task.customerId))) continue;
@@ -681,6 +683,7 @@ export async function getHelperJob(userId: string, taskId: string) {
     if (eligible.length === 0) throw new AppError("Request not found.", 404, "NOT_FOUND");
     const board = await boardCountryFor(userId);
     if (task.deliveryScope === "INTERNATIONAL") {
+      if (task.awaitingAvailability) throw new AppError("Request not found.", 404, "NOT_FOUND");
       const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
       if (!(await internationalMatchingOpenForCustomer(task.customerId))) {
         throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -829,6 +832,9 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
         throw new AppError("Request not found.", 404, "NOT_FOUND");
       }
       if (task.deliveryScope === "INTERNATIONAL") {
+        if (task.awaitingAvailability) {
+          throw new AppError("This request is awaiting availability and confirmation.", 409, "AWAITING_AVAILABILITY");
+        }
         const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
         if (!(await internationalMatchingOpenForCustomer(task.customerId))) {
           throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -1126,6 +1132,10 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
         `;
         const task = locked[0];
         if (!task || task.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
+        const awaiting = await tx.bigieTask.findUnique({ where: { id: taskId }, select: { awaitingAvailability: true } });
+        if (awaiting?.awaitingAvailability) {
+          throw new AppError("This request is awaiting availability and confirmation.", 409, "AWAITING_AVAILABILITY");
+        }
 
         const lockedOffer = await tx.$queryRaw<
           Array<{

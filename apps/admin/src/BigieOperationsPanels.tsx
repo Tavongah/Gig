@@ -89,7 +89,7 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
   const overviewQuery = useQuery({
     queryKey: ["admin-bigie-helper-overview"],
     queryFn: () =>
-      apiRequest<{ pending: number; approved: number; rejected: number; suspended: number }>(
+      apiRequest<{ draft?: number; pending: number; approved: number; rejected: number; suspended: number; prospective?: number }>(
         "/admin/bigie/helpers/overview"
       )
   });
@@ -146,6 +146,10 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
       </p>
       {overview ? (
         <div className="recovery-overview" data-testid="bigie-helper-overview">
+          <article>
+            <span>Prospective</span>
+            <strong>{overview.prospective ?? overview.draft ?? 0}</strong>
+          </article>
           <article>
             <span>Pending</span>
             <strong>{overview.pending}</strong>
@@ -1187,6 +1191,11 @@ type TaskRow = {
   confirmedPriceCents: number | null;
   offerCount: number;
   supportReviewCount: number;
+  awaitingAvailability?: boolean;
+  locationCountry?: string | null;
+  destinationCountry?: string | null;
+  locationCity?: string | null;
+  destinationCity?: string | null;
 };
 
 export function BigieTaskMonitorPanel({ apiRequest }: { apiRequest: ApiRequest }) {
@@ -1208,7 +1217,22 @@ export function BigieTaskMonitorPanel({ apiRequest }: { apiRequest: ApiRequest }
   const overviewQuery = useQuery({
     queryKey: ["admin-bigie-task-overview"],
     queryFn: () =>
-      apiRequest<{ live: number; statuses: Record<string, number> }>("/admin/bigie/tasks/overview")
+      apiRequest<{
+        live: number;
+        statuses: Record<string, number>;
+        demand?: {
+          requests: number;
+          local: number;
+          international: number;
+          awaitingAvailability: number;
+          accepted: number;
+          completed: number;
+          prospectiveBigies: number;
+          proposedFeeAverageCents: number;
+          origins: Array<{ country: string | null; count: number }>;
+          destinations: Array<{ country: string | null; count: number }>;
+        };
+      }>("/admin/bigie/tasks/overview")
   });
 
   const listQuery = useQuery({
@@ -1278,6 +1302,42 @@ export function BigieTaskMonitorPanel({ apiRequest }: { apiRequest: ApiRequest }
             <span>Live</span>
             <strong>{overview.live}</strong>
           </article>
+          {overview.demand ? (
+            <>
+              <article>
+                <span>Requests</span>
+                <strong>{overview.demand.requests}</strong>
+              </article>
+              <article>
+                <span>Local</span>
+                <strong>{overview.demand.local}</strong>
+              </article>
+              <article>
+                <span>International</span>
+                <strong>{overview.demand.international}</strong>
+              </article>
+              <article>
+                <span>Awaiting availability</span>
+                <strong>{overview.demand.awaitingAvailability}</strong>
+              </article>
+              <article>
+                <span>Accepted</span>
+                <strong>{overview.demand.accepted}</strong>
+              </article>
+              <article>
+                <span>Completed</span>
+                <strong>{overview.demand.completed}</strong>
+              </article>
+              <article>
+                <span>Prospective Bigies</span>
+                <strong>{overview.demand.prospectiveBigies}</strong>
+              </article>
+              <article>
+                <span>Average proposed fee</span>
+                <strong>${(overview.demand.proposedFeeAverageCents / 100).toFixed(2)}</strong>
+              </article>
+            </>
+          ) : null}
           {Object.entries(overview.statuses).map(([key, value]) => (
             <article key={key}>
               <span>{statusWords(key)}</span>
@@ -1340,7 +1400,15 @@ export function BigieTaskMonitorPanel({ apiRequest }: { apiRequest: ApiRequest }
                     </button>
                     <div className="muted">{row.category ?? "draft"}</div>
                   </td>
-                  <td>{statusWords(row.status)}</td>
+                  <td>
+                    {statusWords(row.status)}
+                    {row.awaitingAvailability ? <div className="muted">Awaiting availability</div> : null}
+                    {row.locationCountry && row.destinationCountry ? (
+                      <div className="muted">
+                        {row.locationCountry} {row.locationCity ?? ""} to {row.destinationCountry} {row.destinationCity ?? ""}
+                      </div>
+                    ) : null}
+                  </td>
                   <td>{row.acceptedTransportMethod ?? "—"}</td>
                   <td>{row.offerCount}</td>
                 </tr>

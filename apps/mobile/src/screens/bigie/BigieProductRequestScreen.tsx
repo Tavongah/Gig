@@ -22,7 +22,17 @@ const COUNTRY_CHOICES: Array<{ code: string; name: string }> = [
   { code: "AU", name: "Australia" },
   { code: "CA", name: "Canada" },
   { code: "AE", name: "United Arab Emirates" },
-  { code: "CN", name: "China" }
+  { code: "CN", name: "China" },
+  { code: "NG", name: "Nigeria" },
+  { code: "KE", name: "Kenya" },
+  { code: "IN", name: "India" },
+  { code: "DE", name: "Germany" },
+  { code: "FR", name: "France" },
+  { code: "NL", name: "Netherlands" },
+  { code: "IE", name: "Ireland" },
+  { code: "NZ", name: "New Zealand" },
+  { code: "QA", name: "Qatar" },
+  { code: "SA", name: "Saudi Arabia" }
 ];
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieProductRequest">;
@@ -64,12 +74,14 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [feeCents, setFeeCents] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string } | null>(null);
+  const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string; awaiting: boolean } | null>(null);
   const [buyBlocked, setBuyBlocked] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   const [productBudget, setProductBudget] = useState("");
   const [corridorMessage, setCorridorMessage] = useState<string | null>(null);
   const [corridorOpen, setCorridorOpen] = useState(requestedScope !== "international");
+  const [intakeOpen, setIntakeOpen] = useState(requestedScope !== "international");
+  const [preferredDate, setPreferredDate] = useState("");
   const [showDetails, setShowDetails] = useState(Boolean(route.params?.q));
 
   useEffect(() => {
@@ -78,6 +90,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       setPickupCountry("ZW");
       setDropCountry("ZW");
       setCorridorOpen(true);
+      setIntakeOpen(true);
       setCorridorMessage(null);
     }
   }, [requestedScope]);
@@ -111,6 +124,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     if (!session || scope !== "international") return;
     if (pickupCode.length !== 2 || dropCode.length !== 2) {
       setCorridorOpen(false);
+      setIntakeOpen(false);
       setCorridorMessage(null);
       return;
     }
@@ -119,18 +133,23 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       .bigieRoute(session.token, pickupCode, dropCode)
       .then((routeCheck) => {
         if (cancel) return;
-        const open = routeCheck.requestAvailable === true;
-        setCorridorOpen(open);
+        const intake = routeCheck.requestIntakeAvailable === true;
+        const fulfilment = routeCheck.requestAvailable === true;
+        setIntakeOpen(intake);
+        setCorridorOpen(fulfilment);
         setCorridorMessage(
-          open
-            ? null
-            : routeCheck.message?.trim() || "This international route is not available yet."
+          intake
+            ? fulfilment
+              ? null
+              : "This request will be saved as awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
+            : routeCheck.message?.trim() || "International delivery needs Zimbabwe at one end."
         );
       })
       .catch(() => {
         if (cancel) return;
         setCorridorOpen(false);
-        setCorridorMessage("This international route is not available yet.");
+        setIntakeOpen(false);
+        setCorridorMessage("This international route could not be checked.");
       });
     return () => {
       cancel = true;
@@ -157,8 +176,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       setError("International delivery needs two different countries, and one of them must be Zimbabwe.");
       return;
     }
-    if (scope === "international" && !corridorOpen) {
-      setError(corridorMessage || "This international route is not available yet.");
+    if (scope === "international" && !intakeOpen) {
+      setError(corridorMessage || "International delivery needs Zimbabwe at one end.");
       return;
     }
     const estimatedProductAmountMinor = buyOpen && kind === "BUY_AND_DELIVER" ? parseBigieUsdToCents(productBudget) : null;
@@ -186,7 +205,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         description: summary.length >= 8 ? summary : `${summary} delivery`,
         publicDescription: summary,
         privateInstructions: note.trim() || null,
-        preferredTime: when,
+        preferredTime: preferredDate.trim() ? `${when} · ${preferredDate.trim()}` : when,
         recommendTransport: true,
         sizeDeclared: sizeChoice !== "UNSURE" || Boolean(weightBand),
         parcelSize: sizeChoice === "UNSURE" ? null : sizeChoice,
@@ -226,7 +245,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       setDone({
         id: confirmed.task.id,
         pickupPin: confirmed.secrets?.pickupPin ?? "",
-        deliveryPin: confirmed.secrets?.deliveryPin ?? ""
+        deliveryPin: confirmed.secrets?.deliveryPin ?? "",
+        awaiting: confirmed.task.awaitingAvailability === true
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "The request was not sent.");
@@ -259,10 +279,14 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text className="text-2xl font-black text-ink">Request sent</Text>
-        <Text className="text-base leading-6 text-ink">Bigies can accept your delivery fee or offer another amount. You choose before anyone is assigned.</Text>
+        <Text className="text-base leading-6 text-ink">
+          {done.awaiting
+            ? "This international request is awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
+            : "Bigies can accept your delivery fee or offer another amount. You choose before anyone is assigned."}
+        </Text>
         {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
         {done.deliveryPin ? <Text className="text-base text-ink">Delivery code {done.deliveryPin}</Text> : null}
-        <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you accept a Bigie.</Text>
+        {done.awaiting ? null : <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you accept a Bigie.</Text>}
         <AppButton label="Track this delivery" onPress={() => navigation.navigate("BigieChat", { taskId: done.id })} />
         <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
       </ScrollView>
@@ -313,18 +337,24 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       {scope === "international" ? (
         <>
           <CountryPick label="Pickup country" value={pickupCountry} onChange={setPickupCountry} />
+          <Field label="Pickup country code" value={pickupCountry} onChangeText={(value) => setPickupCountry(value.trim().toUpperCase())} placeholder="ZW" autoCapitalize="characters" />
           <CountryPick label="Delivery country" value={dropCountry} onChange={setDropCountry} />
+          <Field label="Delivery country code" value={dropCountry} onChangeText={(value) => setDropCountry(value.trim().toUpperCase())} placeholder="GB" autoCapitalize="characters" />
           {corridorMessage ? (
             <View className="gap-2 rounded-2xl border border-border bg-white p-4">
               <Text className="text-base text-ink">{corridorMessage}</Text>
-              <Text className="text-sm leading-5 text-muted">You can request a local delivery, or contact DUTS at {SUPPORT_EMAIL}.</Text>
-              <AppButton label="Request a local delivery" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local" })} />
+              {!intakeOpen ? (
+                <>
+                  <Text className="text-sm leading-5 text-muted">You can request a local delivery, or contact DUTS at {SUPPORT_EMAIL}.</Text>
+                  <AppButton label="Request a local delivery" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local" })} />
+                </>
+              ) : null}
             </View>
           ) : null}
         </>
       ) : null}
 
-      {scope === "local" || corridorOpen ? (
+      {scope === "local" || intakeOpen ? (
         <>
           <Text className="text-base font-bold text-ink">Pickup location</Text>
           {scope === "local" ? <Arrangement value={pickupKind} onChange={setPickupKind} /> : null}
@@ -386,6 +416,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                   </Pressable>
                 ))}
               </View>
+              <Field label="Preferred delivery date" value={preferredDate} onChangeText={setPreferredDate} placeholder="YYYY-MM-DD, optional" />
 
               {international ? (
                 <>
@@ -415,7 +446,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           {error ? <Text className="text-sm text-danger">{error}</Text> : null}
           <AppButton
             label={busy ? "Sending…" : "Send request"}
-            disabled={busy || buyBlocked || feeCents == null || (scope === "international" && !corridorOpen)}
+            disabled={busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen)}
             onPress={() => void submit()}
           />
         </>

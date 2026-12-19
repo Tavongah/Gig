@@ -263,9 +263,15 @@ async function main() {
         ]
       })
     });
-    assert.equal(closed.status, 409);
-    assert.equal(closed.body?.code, "CORRIDOR_NOT_APPROVED");
-    check("an unapproved Zimbabwe journey stays closed without activating commission");
+    assert.equal(closed.status, 201, JSON.stringify(closed.body));
+    const closedPublish = await call(`/v1/bigie/trips/${String((closed.body?.trip as Json).id)}/publish`, {
+      method: "POST",
+      headers: travellerHeader,
+      body: "{}"
+    });
+    assert.equal(closedPublish.status, 409);
+    assert.equal(closedPublish.body?.code, "CORRIDOR_NOT_APPROVED");
+    check("an unapproved Zimbabwe journey can be registered, and publishing stays closed without activating commission");
 
     const tripPolicy = await draft({
       service: "DOMESTIC_PUBLISHED_TRIP",

@@ -120,12 +120,15 @@ async function main() {
 
     const closedRoute = await call("/v1/bigie/routes?origin=ZA&destination=ZW", { headers: customerHeader });
     assert.equal(closedRoute.body?.requestAvailable, false);
+    assert.equal(closedRoute.body?.requestIntakeAvailable, true);
     const customerClosed = await draftAndConfirm(customerHeader, `staff-closed-customer-${stamp}`);
-    assert.equal(customerClosed.status, 409, JSON.stringify(customerClosed.body));
-    assert.equal(customerClosed.body?.code, "INTERNATIONAL_REQUEST_CLOSED");
+    assert.equal(customerClosed.status, 200, JSON.stringify(customerClosed.body));
+    assert.equal((customerClosed.body?.task as Json).awaitingAvailability, true);
+    assert.equal(customerClosed.body?.secrets, null);
     const adminClosed = await draftAndConfirm(adminHeader, `staff-closed-admin-${stamp}`);
-    assert.equal(adminClosed.status, 409, JSON.stringify(adminClosed.body));
-    check("an operational corridor stays closed while the staff test flag is off");
+    assert.equal(adminClosed.status, 200, JSON.stringify(adminClosed.body));
+    assert.equal((adminClosed.body?.task as Json).awaitingAvailability, true);
+    check("an operational corridor accepts demand while fulfilment stays closed");
 
     process.env.BIGIE_STAFF_STRIPE_TEST = "authorized";
     const customerRoute = await call("/v1/bigie/routes?origin=ZA&destination=ZW", { headers: customerHeader });
@@ -133,12 +136,13 @@ async function main() {
     assert.equal(customerRoute.body?.requestAvailable, false);
     assert.equal(adminRoute.body?.requestAvailable, true);
     const customerBlocked = await draftAndConfirm(customerHeader, `staff-open-customer-${stamp}`);
-    assert.equal(customerBlocked.status, 409, JSON.stringify(customerBlocked.body));
-    assert.equal(customerBlocked.body?.code, "INTERNATIONAL_REQUEST_CLOSED");
+    assert.equal(customerBlocked.status, 200, JSON.stringify(customerBlocked.body));
+    assert.equal((customerBlocked.body?.task as Json).awaitingAvailability, true);
     const adminOpened = await draftAndConfirm(adminHeader, `staff-open-admin-${stamp}`);
     assert.equal(adminOpened.status, 200, JSON.stringify(adminOpened.body));
     assert.equal((adminOpened.body?.task as Json).deliveryScope, "INTERNATIONAL");
-    check("only an admin can submit the staff international request");
+    assert.equal((adminOpened.body?.task as Json).awaitingAvailability, false);
+    check("only an admin can open staff international fulfilment");
 
     assert.equal(await internationalMatchingOpenForCustomer(customer.id), false);
     assert.equal(await internationalMatchingOpenForCustomer(admin.id), true);

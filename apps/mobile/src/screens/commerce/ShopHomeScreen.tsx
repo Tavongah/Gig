@@ -264,7 +264,7 @@ export function ShopHomeScreen() {
               </Text>
               <Text className="text-sm leading-5 text-muted">{shopping?.message}</Text>
               {shopping?.identifiedOutside ? (
-                <Text className="text-sm leading-5 text-ink">International delivery is coming soon. Nothing here takes a payment.</Text>
+                <Text className="text-sm leading-5 text-ink">You can send a Zimbabwe delivery request now. DUTS confirms availability before payment or assignment.</Text>
               ) : null}
               {!shopping?.countryConfirmed ? (
                 <Pressable

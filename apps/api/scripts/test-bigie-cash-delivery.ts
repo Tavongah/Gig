@@ -633,8 +633,10 @@ async function main() {
         ]
       })
     });
-    assert.equal(trip.status, 409);
-    assert.equal(trip.body?.code, "CORRIDOR_NOT_APPROVED");
+    assert.equal(trip.status, 201, JSON.stringify(trip.body));
+    const tripPublish = await call(`/v1/bigie/trips/${String((trip.body?.trip as Json).id)}/publish`, { method: "POST", headers: helperHeader, body: "{}" });
+    assert.equal(tripPublish.status, 409);
+    assert.equal(tripPublish.body?.code, "CORRIDOR_NOT_APPROVED");
     await closeBuyAndDeliverIntakeForIsolatedTest(admin.id);
     const markets = await call("/v1/bigie/markets", { headers: customerHeader });
     assert.equal((markets.body?.serviceAvailability as Json).electronicBigiePayment, true);

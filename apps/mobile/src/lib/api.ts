@@ -2010,6 +2010,8 @@ export const api = {
     request<{
       bookingAvailable: boolean;
       requestAvailable: boolean;
+      requestIntakeAvailable: boolean;
+      awaitingAvailability: boolean;
       activated: boolean;
       operational: boolean;
       message: string;
@@ -2091,7 +2093,7 @@ export const api = {
   bigieSubmitIdentity: (token: string) =>
     request<{ profile: HelperProfileDto }>("/bigie/helpers/application/submit", { method: "POST", body: JSON.stringify({}) }, token),
 
-  bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null }>("/bigie/helpers/me", {}, token),
+  bigieHelperMe: (token: string) => request<{ profile: HelperProfileDto | null; documentUploadsEnabled?: boolean }>("/bigie/helpers/me", {}, token),
 
   bigieHelperJobs: (token: string, cursor?: string | null, coverage?: "manual", tripId?: string | null) => {
     const params = new URLSearchParams();
@@ -2319,6 +2321,7 @@ export interface HelperProfileDto {
   reviewedAt: string | null;
   rejectionReason: string | null;
   workEligible?: boolean;
+  documentUploadsEnabled?: boolean;
   transports?: BigieTransportDto[];
 }
 
@@ -2518,6 +2521,7 @@ export interface BigieTaskDto {
   idempotencyKey: string;
   deliveryScope?: string | null;
   deliveryReach?: string | null;
+  awaitingAvailability?: boolean;
   pickupArrangement?: string | null;
   deliveryArrangement?: string | null;
   confirmedPriceCents: number | null;

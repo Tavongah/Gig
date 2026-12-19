@@ -207,6 +207,7 @@ export async function getMyHelperProfile(userId: string) {
     }
   });
   if (!profile) return null;
+  const { bigieDocumentUploadsEnabled } = await import("@gigflow/shared");
   return {
     ...profile,
     dateOfBirth: profile.dateOfBirth?.toISOString().slice(0, 10) ?? null,
@@ -215,6 +216,7 @@ export async function getMyHelperProfile(userId: string) {
     identityVerifiedAt: profile.identityVerifiedAt?.toISOString() ?? null,
     publicProfilePhotoKey: undefined,
     workEligible: workEligible(profile),
+    documentUploadsEnabled: bigieDocumentUploadsEnabled(process.env),
     identityDocuments: profile.identityDocuments
   };
 }
@@ -241,7 +243,8 @@ export async function listHelpers() {
 }
 
 export async function helperOverview() {
-  const [pending, approved, rejected, suspended] = await Promise.all([
+  const [draft, pending, approved, rejected, suspended] = await Promise.all([
+    prisma.helperProfile.count({ where: { status: HelperStatus.DRAFT } }),
     prisma.helperProfile.count({ where: { status: HelperStatus.PENDING } }),
     prisma.helperProfile.count({ where: { status: HelperStatus.APPROVED } }),
     prisma.helperProfile.count({ where: { status: HelperStatus.REJECTED } }),
@@ -249,15 +252,18 @@ export async function helperOverview() {
   ]);
   return {
     statuses: {
+      DRAFT: draft,
       PENDING: pending,
       APPROVED: approved,
       REJECTED: rejected,
       SUSPENDED: suspended
     },
+    draft,
     pending,
     approved,
     rejected,
-    suspended
+    suspended,
+    prospective: draft + pending
   };
 }
 

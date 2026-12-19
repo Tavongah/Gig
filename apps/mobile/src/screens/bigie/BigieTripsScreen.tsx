@@ -121,8 +121,12 @@ export function BigieTripsScreen({ route }: Props) {
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(collectionConditions.trim() ? { collectionConditions: collectionConditions.trim() } : {})
       });
-      await api.bigiePublishTrip(session.token, created.trip.id);
-      setMessage("Trip published. It does not create a delivery or a charge.");
+      if (approved) {
+        await api.bigiePublishTrip(session.token, created.trip.id);
+        setMessage("Trip published. It does not create a delivery or a charge.");
+      } else {
+        setMessage("Journey interest saved. DUTS can review this journey. Publishing and delivery work still need approval.");
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The trip could not be published.");
     } finally {
@@ -207,7 +211,7 @@ export function BigieTripsScreen({ route }: Props) {
             <Text className="text-sm leading-6 text-muted">Your per-kilogram or per-parcel price is what travellers offer. Publishing does not charge anyone.</Text>
           )}
           <Pressable accessibilityRole="button" accessibilityLabel={mode === "publish" ? "Publish trip" : "Show trips"} disabled={busy || !session} onPress={() => void (mode === "publish" ? publish() : load())} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
-            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? "Save journey" : "Show journeys"}</Text>
+            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? (approved ? "Save journey" : "Save journey interest") : "Show journeys"}</Text>
           </Pressable>
         </View>
       )}

@@ -287,8 +287,14 @@ async function main() {
         { countryCode: "US", city: "New York" }
       ] }))
     });
-    assert.equal(foreign.status, 409);
-    assert.equal(foreign.body?.code, "CORRIDOR_NOT_APPROVED");
+    assert.equal(foreign.status, 201, JSON.stringify(foreign.body));
+    const foreignPublish = await call(`/v1/bigie/trips/${String((foreign.body?.trip as { id: string }).id)}/publish`, {
+      method: "POST",
+      headers: travellerHeader,
+      body: "{}"
+    });
+    assert.equal(foreignPublish.status, 409);
+    assert.equal(foreignPublish.body?.code, "CORRIDOR_NOT_APPROVED");
     const quietMarket = await call("/v1/bigie/trips", {
       method: "POST",
       headers: travellerHeader,

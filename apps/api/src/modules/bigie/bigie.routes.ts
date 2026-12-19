@@ -237,7 +237,8 @@ bigieRouter.post("/helpers/transport", ...requireProvider, requireBigieRateLimit
 bigieRouter.get("/helpers/me", ...requireProvider, async (req, res, next) => {
   try {
     const profile = await getMyHelperProfile(req.auth!.userId);
-    res.json({ profile });
+    const { bigieDocumentUploadsEnabled } = await import("@gigflow/shared");
+    res.json({ profile, documentUploadsEnabled: bigieDocumentUploadsEnabled(process.env) });
   } catch (error) {
     next(error);
   }

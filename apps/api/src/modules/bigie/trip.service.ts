@@ -39,7 +39,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
-import { assertApprovedInternationalCorridor, assertLocalDeliveryAvailable } from "../country/country.service.js";
+import { assertApprovedInternationalCorridor, assertLocalDeliveryAvailable, assertZimbabweLinkedInternational } from "../country/country.service.js";
 import {
   ROUTE_RESERVED,
   capacityMismatch,
@@ -537,7 +537,7 @@ async function createParcelTask(
 export async function createTrip(travellerId: string, input: BigieTripDraftInput) {
   const journey = validateJourney(input);
   await assertCurrency(journey.origin, journey.currency, journey.destination);
-  if (journey.origin !== journey.destination) await assertApprovedInternationalCorridor(journey.origin, journey.destination);
+  if (journey.origin !== journey.destination) await assertZimbabweLinkedInternational(journey.origin, journey.destination);
   const trip = await prisma.bigiePublishedTrip.create({
     data: {
       ...tripData(travellerId, input, journey),
@@ -604,7 +604,7 @@ export async function updateTrip(travellerId: string, tripId: string, input: Par
   };
   const journey = validateJourney(merged);
   await assertCurrency(journey.origin, journey.currency, journey.destination);
-  if (journey.origin !== journey.destination) await assertApprovedInternationalCorridor(journey.origin, journey.destination);
+  if (journey.origin !== journey.destination) await assertZimbabweLinkedInternational(journey.origin, journey.destination);
   const trip = await prisma.$transaction(async (tx) => {
     await tx.bigieTripStop.deleteMany({ where: { tripId } });
     return tx.bigiePublishedTrip.update({

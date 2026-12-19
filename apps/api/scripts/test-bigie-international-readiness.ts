@@ -355,9 +355,15 @@ async function main() {
       headers: travellerHeader,
       body: JSON.stringify({ ...tripBody, destinationCountryCode: "ZA", destinationCity: "Johannesburg", stops: [{ countryCode: "ZW", city: "Harare" }, { countryCode: "ZA", city: "Johannesburg" }] })
     });
-    assert.equal(closed.status, 409);
-    assert.equal(closed.body?.code, "CORRIDOR_NOT_APPROVED");
-    check("a route record must be approved before a Zimbabwe journey can be registered, and card booking stays off");
+    assert.equal(closed.status, 201, JSON.stringify(closed.body));
+    const closedPublish = await call(`/v1/bigie/trips/${String((closed.body?.trip as Json).id)}/publish`, {
+      method: "POST",
+      headers: travellerHeader,
+      body: "{}"
+    });
+    assert.equal(closedPublish.status, 409);
+    assert.equal(closedPublish.body?.code, "CORRIDOR_NOT_APPROVED");
+    check("a Zimbabwe journey can be registered before corridor approval, and publishing plus card booking stay off");
 
     const missingPolicy = await call("/v1/bigie/readiness/declarations", {
       method: "POST",

@@ -22,7 +22,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { configuredMinDeliveryFeeCents } from "./min-delivery-fee.js";
-import { assertInternationalDeliveryOpen, assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
+import { assertLocalDeliveryAvailable, assertZimbabweLinkedInternational, classifyStoredBigieTask, internationalFulfilmentOpen } from "../country/country.service.js";
 import { issueBigiePins } from "./bigie-pins.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
@@ -128,6 +128,7 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     destination: placeFrom(task, "destination"),
     deliveryScope: task.deliveryScope,
     deliveryReach: task.deliveryReach,
+    awaitingAvailability: task.awaitingAvailability,
     requestKind: task.requestKind,
     pickupArrangement: task.pickupArrangement,
     deliveryArrangement: task.deliveryArrangement,
@@ -514,11 +515,15 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       if (task.declaredValueCents == null) throw new AppError("Enter the declared value in US dollars.", 400, "DECLARED_VALUE_REQUIRED");
       if (!task.weightBand || task.sizeDeclared !== true) throw new AppError("Enter the weight and carrying size.", 400, "SIZE_REQUIRED");
       if (!task.description?.trim()) throw new AppError("Describe the parcel contents.", 400, "CONTENTS_REQUIRED");
-      await assertInternationalDeliveryOpen(customerId, task.locationCountry ?? "", task.destinationCountry ?? "", tx);
+      await assertZimbabweLinkedInternational(task.locationCountry ?? "", task.destinationCountry ?? "");
       await assertLocalDeliveryAvailable("ZW", tx);
     } else {
       await assertLocalDeliveryAvailable(scope.country, tx);
     }
+
+    const awaitingAvailability =
+      scope.scope === "INTERNATIONAL" &&
+      !(await internationalFulfilmentOpen(customerId, task.locationCountry ?? "", task.destinationCountry ?? "", tx));
 
     if (task.contactShareConsent === true && !parseBigieContactNumber(task.contactNumber)) {
       throw new AppError("Enter one phone number to share.", 400, "VALIDATION_ERROR");
@@ -536,7 +541,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     const location = placeFrom(task, "location");
     const destination = placeFrom(task, "destination");
     const serviceability = classifyServiceability(location, destination);
-    if (serviceability !== "MANUAL") {
+    if (serviceability !== "MANUAL" && !awaitingAvailability) {
       const coverage = await fulfillmentBlock(
         {
           deliveryLabel: [location?.label, location?.city, destination?.label, destination?.city].filter(Boolean).join(", "),
@@ -568,6 +573,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         confirmedAt: new Date(),
         deliveryScope: scope.scope,
         deliveryReach: scope.scope === "INTERNATIONAL" ? "INTERNATIONAL" : classifyDeliveryReach(task.locationCity, task.destinationCity),
+        awaitingAvailability,
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
         deliveryPin: pins.deliveryHash,
@@ -598,7 +604,9 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         taskId: task.id,
         step: "summary",
         speaker: "SCRIPT",
-        body: BIGIE_CONFIRMED_COPY,
+        body: awaitingAvailability
+          ? "Your international request is saved. This route is awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
+          : BIGIE_CONFIRMED_COPY,
         optionKey: "confirm"
       }
     });
@@ -607,11 +615,13 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       where: { id: task.id, customerId },
       include: taskInclude
     });
-    const { enqueueEligibleDeliveryRequest } = await import("./bigie-request-notify.js");
-    await enqueueEligibleDeliveryRequest(tx, updated);
+    if (!awaitingAvailability) {
+      const { enqueueEligibleDeliveryRequest } = await import("./bigie-request-notify.js");
+      await enqueueEligibleDeliveryRequest(tx, updated);
+    }
     return {
       task: presentBigieTask(updated, true),
-      secrets: { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin }
+      secrets: awaitingAvailability ? null : { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin }
     };
   });
 }

@@ -95,7 +95,55 @@ export async function taskMonitorOverview() {
     statuses[row.status] = row._count._all;
   }
   const live = LIVE_TASK_STATUSES.reduce((sum, status) => sum + statuses[status], 0);
-  return { statuses, live };
+  const submitted = { status: { not: "DRAFT" as const } };
+  const [requests, local, international, awaitingAvailability, accepted, completed, helpers, feeRows, originRows, destinationRows] =
+    await Promise.all([
+      prisma.bigieTask.count({ where: submitted }),
+      prisma.bigieTask.count({ where: { ...submitted, OR: [{ deliveryScope: "LOCAL" }, { deliveryScope: null }] } }),
+      prisma.bigieTask.count({ where: { ...submitted, deliveryScope: "INTERNATIONAL" } }),
+      prisma.bigieTask.count({ where: { awaitingAvailability: true, status: { not: "CANCELLED" } } }),
+      prisma.bigieTask.count({
+        where: { status: { in: ["OFFER_ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_CONFIRMATION", "COMPLETED"] } }
+      }),
+      prisma.bigieTask.count({ where: { status: "COMPLETED" } }),
+      prisma.helperProfile.count(),
+      prisma.bigieTask.findMany({
+        where: { ...submitted, customerOfferCents: { not: null } },
+        select: { customerOfferCents: true }
+      }),
+      prisma.bigieTask.groupBy({
+        by: ["locationCountry"],
+        where: { ...submitted, deliveryScope: "INTERNATIONAL" },
+        _count: { _all: true }
+      }),
+      prisma.bigieTask.groupBy({
+        by: ["destinationCountry"],
+        where: { ...submitted, deliveryScope: "INTERNATIONAL" },
+        _count: { _all: true }
+      })
+    ]);
+  const fees = feeRows.map((row) => row.customerOfferCents ?? 0).filter((value) => value > 0);
+  const proposedFeeAverageCents = fees.length ? Math.round(fees.reduce((sum, value) => sum + value, 0) / fees.length) : 0;
+  return {
+    statuses,
+    live,
+    demand: {
+      requests,
+      local,
+      international,
+      awaitingAvailability,
+      accepted,
+      completed,
+      prospectiveBigies: helpers,
+      proposedFeeAverageCents,
+      origins: originRows
+        .filter((row) => row.locationCountry)
+        .map((row) => ({ country: row.locationCountry, count: row._count._all })),
+      destinations: destinationRows
+        .filter((row) => row.destinationCountry)
+        .map((row) => ({ country: row.destinationCountry, count: row._count._all }))
+    }
+  };
 }
 
 export type TaskListQuery = {
@@ -115,6 +163,12 @@ const taskListSelect = {
   confirmedPriceCents: true,
   customerOfferCents: true,
   acceptedHelperId: true,
+  deliveryScope: true,
+  awaitingAvailability: true,
+  locationCountry: true,
+  destinationCountry: true,
+  locationCity: true,
+  destinationCity: true,
   _count: { select: { offers: true, supportReviews: true } }
 } satisfies Prisma.BigieTaskSelect;
 
@@ -128,6 +182,12 @@ function presentTaskListItem(row: {
   confirmedPriceCents: number | null;
   customerOfferCents: number | null;
   acceptedHelperId: string | null;
+  deliveryScope: string | null;
+  awaitingAvailability: boolean;
+  locationCountry: string | null;
+  destinationCountry: string | null;
+  locationCity: string | null;
+  destinationCity: string | null;
   _count: { offers: number; supportReviews: number };
 }) {
   return {
@@ -141,6 +201,12 @@ function presentTaskListItem(row: {
     confirmedPriceCents: row.confirmedPriceCents,
     customerOfferCents: row.customerOfferCents,
     acceptedHelperId: row.acceptedHelperId,
+    deliveryScope: row.deliveryScope,
+    awaitingAvailability: row.awaitingAvailability,
+    locationCountry: row.locationCountry,
+    destinationCountry: row.destinationCountry,
+    locationCity: row.locationCity,
+    destinationCity: row.destinationCity,
     offerCount: row._count.offers,
     supportReviewCount: row._count.supportReviews
   };
@@ -206,6 +272,14 @@ export async function getAdminTask(taskId: string) {
       customerOfferCents: true,
       acceptedHelperId: true,
       acceptedOfferId: true,
+      deliveryScope: true,
+      awaitingAvailability: true,
+      locationCountry: true,
+      destinationCountry: true,
+      locationCity: true,
+      destinationCity: true,
+      preferredTime: true,
+      requestKind: true,
       acceptedVehicleId: true,
       acceptedVehicleNote: true,
       goodsMovement: true,
@@ -252,6 +326,14 @@ export async function getAdminTask(taskId: string) {
       customerOfferCents: task.customerOfferCents,
       acceptedHelperId: task.acceptedHelperId,
       acceptedOfferId: task.acceptedOfferId,
+      deliveryScope: task.deliveryScope,
+      awaitingAvailability: task.awaitingAvailability,
+      locationCountry: task.locationCountry,
+      destinationCountry: task.destinationCountry,
+      locationCity: task.locationCity,
+      destinationCity: task.destinationCity,
+      preferredTime: task.preferredTime,
+      requestKind: task.requestKind,
       packageCustody: custody.packageCustody,
       packageCustodyNote: custody.packageCustodyNote,
       handoverConfirmationMethod: custody.handoverConfirmationMethod,

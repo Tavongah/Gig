@@ -33,7 +33,7 @@ function statusCopy(status: HelperStatus | null): { title: string; body: string 
   if (status === "DRAFT" || status === "CORRECTIONS_REQUIRED") {
     return {
       title: "Become a Bigie",
-      body: "Save your details, add the photographs, and submit when the application is complete. You can keep shopping."
+      body: "Save your details now. Identity photographs are collected only when document collection is open. Approval is still required before any delivery."
     };
   }
   if (status === "APPROVED") {
@@ -69,6 +69,7 @@ export function HelperApplyScreen({ navigation }: Props) {
     enabled: Boolean(session && enabled),
     queryFn: () => api.bigieHelperMe(session!.token)
   });
+  const uploadsOpen = query.data?.documentUploadsEnabled === true;
   const apply = useMutation({
     mutationFn: () => api.bigieApplyHelper(session!.token),
     onSuccess: async () => {
@@ -142,6 +143,9 @@ export function HelperApplyScreen({ navigation }: Props) {
         {!query.isLoading && !profile ? (
           <AppButton label="Become a Bigie" onPress={() => apply.mutate()} loading={apply.isPending} disabled={apply.isPending} />
         ) : null}
+        {profile && profile.status !== "SUSPENDED" && profile.status !== "REJECTED" ? (
+          <AppButton label="Register journey interest" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "international" })} />
+        ) : null}
         {profile && profile.status !== "PENDING" && profile.status !== "APPROVED" && profile.status !== "SUSPENDED" ? (
           <DutsCard className="gap-3 p-5">
             <Text className="text-sm leading-5 text-muted">{BIGIE_IDENTITY_PRIVACY_NOTICE}</Text>
@@ -149,9 +153,15 @@ export function HelperApplyScreen({ navigation }: Props) {
             <FormInput label="Date of birth (YYYY-MM-DD)" value={dateOfBirth} onChangeText={setDateOfBirth} />
             <FormInput label="Document country" value={issuingCountry} onChangeText={setIssuingCountry} autoCapitalize="characters" />
             <AppButton label={idType === "PASSPORT" ? "Using a passport" : "Using a national ID"} variant="secondary" onPress={() => setIdType(idType === "PASSPORT" ? "NATIONAL_ID" : "PASSPORT")} />
-            <IdentityImageField label="Identification photograph" value={identityFront} onChange={setIdentityFront} />
-            {idType === "NATIONAL_ID" ? <IdentityImageField label="Other side of the identification" value={identityBack} onChange={setIdentityBack} /> : null}
-            <IdentityImageField label="Profile photograph" hint="A recent picture of your face." value={profilePhoto} onChange={setProfilePhoto} />
+            {uploadsOpen ? (
+              <>
+                <IdentityImageField label="Identification photograph" value={identityFront} onChange={setIdentityFront} />
+                {idType === "NATIONAL_ID" ? <IdentityImageField label="Other side of the identification" value={identityBack} onChange={setIdentityBack} /> : null}
+                <IdentityImageField label="Profile photograph" hint="A recent picture of your face." value={profilePhoto} onChange={setProfilePhoto} />
+              </>
+            ) : (
+              <Text className="text-sm leading-5 text-ink">Identity document collection is not open yet. You can save your details and register journey interest. DUTS will not approve delivery work until identity verification is complete.</Text>
+            )}
             <AppButton
               label={accuracyConfirmed ? "Information confirmed as accurate" : "Confirm the information is accurate"}
               variant="secondary"
@@ -173,9 +183,9 @@ export function HelperApplyScreen({ navigation }: Props) {
                       accuracyConfirmed,
                       privacyAcknowledged: true
                     });
-                    if (identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
-                    if (idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
-                    if (profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
+                    if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
+                    if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (uploadsOpen && profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
                     await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
                   } catch (err: unknown) {
                     setFormError(err instanceof Error ? err.message : "The draft could not be saved.");
@@ -198,9 +208,13 @@ export function HelperApplyScreen({ navigation }: Props) {
                       accuracyConfirmed: true,
                       privacyAcknowledged: true
                     });
-                    if (identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
-                    if (idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
-                    if (profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
+                    if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
+                    if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (uploadsOpen && profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
+                    if (!uploadsOpen) {
+                      setFormError("Identity document collection is not open yet. Your details are saved.");
+                      return;
+                    }
                     await api.bigieSubmitIdentity(session.token);
                     await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
                   } catch (err: unknown) {

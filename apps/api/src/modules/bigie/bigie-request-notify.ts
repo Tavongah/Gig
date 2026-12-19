@@ -20,6 +20,7 @@ type RequestRow = {
   deliveryScope: string | null;
   locationCountry: string | null;
   destinationCountry: string | null;
+  awaitingAvailability?: boolean;
 };
 
 type Db = Prisma.TransactionClient;
@@ -46,6 +47,7 @@ async function enqueueEligibleDeliveryRequestUnsafe(db: Db, task: RequestRow): P
     const covers = hasStops(task) ? helperCanSeeNewTask(helper, task) : false;
     let boardMatch = false;
     if (task.deliveryScope === "INTERNATIONAL" && task.locationCountry && task.destinationCountry) {
+      if ("awaitingAvailability" in task && task.awaitingAvailability) continue;
       const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
       if (!(await internationalMatchingOpenForCustomer(task.customerId))) continue;
       const { internationalBoardReady } = await import("./identity.service.js");
