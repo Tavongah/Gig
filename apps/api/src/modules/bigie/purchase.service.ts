@@ -8,7 +8,7 @@ import {
   type BigiePurchaseCreateInput
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
-import { assertApprovedInternationalCorridor } from "../country/country.service.js";
+import { assertInternationalDeliveryOpen } from "../country/country.service.js";
 import { AppError } from "../../lib/errors.js";
 
 const BLOCK_REASON = "NO_APPROVED_MERCHANT_PAYOUT";
@@ -115,7 +115,7 @@ export async function createPurchase(customerId: string, input: BigiePurchaseCre
   if (international && !zimbabweLinkedRoute(country, destination)) {
     throw new AppError("This country pair is not available yet.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
   }
-  if (international) await assertApprovedInternationalCorridor(country, destination);
+  if (international) await assertInternationalDeliveryOpen(customerId, country, destination);
   const market = international ? null : await prisma.countryMarket.findUnique({ where: { code: country } });
   const expected = international ? "usd" : (market?.defaultCurrency ?? "USD").toLowerCase();
   if (input.currency.toLowerCase() !== expected) {

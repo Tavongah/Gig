@@ -2009,6 +2009,7 @@ export const api = {
   bigieRoute: (token: string, origin: string, destination: string) =>
     request<{
       bookingAvailable: boolean;
+      requestAvailable: boolean;
       activated: boolean;
       operational: boolean;
       message: string;

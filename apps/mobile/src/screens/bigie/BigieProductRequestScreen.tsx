@@ -119,7 +119,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       .bigieRoute(session.token, pickupCode, dropCode)
       .then((routeCheck) => {
         if (cancel) return;
-        const open = routeCheck.bookingAvailable === true && routeCheck.activated === true && routeCheck.operational === true;
+        const open = routeCheck.requestAvailable === true;
         setCorridorOpen(open);
         setCorridorMessage(
           open

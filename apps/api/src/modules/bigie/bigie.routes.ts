@@ -94,7 +94,7 @@ bigieRouter.put("/browsing-country", ...requireCustomer, validateBody(browsingCo
 
 bigieRouter.get("/routes", ...requireCustomer, async (req, res, next) => {
   try {
-    res.json(await describeInternationalRoute(String(req.query.origin ?? ""), String(req.query.destination ?? "")));
+    res.json(await describeInternationalRoute(String(req.query.origin ?? ""), String(req.query.destination ?? ""), req.auth!.userId));
   } catch (error) {
     next(error);
   }

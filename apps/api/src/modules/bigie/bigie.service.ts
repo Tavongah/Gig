@@ -22,7 +22,7 @@ import {
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { configuredMinDeliveryFeeCents } from "./min-delivery-fee.js";
-import { assertApprovedInternationalCorridor, assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
+import { assertInternationalDeliveryOpen, assertLocalDeliveryAvailable, classifyStoredBigieTask } from "../country/country.service.js";
 import { issueBigiePins } from "./bigie-pins.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
@@ -514,7 +514,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       if (task.declaredValueCents == null) throw new AppError("Enter the declared value in US dollars.", 400, "DECLARED_VALUE_REQUIRED");
       if (!task.weightBand || task.sizeDeclared !== true) throw new AppError("Enter the weight and carrying size.", 400, "SIZE_REQUIRED");
       if (!task.description?.trim()) throw new AppError("Describe the parcel contents.", 400, "CONTENTS_REQUIRED");
-      await assertApprovedInternationalCorridor(task.locationCountry ?? "", task.destinationCountry ?? "", tx);
+      await assertInternationalDeliveryOpen(customerId, task.locationCountry ?? "", task.destinationCountry ?? "", tx);
       await assertLocalDeliveryAvailable("ZW", tx);
     } else {
       await assertLocalDeliveryAvailable(scope.country, tx);

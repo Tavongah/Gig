@@ -17,6 +17,10 @@ process.env.BIGIE_ENABLED = "true";
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
+process.env.STRIPE_SECRET_KEY = "sk_test_123456789012345678901234";
+process.env.STRIPE_PUBLISHABLE_KEY = "pk_test_123456789012345678901234";
+process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_secret_value_1234567890";
+process.env.BIGIE_INTERNATIONAL_CHECKOUT = "enabled";
 assertLocalRegressionDatabase();
 
 const passed: string[] = [];

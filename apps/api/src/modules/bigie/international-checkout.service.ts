@@ -82,6 +82,16 @@ export async function internationalCheckoutAllowedFor(customerId: string): Promi
   return Boolean(user?.roles.includes("ADMIN"));
 }
 
+/** Public international requests stay closed until public checkout is authorized. */
+export async function internationalRequestAllowedFor(customerId: string): Promise<boolean> {
+  return internationalCheckoutAllowedFor(customerId);
+}
+
+/** Helpers may see an international job only when that customer was allowed to submit it. */
+export async function internationalMatchingOpenForCustomer(customerId: string): Promise<boolean> {
+  return internationalRequestAllowedFor(customerId);
+}
+
 function purposeOf(value: string): InternationalChargePurpose {
   if (value === "DELIVERY_FEE" || value === "PRODUCT_BUDGET") return value;
   throw new AppError("Choose the delivery fee or the approved product budget.", 422, "PAYMENT_PURPOSE_INVALID");

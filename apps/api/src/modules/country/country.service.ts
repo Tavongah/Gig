@@ -226,7 +226,21 @@ export async function assertApprovedInternationalCorridor(origin: string, destin
   }
 }
 
-export async function describeInternationalRoute(origin: string, destination: string) {
+/** Corridor approval is not enough. Ordinary customers stay closed until public checkout is authorized. */
+export async function assertInternationalDeliveryOpen(
+  customerId: string,
+  origin: string,
+  destination: string,
+  db: Db = prisma
+): Promise<void> {
+  await assertApprovedInternationalCorridor(origin, destination, db);
+  const { internationalRequestAllowedFor } = await import("../bigie/international-checkout.service.js");
+  if (!(await internationalRequestAllowedFor(customerId))) {
+    throw new AppError("This international route is not available yet.", 409, "INTERNATIONAL_REQUEST_CLOSED");
+  }
+}
+
+export async function describeInternationalRoute(origin: string, destination: string, customerId?: string) {
   const originCountry = normalizeCountryCode(origin);
   const destinationCountry = normalizeCountryCode(destination);
   if (!originCountry || !destinationCountry) {
@@ -253,10 +267,12 @@ export async function describeInternationalRoute(origin: string, destination: st
     reverseActivated: reverse?.activated ?? false,
     reverseOperational: reverse?.operational ?? false,
     requestAvailable: Boolean(
-      forward?.activated &&
+      customerId &&
+        forward?.activated &&
         forward.operational &&
         zimbabweLinkedRoute(originCountry, destinationCountry) &&
-        forward.currencies.some((item) => item.toUpperCase() === "USD")
+        forward.currencies.some((item) => item.toUpperCase() === "USD") &&
+        (await internationalRequestAllowedForCustomer(customerId))
     ),
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
     liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
@@ -274,6 +290,11 @@ export async function describeInternationalRoute(origin: string, destination: st
     message:
       "Card payment is not available. A delivery request opens only when this directional Zimbabwe corridor is activated, operational, and priced in US dollars."
   };
+}
+
+async function internationalRequestAllowedForCustomer(customerId: string): Promise<boolean> {
+  const { internationalRequestAllowedFor } = await import("../bigie/international-checkout.service.js");
+  return internationalRequestAllowedFor(customerId);
 }
 
 export function classifyStoredBigieTask(task: {

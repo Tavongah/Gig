@@ -46,6 +46,8 @@ async function enqueueEligibleDeliveryRequestUnsafe(db: Db, task: RequestRow): P
     const covers = hasStops(task) ? helperCanSeeNewTask(helper, task) : false;
     let boardMatch = false;
     if (task.deliveryScope === "INTERNATIONAL" && task.locationCountry && task.destinationCountry) {
+      const { internationalMatchingOpenForCustomer } = await import("./international-checkout.service.js");
+      if (!(await internationalMatchingOpenForCustomer(task.customerId))) continue;
       const { internationalBoardReady } = await import("./identity.service.js");
       boardMatch = await internationalBoardReady(helper.userId, task.locationCountry, task.destinationCountry);
     } else {
