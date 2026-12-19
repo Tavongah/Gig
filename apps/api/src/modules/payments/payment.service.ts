@@ -875,6 +875,49 @@ export async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Se
   }
 }
 
+export async function handleCheckoutSessionAsyncPaymentFailed(session: Stripe.Checkout.Session): Promise<void> {
+  const gigId = session.metadata?.gigId;
+  if (!gigId) return;
+
+  const gig = await prisma.gig.findUnique({ where: { id: gigId }, include: { payment: true } });
+  if (!gig?.payment) return;
+  if (isPaidLifecycle(gig.paymentStatus) || isCapturedLifecycle(gig.paymentStatus)) {
+    logPayment("async_payment_failed_skipped_paid", { gigId, sessionId: session.id });
+    return;
+  }
+
+  await syncGigPaymentState(gigId, PaymentLifecycle.PAYMENT_FAILED, {
+    checkoutSessionId: session.id,
+    paymentRecord: {
+      paymentId: gig.payment.id,
+      stripeCheckoutSessionId: session.id
+    }
+  });
+  logPayment("async_payment_failed", { gigId, sessionId: session.id });
+}
+
+export async function handleChargeDisputeCreated(charge: Stripe.Charge | Stripe.Dispute): Promise<void> {
+  const paymentIntentId =
+    typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+  if (!paymentIntentId) return;
+
+  const payment = await prisma.payment.findFirst({ where: { stripePaymentIntentId: paymentIntentId } });
+  if (!payment) return;
+
+  const gig = await prisma.gig.findUnique({ where: { id: payment.gigId } });
+  if (!gig) return;
+  if (gig.status === GigStatus.DISPUTED) {
+    logPayment("dispute_skipped_duplicate", { paymentId: payment.id, gigId: gig.id });
+    return;
+  }
+
+  await prisma.gig.update({
+    where: { id: gig.id },
+    data: { status: GigStatus.DISPUTED }
+  });
+  logPayment("charge_dispute_created", { paymentId: payment.id, gigId: gig.id, chargeId: charge.id });
+}
+
 export async function handleCheckoutSessionExpired(session: Stripe.Checkout.Session): Promise<void> {
   const gigId = session.metadata?.gigId;
   if (!gigId) return;

@@ -17,7 +17,9 @@ import {
   getPaymentStatusForGig,
   getWorkerConnectStatus,
   handleAccountUpdated,
+  handleChargeDisputeCreated,
   handleChargeRefunded,
+  handleCheckoutSessionAsyncPaymentFailed,
   handleCheckoutSessionCompleted,
   handleCheckoutSessionExpired,
   handlePaymentIntentAuthorized,
@@ -107,9 +109,15 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
     const event = stripe.webhooks.constructEvent(req.body, signature, env.STRIPE_WEBHOOK_SECRET);
     console.info("[stripe] webhook_received", { type: event.type, id: event.id });
     const object = event.data.object as { metadata?: { bigieChargeId?: string } | null };
-    if (object.metadata?.bigieChargeId || event.type === "charge.dispute.created" || event.type === "charge.refunded") {
+    if (
+      object.metadata?.bigieChargeId ||
+      event.type === "charge.dispute.created" ||
+      event.type === "charge.refunded" ||
+      event.type === "checkout.session.async_payment_succeeded" ||
+      event.type === "checkout.session.async_payment_failed"
+    ) {
       const result = await applyBigieCheckoutEvent(event as never);
-      if (result.handled || object.metadata?.bigieChargeId || event.type === "charge.dispute.created") {
+      if (result.handled || object.metadata?.bigieChargeId) {
         res.json({ received: true });
         return;
       }
@@ -117,7 +125,11 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
 
     switch (event.type) {
       case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded":
         await handleCheckoutSessionCompleted(event.data.object);
+        break;
+      case "checkout.session.async_payment_failed":
+        await handleCheckoutSessionAsyncPaymentFailed(event.data.object);
         break;
       case "checkout.session.expired":
         await handleCheckoutSessionExpired(event.data.object);
@@ -139,6 +151,9 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
         break;
       case "charge.refunded":
         await handleChargeRefunded(event.data.object);
+        break;
+      case "charge.dispute.created":
+        await handleChargeDisputeCreated(event.data.object);
         break;
       case "account.updated":
         await handleAccountUpdated(event.data.object);

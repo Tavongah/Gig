@@ -322,6 +322,21 @@ async function main() {
       data: { object: { id: cancelTarget.stripeCheckoutSessionId ?? "", status: "expired", url: null, metadata: { bigieChargeId: cancelTarget.id } } }
     });
     assert.equal((await prisma.bigieCardCharge.findUniqueOrThrow({ where: { id: cancelTarget.id } })).status, "CANCELLED");
+    const asyncPaid = await checkout.applyBigieCheckoutEvent({
+      type: "checkout.session.async_payment_succeeded",
+      data: {
+        object: {
+          id: current.stripeCheckoutSessionId ?? "",
+          status: "complete",
+          url: null,
+          payment_status: "paid",
+          amount_total: 1000,
+          currency: "usd",
+          metadata: { bigieChargeId: current.id }
+        }
+      }
+    });
+    assert.equal(asyncPaid.duplicate, true);
     check("failed and cancelled checkout events do not mark a payment successful");
 
     const refunded = await checkout.refundInternationalCharge(admin.id, current.id, stripe.client);
