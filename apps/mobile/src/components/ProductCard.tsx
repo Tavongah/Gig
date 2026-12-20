@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
+import { Image, Pressable, Text, View, type DimensionValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { DUTS } from "../lib/theme";
 import { categoryIcon, productCardMeta } from "../lib/storefront-ui";
@@ -141,7 +141,10 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
   }
 
   return (
-    <View
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${product.name}${product.merchantName ? `, ${product.merchantName}` : ""}, ${price}`}
       className="duts-product-card overflow-hidden rounded-xl border border-border bg-card"
       style={{
         width: cardWidth,
@@ -154,12 +157,6 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         elevation: 1
       }}
     >
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${product.name}${product.merchantName ? `, ${product.merchantName}` : ""}, ${price}`}
-        style={StyleSheet.absoluteFill}
-      />
       <View pointerEvents="box-none">
       <View
         pointerEvents="none"
@@ -299,7 +296,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         </View>
       </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

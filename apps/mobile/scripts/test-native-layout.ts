@@ -21,9 +21,10 @@ function contentWidth(viewportWidth: number) {
 }
 
 const nav = read("navigation/CustomerNavBar.tsx");
-assert.ok(nav.includes('width: "100%"'), "customer tab bar stretches to the screen width");
+assert.ok(nav.includes("useWindowDimensions"), "customer tab bar measures the native window");
+assert.ok(nav.includes("tabWidth"), "each tab uses an equal pixel width");
+assert.ok(nav.includes("width: tabWidth"), "tab items are sized from the window width");
 assert.ok(nav.includes('alignSelf: "stretch"'), "customer tab bar aligns to the full width");
-assert.ok(nav.includes("flexBasis: 0"), "each tab receives an equal share of the bar");
 assert.ok(nav.includes('label: "Home"') && nav.includes('label: "Shop"') && nav.includes('label: "Bigie"'));
 assert.ok(nav.includes('label: "Orders"') && nav.includes('label: "Account"'));
 assert.ok(nav.includes('key: "Bigie"'), "Bigie remains the central action");
@@ -40,7 +41,8 @@ assert.ok(!cards.includes("/ columns) - 1"), "homepage card widths are not short
 assert.ok(cards.includes("minHeight:"), "homepage cards keep a consistent minimum height");
 
 const carousel = read("components/home/HomePromoCarousel.tsx");
-assert.ok(carousel.includes("width: slideWidth"), "carousel slides use the measured banner width");
+assert.ok(carousel.includes("width: bannerWidth"), "carousel slides use the measured banner width");
+assert.ok(carousel.includes("layout.contentWidth"), "carousel falls back to the storefront content width");
 assert.ok(!carousel.includes('slideWidth || "100%"'), "carousel slides do not use percentage width inside a horizontal scroller");
 assert.ok(carousel.includes('overflow: "hidden"'), "carousel banners clip to the available width");
 
@@ -51,6 +53,20 @@ assert.ok(header.includes("cartControl"), "cart stays in the header");
 assert.ok(header.includes("guestSignIn"), "sign-in stays in the header");
 assert.ok(header.includes('Platform.OS === "web"'), "native header can use a compact stacked layout");
 assert.ok(header.includes("Math.max(insets.top, 8)"), "header still respects the status-bar inset");
+assert.ok(header.includes("Select location"), "homepage location stays neutral until the customer chooses");
+assert.ok(!header.includes('areaName ?? "Zimbabwe"'), "homepage does not fall back to a country or city label");
+
+const home = read("screens/commerce/ShopHomeScreen.tsx");
+assert.ok(!home.includes("timezoneAreaHint"), "homepage does not auto-assign a city from timezone");
+assert.ok(!home.includes("FALLBACK_AREAS"), "homepage does not fall back to a hardcoded city list");
+assert.ok(!home.includes("setArea"), "homepage does not persist an automatic city");
+
+const areaStore = read("stores/shop-area.store.ts");
+assert.ok(areaStore.includes("explicit === true"), "only an explicit area selection is restored");
+
+const productCard = read("components/ProductCard.tsx");
+assert.ok(productCard.includes("onPress={onPress}"), "product cards remain tappable");
+assert.ok(!productCard.includes("StyleSheet.absoluteFill"), "product card taps are not trapped behind an overlay");
 
 const ui = read("lib/storefront-ui.ts");
 assert.ok(ui.includes("if (viewportWidth >= 600) return 3"), "tablet breakpoint stays at 600");
@@ -71,5 +87,14 @@ assert.equal(storefrontColumns(375), 2);
 assert.equal(storefrontColumns(390), 2);
 assert.equal(storefrontColumns(430), 2);
 assert.equal(storefrontColumns(768), 3);
+
+for (const width of [320, 375, 390, 430, 768]) {
+  const tabWidth = width / 5;
+  assert.ok(tabWidth > 44, `tab touch target at ${width}`);
+  assert.equal(tabWidth * 5, width, `five tabs fill ${width}`);
+  const tile = Math.floor((contentWidth(width) - 20) / 3);
+  assert.ok(tile > 0, `shop tile width at ${width}`);
+  assert.ok(tile * 3 + 20 <= contentWidth(width) + 0.01, `shop tiles fit ${width}`);
+}
 
 console.log(JSON.stringify({ ok: true }));

@@ -16,7 +16,6 @@ import { api } from "../lib/api";
 import { useShopBrowse } from "../lib/shop-browse";
 import { useCommerceCartStore } from "../stores/commerce-cart.store";
 import { useDesiredBasketStore } from "../stores/desired-basket.store";
-import { useShopAreaStore } from "../stores/shop-area.store";
 import { HOME_PURPLE } from "./home/home-slides";
 import type { RootStackParamList } from "../navigation/types";
 import type { ReactNode } from "react";
@@ -152,7 +151,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
       onCategorySearch={(query, category) => navigation.navigate("ProductSearch", { q: query || undefined, category })}
     />
   );
-  const areaName = useShopAreaStore((s) => s.area?.name);
+  const locationLabel = browse.exact?.label?.trim() || browse.area?.name?.trim() || "Select location";
   const locationControl = (
     <Pressable
       onPress={() => {
@@ -160,9 +159,9 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
       }}
       disabled={browse.isGuest}
       accessibilityRole="button"
-      accessibilityLabel={areaName ? `Location ${areaName}` : "Location"}
+      accessibilityLabel={locationLabel === "Select location" ? "Select location" : `Location ${locationLabel}`}
       className="min-h-[44px] flex-row items-center px-1"
-      style={{ maxWidth: isDesktopNav ? 180 : 84, flexShrink: 1 }}
+      style={{ maxWidth: isDesktopNav ? 180 : Math.min(148, Math.max(108, viewportWidth * 0.36)), flexShrink: 1 }}
     >
       <Ionicons name="location-outline" size={18} color={HOME_PURPLE} />
       <View className="ml-1 min-w-0">
@@ -172,7 +171,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           </Text>
         ) : null}
         <Text numberOfLines={1} className="text-sm font-bold text-ink">
-          {areaName ?? "Zimbabwe"}
+          {locationLabel}
         </Text>
       </View>
     </Pressable>
@@ -301,7 +300,10 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           : undefined
       ]}
     >
-      <View className={`w-full self-center ${isDesktopNav ? "py-3" : Platform.OS === "web" ? "py-2" : "py-1"}`} style={storefrontShellStyle}>
+      <View
+        className={`w-full self-center ${isDesktopNav ? "py-3" : Platform.OS === "web" ? "py-2" : "py-1"}`}
+        style={[storefrontShellStyle, Platform.OS === "web" ? null : { paddingTop: isDesktopNav ? 12 : 4, paddingBottom: isDesktopNav ? 12 : 4 }]}
+      >
         {isDesktopNav ? (
           <>
             <View className="flex-row items-center gap-4">

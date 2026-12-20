@@ -37,8 +37,14 @@ export const useShopAreaStore = create<AreaState>((set) => ({
       }
       const raw = await AsyncStorage.getItem(AREA_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as ShoppingAreaChoice;
-        if (typeof parsed?.id === "string" && typeof parsed?.name === "string" && parsed.id && parsed.name) {
+        const parsed = JSON.parse(raw) as ShoppingAreaChoice & { explicit?: boolean };
+        if (
+          parsed?.explicit === true &&
+          typeof parsed?.id === "string" &&
+          typeof parsed?.name === "string" &&
+          parsed.id &&
+          parsed.name
+        ) {
           set({ area: { id: parsed.id, name: parsed.name }, hydrated: true });
           return;
         }
@@ -52,6 +58,6 @@ export const useShopAreaStore = create<AreaState>((set) => ({
   setArea: async (area) => {
     const next = { id: area.id, name: area.name };
     set({ area: next });
-    await AsyncStorage.setItem(AREA_KEY, JSON.stringify(next));
+    await AsyncStorage.setItem(AREA_KEY, JSON.stringify({ ...next, explicit: true }));
   }
 }));

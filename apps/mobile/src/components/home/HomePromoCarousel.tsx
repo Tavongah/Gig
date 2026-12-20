@@ -13,6 +13,7 @@ import {
   type NativeSyntheticEvent
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useStorefrontLayout } from "../../lib/storefront-ui";
 import { HOME_PURPLE, type HomeSlide, type HomeSlideAction } from "./home-slides";
 
 const ROTATE_MS = 5000;
@@ -44,6 +45,8 @@ export function HomePromoCarousel({
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [slideWidth, setSlideWidth] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
+  const layout = useStorefrontLayout();
+  const bannerWidth = slideWidth || (flush ? 0 : layout.contentWidth);
 
   useEffect(() => {
     let alive = true;
@@ -65,14 +68,14 @@ export function HomePromoCarousel({
   }, [slides]);
 
   useEffect(() => {
-    if (!slideWidth) return;
+    if (!bannerWidth) return;
     indexRef.current = index;
     scroller.current?.scrollTo({
-      x: index * slideWidth,
+      x: index * bannerWidth,
       animated: animateRef.current && !reduceMotion
     });
     animateRef.current = false;
-  }, [index, slideWidth, reduceMotion]);
+  }, [index, bannerWidth, reduceMotion]);
 
   useEffect(() => {
     if (reduceMotion || paused || !appActive || slides.length < 2) return;
@@ -97,8 +100,8 @@ export function HomePromoCarousel({
   }
 
   function settle(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    if (!slideWidth) return;
-    const next = Math.round(event.nativeEvent.contentOffset.x / slideWidth);
+    if (!bannerWidth) return;
+    const next = Math.round(event.nativeEvent.contentOffset.x / bannerWidth);
     const clamped = Math.max(0, Math.min(slides.length - 1, next));
     if (clamped === indexRef.current) return;
     hold();
@@ -108,7 +111,7 @@ export function HomePromoCarousel({
 
   const height = homeBannerHeight(windowWidth);
   const showArrows = windowWidth >= 1024;
-  const cramped = slideWidth > 0 && slideWidth < 700;
+  const cramped = bannerWidth > 0 && bannerWidth < 700;
   const slide = slides[index] ?? slides[0];
 
   return (
@@ -135,21 +138,21 @@ export function HomePromoCarousel({
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
           decelerationRate="fast"
-          snapToInterval={slideWidth || undefined}
+          snapToInterval={bannerWidth || undefined}
           snapToAlignment="start"
           disableIntervalMomentum
           onMomentumScrollEnd={settle}
           onScrollEndDrag={settle}
           style={{ height }}
         >
-          {slideWidth > 0
+          {bannerWidth > 0
             ? slides.map((item, itemIndex) => {
             const near = Math.abs(itemIndex - index) <= 1;
             return (
               <View
                 key={item.id}
                 style={{
-                  width: slideWidth,
+                  width: bannerWidth,
                   height,
                   backgroundColor: item.background,
                   flexDirection: "row",

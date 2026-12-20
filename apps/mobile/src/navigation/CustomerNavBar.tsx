@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
@@ -45,13 +45,15 @@ export function CustomerNavBar({
   onPress: (key: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const bottom = Math.max(insets.bottom, 8);
+  const tabWidth = width / Math.max(items.length, 1);
 
   return (
     <View
       accessibilityRole="tablist"
       style={{
-        width: "100%",
+        width,
         alignSelf: "stretch",
         flexDirection: "row",
         alignItems: "flex-end",
@@ -75,9 +77,7 @@ export function CustomerNavBar({
             aria-selected={focused}
             onPress={() => onPress(item.key)}
             style={({ pressed }) => ({
-              flex: 1,
-              flexBasis: 0,
-              minWidth: 0,
+              width: tabWidth,
               minHeight: 48,
               alignItems: "center",
               justifyContent: "center",

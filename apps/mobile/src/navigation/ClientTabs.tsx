@@ -94,6 +94,7 @@ export function ClientTabs() {
                 backgroundColor: DUTS.card,
                 borderTopColor: DUTS.border,
                 height: webCustomerTabBarHeight(insets.bottom, false),
+                width: "100%",
                 paddingBottom: 0,
                 paddingTop: 0
               },

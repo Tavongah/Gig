@@ -27,8 +27,8 @@ import { StorefrontCategoryCard } from "../../components/StorefrontCategoryCard"
 import { openStorefrontCategory } from "../../lib/storefront-nav";
 import { rotateStorefrontProducts, storefrontVisitSeed } from "../../lib/storefront-home-rotate";
 import type { RootStackParamList } from "../../navigation/types";
-import { useShopAreaStore, timezoneAreaHint } from "../../stores/shop-area.store";
 import { useCommerceCartStore } from "../../stores/commerce-cart.store";
+import { useStorefrontLayout } from "../../lib/storefront-ui";
 
 function ServiceShortcuts({
   mode = "stack",
@@ -64,11 +64,6 @@ function ServiceShortcuts({
 }
 
 const GUEST_CATEGORIES = ["Drinks", "Groceries", "Snacks", "Household"];
-const FALLBACK_AREAS = [
-  { id: "harare", name: "Harare", shopCount: 0 },
-  { id: "bulawayo", name: "Bulawayo", shopCount: 0 },
-  { id: "gweru", name: "Gweru", shopCount: 0 }
-];
 
 export function ShopHomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -77,7 +72,6 @@ export function ShopHomeScreen() {
   const ultra = width >= 1760;
   const banner = homeBannerHeight(width);
   const browse = useShopBrowse();
-  const setArea = useShopAreaStore((s) => s.setArea);
   const pendingCheckout = useCommerceCartStore((s) => s.pendingCheckout);
   const setPendingCheckout = useCommerceCartStore((s) => s.setPendingCheckout);
   const lines = useCommerceCartStore((s) => s.lines);
@@ -98,22 +92,6 @@ export function ShopHomeScreen() {
   const shopping = shoppingQuery.data;
   const shoppingClosed = Boolean(shopping && !shopping.available);
   const [confirmingCountry, setConfirmingCountry] = useState(false);
-  const areasQuery = useQuery({
-    queryKey: ["commerce-shopping-areas"],
-    queryFn: () => api.commerceShoppingAreas(),
-    enabled: !browse.exact
-  });
-
-  useEffect(() => {
-    if (!browse.ready || browse.exact) return;
-    if (areasQuery.isLoading && !areasQuery.data && !areasQuery.isError) return;
-    const areas = areasQuery.data?.areas.length ? areasQuery.data.areas : FALLBACK_AREAS;
-    if (browse.area && areas.some((a) => a.id === browse.area?.id)) return;
-    const hinted = timezoneAreaHint();
-    const pick = areas.find((a) => a.id === hinted) ?? areas[0];
-    if (pick) void setArea({ id: pick.id, name: pick.name });
-  }, [browse.ready, browse.exact, browse.area, areasQuery.data, areasQuery.isLoading, areasQuery.isError, setArea]);
-
   const productsQuery = useInfiniteQuery({
     queryKey: ["commerce-products", ...browse.queryKey],
     queryFn: ({ pageParam }) =>
@@ -435,6 +413,8 @@ export function ShopHomeScreen() {
 export function ShopSearchTabScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const browse = useShopBrowse();
+  const layout = useStorefrontLayout();
+  const tileWidth = Math.floor((layout.contentWidth - 20) / 3);
   const categoriesQuery = useQuery({
     queryKey: ["commerce-categories", ...browse.queryKey],
     queryFn: () => api.commerceCategories(browse.geo, browse.token),
@@ -462,7 +442,7 @@ export function ShopSearchTabScreen() {
                 style={
                   Platform.OS === "web"
                     ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
-                    : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                    : { width: tileWidth, flexGrow: 0, flexShrink: 0 }
                 }
               >
                 <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />
@@ -479,7 +459,7 @@ export function ShopSearchTabScreen() {
                     style={
                       Platform.OS === "web"
                         ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
-                        : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                        : { width: tileWidth, flexGrow: 0, flexShrink: 0 }
                     }
                   >
                     <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />

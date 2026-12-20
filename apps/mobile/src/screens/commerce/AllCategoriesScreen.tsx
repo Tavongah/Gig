@@ -4,6 +4,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { StoreHeader, StorePage } from "../../components/StoreHeader";
+import { useStorefrontLayout } from "../../lib/storefront-ui";
 import { StorefrontCategoryCard } from "../../components/StorefrontCategoryCard";
 import { api } from "../../lib/api";
 import { useShopBrowse } from "../../lib/shop-browse";
@@ -20,6 +21,8 @@ import type { RootStackParamList } from "../../navigation/types";
 export function AllCategoriesScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const browse = useShopBrowse();
+  const layout = useStorefrontLayout();
+  const tileWidth = Math.floor((layout.contentWidth - 20) / 3);
   const categoriesQuery = useQuery({
     queryKey: ["commerce-categories", ...browse.queryKey],
     queryFn: () => api.commerceCategories(browse.geo, browse.token),
@@ -49,7 +52,7 @@ export function AllCategoriesScreen() {
                 style={
                   Platform.OS === "web"
                     ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
-                    : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                    : { width: tileWidth, flexGrow: 0, flexShrink: 0 }
                 }
               >
                 <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />
@@ -67,7 +70,7 @@ export function AllCategoriesScreen() {
                     style={
                       Platform.OS === "web"
                         ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
-                        : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                        : { width: tileWidth, flexGrow: 0, flexShrink: 0 }
                     }
                   >
                     <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />

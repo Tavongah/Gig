@@ -45,8 +45,9 @@ assert.ok(!home.includes("session!.token"), "home must not require session");
 const header = read("components/StoreHeader.tsx");
 assert.ok(!header.includes("Shopping near"), "homepage does not show the area selector");
 assert.ok(!header.includes("Change area"), "homepage does not show the area modal");
-assert.ok(home.includes("timezoneAreaHint"), "default area still follows the existing hint");
-assert.ok(home.includes("setArea"), "saved area behavior remains");
+assert.ok(!home.includes("timezoneAreaHint"), "homepage does not auto-assign a city from timezone");
+assert.ok(!home.includes("setArea"), "homepage does not persist an automatic city");
+assert.ok(header.includes("Select location"), "homepage asks the customer to select a location");
 assert.ok(header.includes("StoreSearchField"), "homepage search remains in the header");
 assert.ok(read("components/StoreSearchField.tsx").includes("What are you looking for?"), "homepage search available");
 

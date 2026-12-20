@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useStorefrontLayout } from "../../lib/storefront-ui";
 import { HOME_PHOTOS } from "./home-photos";
 import { HOME_PURPLE } from "./home-slides";
 
@@ -120,14 +121,16 @@ export function HomeServiceCards({
   featureHeight?: number;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const layout = useStorefrontLayout();
   const [rowWidth, setRowWidth] = useState(0);
+  const measuredWidth = rowWidth || (mode === "stack" ? layout.contentWidth : 0);
   const singleColumn = mode !== "grid" && (width < 300 || fontScale >= 1.4);
   const columns = singleColumn ? 1 : 2;
   const gap = !singleColumn && width < 430 ? 8 : 12;
-  const cardWidth = rowWidth
+  const cardWidth = measuredWidth
     ? columns === 1
-      ? rowWidth
-      : Math.floor((rowWidth - gap * (columns - 1)) / columns)
+      ? measuredWidth
+      : Math.floor((measuredWidth - gap * (columns - 1)) / columns)
     : 0;
   const cards: Card[] = [
     {
@@ -178,7 +181,7 @@ export function HomeServiceCards({
   if (mode === "feature") {
     return (
       <View onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))} style={{ marginTop: featureHeight ? 0 : 12 }}>
-        {rowWidth > 0 ? <PhotoCard card={diaspora} width={rowWidth} height={featureHeight} /> : null}
+        {measuredWidth > 0 ? <PhotoCard card={diaspora} width={measuredWidth} height={featureHeight} /> : null}
       </View>
     );
   }
@@ -193,7 +196,7 @@ export function HomeServiceCards({
           ? cards.map((card) => <PhotoCard key={card.key} card={card} width={cardWidth} height={cardHeight} />)
           : null}
       </View>
-      {mode === "stack" && rowWidth > 0 ? <PhotoCard card={diaspora} width={rowWidth} /> : null}
+      {mode === "stack" && measuredWidth > 0 ? <PhotoCard card={diaspora} width={measuredWidth} /> : null}
     </View>
   );
 }

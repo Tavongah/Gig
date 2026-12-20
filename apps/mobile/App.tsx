@@ -150,7 +150,7 @@ const queryClient = new QueryClient();
 const styles = StyleSheet.create({
   root: Platform.select({
     web: { flex: 1, height: "100%", width: "100%", backgroundColor: DUTS.background },
-    default: { flex: 1, backgroundColor: DUTS.background }
+    default: { flex: 1, width: "100%", backgroundColor: DUTS.background }
   })
 });
 
