@@ -124,9 +124,9 @@ export function HomePromoCarousel({
         const width = Math.round(event.nativeEvent.layout.width);
         if (width !== slideWidth) setSlideWidth(width);
       }}
-      style={{ marginTop: flush ? 0 : 16 }}
+      style={{ marginTop: flush ? 0 : 16, width: "100%" }}
     >
-      <View style={{ height, borderRadius: 24, overflow: "hidden" }}>
+      <View style={{ height, borderRadius: 24, overflow: "hidden", width: "100%" }}>
         <ScrollView
           ref={scroller}
           horizontal
@@ -142,17 +142,19 @@ export function HomePromoCarousel({
           onScrollEndDrag={settle}
           style={{ height }}
         >
-          {slides.map((item, itemIndex) => {
+          {slideWidth > 0
+            ? slides.map((item, itemIndex) => {
             const near = Math.abs(itemIndex - index) <= 1;
             return (
               <View
                 key={item.id}
                 style={{
-                  width: slideWidth || "100%",
+                  width: slideWidth,
                   height,
                   backgroundColor: item.background,
                   flexDirection: "row",
-                  alignItems: "center"
+                  alignItems: "center",
+                  overflow: "hidden"
                 }}
               >
                 <View style={{ flex: 1, paddingLeft: showArrows ? 64 : windowWidth >= 768 ? 28 : 16, paddingRight: showArrows ? 16 : 8, minWidth: 0 }}>
@@ -221,7 +223,8 @@ export function HomePromoCarousel({
                 </View>
               </View>
             );
-          })}
+          })
+            : null}
         </ScrollView>
         {showArrows && slides.length > 1 ? (
           <>

@@ -145,6 +145,8 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
       className="duts-product-card overflow-hidden rounded-xl border border-border bg-card"
       style={{
         width: cardWidth,
+        alignSelf: "stretch",
+        flexGrow: 1,
         shadowColor: "#111827",
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.05,

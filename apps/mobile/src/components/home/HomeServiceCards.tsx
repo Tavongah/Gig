@@ -35,7 +35,7 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
       style={({ pressed }) => ({
         width,
         height: sideBySide ? height : undefined,
-        minHeight: sideBySide ? height ?? 210 : undefined,
+        minHeight: sideBySide ? height ?? 210 : photoHeight + titleLine * 2 + (card.wide ? 20 : 16) + 22,
         borderRadius: 20,
         overflow: "hidden",
         backgroundColor: card.background,
@@ -127,7 +127,7 @@ export function HomeServiceCards({
   const cardWidth = rowWidth
     ? columns === 1
       ? rowWidth
-      : Math.floor((rowWidth - gap * (columns - 1)) / columns) - 1
+      : Math.floor((rowWidth - gap * (columns - 1)) / columns)
     : 0;
   const cards: Card[] = [
     {
@@ -186,9 +186,9 @@ export function HomeServiceCards({
   return (
     <View
       onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
-      style={{ marginTop: mode === "grid" ? 0 : 8, gap }}
+      style={{ marginTop: mode === "grid" ? 0 : 8, gap, width: "100%" }}
     >
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap, width: "100%" }}>
         {cardWidth > 0
           ? cards.map((card) => <PhotoCard key={card.key} card={card} width={cardWidth} height={cardHeight} />)
           : null}

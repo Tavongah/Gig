@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard, ProductCardSkeleton, type ProductCardData } from "./ProductCard";
@@ -26,11 +26,21 @@ export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix, co
   const columns = columnsOverride ?? layout.columns;
   const gap = layout.gap;
   const skeletons = Array.from({ length: columns * 2 }, (_, i) => i);
-  const cellWidth = `${100 / columns}%` as `${number}%`;
+  const [gridWidth, setGridWidth] = useState(0);
+  const measuredWidth = gridWidth || layout.contentWidth;
+  const cellWidthPx = measuredWidth > 0 ? (measuredWidth - gap * (columns - 1)) / columns : 0;
+  const cellWidth = cellWidthPx > 0 ? cellWidthPx : (`${100 / columns}%` as `${number}%`);
   const items = loading && !products.length ? skeletons : products;
 
   return (
-    <View className="flex-row flex-wrap" style={{ marginHorizontal: -gap / 2 }}>
+    <View
+      className="flex-row flex-wrap"
+      onLayout={(event) => {
+        const width = Math.round(event.nativeEvent.layout.width);
+        if (width > 0 && width !== gridWidth) setGridWidth(width);
+      }}
+      style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", columnGap: gap }}
+    >
       {items.map((item, index) => (
         <View
           key={typeof item === "number" ? `sk-${item}` : item.productId ?? item.catalogProductId ?? `${item.name}-${index}`}
@@ -41,9 +51,7 @@ export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix, co
               width: cellWidth,
               flexGrow: 0,
               flexShrink: 0,
-              paddingHorizontal: gap / 2,
-              marginBottom: gap,
-              boxSizing: "border-box"
+              marginBottom: gap
             } as object
           }
         >
