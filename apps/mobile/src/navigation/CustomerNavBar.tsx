@@ -51,6 +51,8 @@ export function CustomerNavBar({
     <View
       accessibilityRole="tablist"
       style={{
+        width: "100%",
+        alignSelf: "stretch",
         flexDirection: "row",
         alignItems: "flex-end",
         backgroundColor: DUTS.card,
@@ -74,9 +76,12 @@ export function CustomerNavBar({
             onPress={() => onPress(item.key)}
             style={({ pressed }) => ({
               flex: 1,
+              flexBasis: 0,
+              minWidth: 0,
               minHeight: 48,
               alignItems: "center",
               justifyContent: "center",
+              paddingHorizontal: 2,
               paddingVertical: 2,
               opacity: pressed ? 0.72 : 1
             })}
@@ -137,6 +142,7 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
   const activeKey = current;
 
   return (
+    <View style={{ width: "100%", alignSelf: "stretch" }}>
     <CustomerNavBar
       items={customerItems(signedIn)}
       activeKey={activeKey}
@@ -156,6 +162,7 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
         if (!event.defaultPrevented) navigation.navigate(route.name);
       }}
     />
+    </View>
   );
 }
 
