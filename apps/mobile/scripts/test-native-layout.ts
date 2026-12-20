@@ -1,0 +1,75 @@
+/**
+ * Native layout invariants for the storefront correction.
+ * Run: npx tsx scripts/test-native-layout.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const src = join(__dirname, "..", "src");
+const read = (rel: string) => readFileSync(join(src, rel), "utf8");
+
+function storefrontColumns(viewportWidth: number) {
+  if (viewportWidth >= 1440) return 5;
+  if (viewportWidth >= 1024) return 4;
+  if (viewportWidth >= 600) return 3;
+  return 2;
+}
+
+function contentWidth(viewportWidth: number) {
+  return Math.max(0, Math.min(viewportWidth, 1180) - 32);
+}
+
+const nav = read("navigation/CustomerNavBar.tsx");
+assert.ok(nav.includes('width: "100%"'), "customer tab bar stretches to the screen width");
+assert.ok(nav.includes('alignSelf: "stretch"'), "customer tab bar aligns to the full width");
+assert.ok(nav.includes("flexBasis: 0"), "each tab receives an equal share of the bar");
+assert.ok(nav.includes('label: "Home"') && nav.includes('label: "Shop"') && nav.includes('label: "Bigie"'));
+assert.ok(nav.includes('label: "Orders"') && nav.includes('label: "Account"'));
+assert.ok(nav.includes('key: "Bigie"'), "Bigie remains the central action");
+
+const grid = read("components/ProductGrid.tsx");
+assert.ok(grid.includes("onLayout"), "product grid measures the available width");
+assert.ok(grid.includes("cellWidthPx"), "product columns use measured equal widths");
+assert.ok(grid.includes("columnGap: gap"), "product columns keep a consistent gap");
+assert.ok(!grid.includes('boxSizing: "border-box"'), "product grid no longer depends on web box sizing");
+
+const cards = read("components/home/HomeServiceCards.tsx");
+assert.ok(cards.includes('width: "100%"'), "homepage cards fill the available row");
+assert.ok(!cards.includes("/ columns) - 1"), "homepage card widths are not shortened by a leftover pixel hack");
+assert.ok(cards.includes("minHeight:"), "homepage cards keep a consistent minimum height");
+
+const carousel = read("components/home/HomePromoCarousel.tsx");
+assert.ok(carousel.includes("width: slideWidth"), "carousel slides use the measured banner width");
+assert.ok(!carousel.includes('slideWidth || "100%"'), "carousel slides do not use percentage width inside a horizontal scroller");
+assert.ok(carousel.includes('overflow: "hidden"'), "carousel banners clip to the available width");
+
+const header = read("components/StoreHeader.tsx");
+assert.ok(header.includes("StoreSearchField"), "search stays in the header");
+assert.ok(header.includes("locationControl"), "location selector stays in the header");
+assert.ok(header.includes("cartControl"), "cart stays in the header");
+assert.ok(header.includes("guestSignIn"), "sign-in stays in the header");
+assert.ok(header.includes('Platform.OS === "web"'), "native header can use a compact stacked layout");
+assert.ok(header.includes("Math.max(insets.top, 8)"), "header still respects the status-bar inset");
+
+const ui = read("lib/storefront-ui.ts");
+assert.ok(ui.includes("if (viewportWidth >= 600) return 3"), "tablet breakpoint stays at 600");
+assert.ok(ui.includes("return 2"), "phone layouts stay two columns");
+
+for (const width of [320, 375, 390, 430, 768]) {
+  const columns = storefrontColumns(width);
+  const available = contentWidth(width);
+  const gap = 12;
+  const cell = (available - gap * (columns - 1)) / columns;
+  assert.ok(available > 0, `content width at ${width}`);
+  assert.ok(cell > 0, `equal product columns at ${width}`);
+  assert.ok(cell * columns + gap * (columns - 1) <= available + 0.01, `columns fit ${width}`);
+}
+
+assert.equal(storefrontColumns(320), 2);
+assert.equal(storefrontColumns(375), 2);
+assert.equal(storefrontColumns(390), 2);
+assert.equal(storefrontColumns(430), 2);
+assert.equal(storefrontColumns(768), 3);
+
+console.log(JSON.stringify({ ok: true }));

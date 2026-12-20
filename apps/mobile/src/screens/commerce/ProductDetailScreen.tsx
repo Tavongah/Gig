@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api } from "../../lib/api";
@@ -36,6 +37,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [optionError, setOptionError] = useState("");
   const [qty, setQty] = useState(1);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const webColumns = width >= 768;
 
   const detailQuery = useQuery({
@@ -592,7 +594,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   return (
     <View className="flex-1 bg-background">
       <StoreHeader compact showCategories={false} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}>
         <StorePage>
           <View className={columns ? "mt-3 flex-row items-start gap-4" : "mt-3 gap-3"}>
             <View style={columns ? { width: "42%" } : undefined}>{gallery}</View>

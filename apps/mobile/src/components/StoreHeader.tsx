@@ -301,7 +301,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           : undefined
       ]}
     >
-      <View className={`w-full self-center ${isDesktopNav ? "py-3" : "py-2"}`} style={storefrontShellStyle}>
+      <View className={`w-full self-center ${isDesktopNav ? "py-3" : Platform.OS === "web" ? "py-2" : "py-1"}`} style={storefrontShellStyle}>
         {isDesktopNav ? (
           <>
             <View className="flex-row items-center gap-4">
@@ -355,19 +355,35 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
           </>
         ) : (
           <>
-            <View className="flex-row items-center justify-between">
-              {logoControl}
-              {getAppControl}
-            </View>
-            <View className="mt-1 flex-row items-center justify-between">
-              {locationControl}
-              <View className="flex-row items-center">
-                {cartControl}
-                {notificationControl}
-                {guestSignIn}
+            {Platform.OS === "web" ? (
+              <>
+                <View className="flex-row items-center justify-between">
+                  {logoControl}
+                  {getAppControl}
+                </View>
+                <View className="mt-1 flex-row items-center justify-between">
+                  {locationControl}
+                  <View className="flex-row items-center">
+                    {cartControl}
+                    {notificationControl}
+                    {guestSignIn}
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View className="flex-row items-center justify-between">
+                {logoControl}
+                <View className="min-w-0 flex-1 flex-row items-center justify-end">
+                  {locationControl}
+                  <View className="flex-row items-center">
+                    {cartControl}
+                    {notificationControl}
+                    {guestSignIn}
+                  </View>
+                </View>
               </View>
-            </View>
-            <View className="mt-2">{searchField}</View>
+            )}
+            <View className={Platform.OS === "web" ? "mt-2" : "mt-1"}>{searchField}</View>
             {compact ? null : categoryRow}
           </>
         )}

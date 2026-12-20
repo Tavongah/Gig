@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AppButton } from "../../components/AppButton";
@@ -41,6 +42,7 @@ function readUpdatedTotals(error: unknown): ShownTotals | null {
 }
 
 export function CommerceCheckoutScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const session = useSessionStore((s) => s.session);
   const token = session?.token;
   const user = session?.user;
@@ -282,7 +284,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
 
   return (
     <View className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: 24, paddingTop: 12 }}>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: 24 + insets.bottom, paddingTop: 12 }}>
         <Text className="text-2xl font-black text-ink">YOUR DUTS ORDER</Text>
         {primaryShop ? (
           <Text className="mt-1 text-sm font-semibold text-muted">Shop: {primaryShop.merchantName}</Text>

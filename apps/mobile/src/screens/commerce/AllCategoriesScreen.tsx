@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
@@ -44,7 +44,14 @@ export function AllCategoriesScreen() {
           <Text className="mb-3 mt-6 text-lg font-extrabold text-ink">Shop today</Text>
           <View className="flex-row flex-wrap" style={{ gap: 10 }}>
             {live.map((cat) => (
-              <View key={cat.slug} style={{ width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }}>
+              <View
+                key={cat.slug}
+                style={
+                  Platform.OS === "web"
+                    ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
+                    : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                }
+              >
                 <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />
               </View>
             ))}
@@ -55,7 +62,14 @@ export function AllCategoriesScreen() {
               <Text className="mb-3 mt-8 text-lg font-extrabold text-ink">Coming to DUTS</Text>
               <View className="flex-row flex-wrap" style={{ gap: 10 }}>
                 {soon.map((cat) => (
-                  <View key={cat.slug} style={{ width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }}>
+                  <View
+                    key={cat.slug}
+                    style={
+                      Platform.OS === "web"
+                        ? { width: "30%", minWidth: 96, flexGrow: 1, maxWidth: 160 }
+                        : { flexGrow: 1, flexBasis: "30%", minWidth: 0, maxWidth: "32%" }
+                    }
+                  >
                     <StorefrontCategoryCard category={cat} compact onPress={() => open(cat)} />
                   </View>
                 ))}
