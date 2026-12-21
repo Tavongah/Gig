@@ -69,6 +69,7 @@ assert.ok(rail.includes("pauseAmbient"), "interaction yields");
 assert.ok(rail.includes("onScrollBeginDrag"), "swipe pauses ambient");
 assert.ok(rail.includes("RAIL_AMBIENT_PX_PER_SEC"), "uses slow speed token");
 assert.ok(rail.includes("if (reduce || products.length < 3) return"), "reduced motion disables ambient");
+assert.ok(rail.includes('if (Platform.OS === "ios") return'), "iOS does not drive rails with per-frame scrollTo");
 assert.ok(!rail.includes("setInterval"), "no interval conveyor");
 assert.ok(!rail.includes("@keyframes"), "no CSS marquee");
 assert.ok(!rail.includes("Math.random"), "motion does not reshuffle products");

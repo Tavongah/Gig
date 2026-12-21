@@ -82,6 +82,7 @@ assert.ok(productCard.includes('className="duts-product-card'), "product card sh
 assert.ok(!productCard.includes("<Pressable\n      onPress={onPress}\n      accessibilityRole=\"button\"\n      accessibilityLabel={`${product.name}"), "add control is not nested inside the card press target");
 assert.ok(productCard.includes('pointerEvents="none"'), "product images do not swallow card taps");
 assert.ok(home.includes('keyboardShouldPersistTaps="handled"'), "homepage scroll does not cancel card taps");
+assert.ok(grid.includes('if (Platform.OS === "ios") return'), "iOS product rails do not cancel homepage presses");
 assert.ok(!productCard.includes("StyleSheet.absoluteFill"), "product card taps are not trapped behind an overlay");
 
 const ui = read("lib/storefront-ui.ts");

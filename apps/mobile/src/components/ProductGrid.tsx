@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard, ProductCardSkeleton, type ProductCardData } from "./ProductCard";
 import { useStorefrontLayout } from "../lib/storefront-ui";
@@ -111,6 +111,9 @@ export function ProductRail({
 
   useEffect(() => {
     if (reduce || products.length < 3) return;
+    // iOS RN 0.85 cancels presses in the enclosing ScrollView when a nested
+    // rail calls scrollTo({ animated: false }) on every frame.
+    if (Platform.OS === "ios") return;
     let alive = true;
     const pageHidden = () =>
       (typeof document !== "undefined" && document.hidden) || AppState.currentState !== "active";
