@@ -24,6 +24,8 @@ const nav = read("navigation/CustomerNavBar.tsx");
 assert.ok(nav.includes("useWindowDimensions"), "customer tab bar measures the native window");
 assert.ok(nav.includes("Dimensions.get(\"window\").width"), "customer tab bar uses the native window width");
 assert.ok(nav.includes("flex: 1"), "each tab shares the full bar equally");
+assert.ok(nav.includes('width: "100%"'), "each tab press target fills the tab");
+assert.ok(nav.includes('textAlign: "center"'), "tab labels stay centred under the icon");
 assert.ok(nav.includes('alignSelf: "stretch"'), "customer tab bar aligns to the full width");
 assert.ok(!nav.includes("width: tabWidth"), "tab items are not left at intrinsic content width");
 assert.ok(!nav.includes('Platform.OS !== "web" || isDesktopNav'), "native shopping screens keep the bottom bar");
@@ -40,8 +42,11 @@ assert.ok(!grid.includes('boxSizing: "border-box"'), "product grid no longer dep
 const cards = read("components/home/HomeServiceCards.tsx");
 assert.ok(cards.includes('width: "100%"'), "homepage cards fill the available row");
 assert.ok(!cards.includes("/ columns) - 1"), "homepage card widths are not shortened by a leftover pixel hack");
+assert.ok(!cards.includes("flexWrap"), "homepage cards use explicit equal rows");
+assert.ok(cards.includes("flex: 1") && cards.includes("minWidth: 0"), "homepage cards share each row equally");
 assert.ok(cards.includes("minHeight:"), "homepage cards keep a consistent minimum height");
 assert.ok(cards.includes("backgroundColor: card.background"), "homepage cards keep their fill behind the labels");
+assert.ok(cards.includes('pointerEvents="none"'), "homepage card images and labels do not swallow taps");
 
 const carousel = read("components/home/HomePromoCarousel.tsx");
 assert.ok(carousel.includes("width: bannerWidth"), "carousel slides use the measured banner width");
@@ -57,6 +62,7 @@ assert.ok(header.includes("guestSignIn"), "sign-in stays in the header");
 assert.ok(header.includes('Platform.OS === "web"'), "native header can use a compact stacked layout");
 assert.ok(header.includes("Math.max(insets.top, 8)"), "header still respects the status-bar inset");
 assert.ok(header.includes("Select location"), "homepage location stays neutral until the customer chooses");
+assert.ok(header.includes('navigation.navigate("ShopArea")'), "guest location selection remains tappable");
 assert.ok(!header.includes('areaName ?? "Zimbabwe"'), "homepage does not fall back to a country or city label");
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
@@ -72,6 +78,10 @@ assert.ok(storePage.includes('Platform.OS === "web" ? { flex: 1 }'), "native sto
 
 const productCard = read("components/ProductCard.tsx");
 assert.ok(productCard.includes("onPress={onPress}"), "product cards remain tappable");
+assert.ok(productCard.includes('className="duts-product-card'), "product card shell stays a view");
+assert.ok(!productCard.includes("<Pressable\n      onPress={onPress}\n      accessibilityRole=\"button\"\n      accessibilityLabel={`${product.name}"), "add control is not nested inside the card press target");
+assert.ok(productCard.includes('pointerEvents="none"'), "product images do not swallow card taps");
+assert.ok(home.includes('keyboardShouldPersistTaps="handled"'), "homepage scroll does not cancel card taps");
 assert.ok(!productCard.includes("StyleSheet.absoluteFill"), "product card taps are not trapped behind an overlay");
 
 const ui = read("lib/storefront-ui.ts");

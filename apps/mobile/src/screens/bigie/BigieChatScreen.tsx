@@ -122,8 +122,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
       else navigation.navigate("MainTabs", { screen: "Home" });
       return;
     }
-    if (!session) sendGuestToCustomerSignIn(navigation);
-  }, [enabled, navigation, ready, session]);
+    if (!session && (route.params?.taskId || taskId)) sendGuestToCustomerSignIn(navigation);
+  }, [enabled, navigation, ready, route.params?.taskId, session, taskId]);
 
   useEffect(() => {
     if (!session || !enabled) return;
@@ -501,16 +501,16 @@ export function BigieChatScreen({ navigation, route }: Props) {
     return () => subscription.remove();
   }, [session, route.params?.taskId]);
 
-  if (!ready || (!session && enabled)) {
+  if (!ready) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator color={DUTS.purple} />
-        <Text className="mt-3 text-base text-muted">{session ? "Opening Bigie" : "Taking you to customer sign-in"}</Text>
+        <Text className="mt-3 text-base text-muted">Opening Bigie</Text>
       </View>
     );
   }
 
-  if (!enabled || !session) return null;
+  if (!enabled) return null;
 
   if (!route.params?.taskId && !taskId) {
     const international = route.params?.scope === "international";
@@ -526,8 +526,21 @@ export function BigieChatScreen({ navigation, route }: Props) {
           label="Request a delivery"
           onPress={() => navigation.navigate("BigieProductRequest", { scope: international ? "international" : "local" })}
         />
-        <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
+        <AppButton
+          label="My deliveries"
+          variant="secondary"
+          onPress={() => (session ? navigation.navigate("BigieRequests") : sendGuestToCustomerSignIn(navigation))}
+        />
       </ScrollView>
+    );
+  }
+
+  if (!session) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator color={DUTS.purple} />
+        <Text className="mt-3 text-base text-muted">Taking you to customer sign-in</Text>
+      </View>
     );
   }
 

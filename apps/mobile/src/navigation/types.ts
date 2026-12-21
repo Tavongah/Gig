@@ -58,6 +58,7 @@ export type RootStackParamList = {
   ProductDetail: { catalogProductId?: string; productId?: string; sellerOfferId?: string };
   ShopDetail: { merchantId: string };
   ShopLocation: { next?: "checkout" } | undefined;
+  ShopArea: undefined;
   GuestCheckoutChoice: undefined;
   BasketMatch: undefined;
   CommerceCheckout: undefined;

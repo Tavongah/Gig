@@ -14,6 +14,7 @@ import { ResetPasswordScreen } from "../screens/auth/ResetPasswordScreen";
 import { PrivacyPolicyScreen } from "../screens/support/PrivacyPolicyScreen";
 import { TermsOfServiceScreen } from "../screens/support/TermsOfServiceScreen";
 import { ShopSouthAfricaScreen } from "../screens/commerce/ShopSouthAfricaScreen";
+import { ShopAreaScreen } from "../screens/commerce/ShopAreaScreen";
 import { CrossBorderPayScreen } from "../screens/commerce/CrossBorderPayScreen";
 import { CrossBorderTrackScreen } from "../screens/commerce/CrossBorderTrackScreen";
 import { BigieChatScreen } from "../screens/bigie/BigieChatScreen";
@@ -44,6 +45,7 @@ export function GuestAppNavigator() {
       <Stack.Screen name="AllCategories" component={AllCategoriesScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopDetail" component={ShopDetailScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ShopArea" component={ShopAreaScreen} options={{ title: "Select location" }} />
       <Stack.Screen
         name="GuestCheckoutChoice"
         component={GuestCheckoutChoiceScreen}

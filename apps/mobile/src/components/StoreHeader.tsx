@@ -155,9 +155,9 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
   const locationControl = (
     <Pressable
       onPress={() => {
-        if (!browse.isGuest) navigation.navigate("ShopLocation");
+        if (browse.isGuest) navigation.navigate("ShopArea");
+        else navigation.navigate("ShopLocation");
       }}
-      disabled={browse.isGuest}
       accessibilityRole="button"
       accessibilityLabel={locationLabel === "Select location" ? "Select location" : `Location ${locationLabel}`}
       className="min-h-[44px] flex-row items-center px-1"

@@ -77,6 +77,8 @@ export function CustomerNavBar({
             aria-selected={focused}
             onPress={() => onPress(item.key)}
             style={({ pressed }) => ({
+              width: "100%",
+              alignSelf: "stretch",
               flex: 1,
               minHeight: 48,
               alignItems: "center",
@@ -86,19 +88,16 @@ export function CustomerNavBar({
               opacity: pressed ? 0.72 : 1
             })}
           >
+            <View style={{ width: "100%", alignItems: "center", justifyContent: "center" }}>
             <View
-              style={
-                bigie
-                  ? {
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: HOME_PURPLE
-                    }
-                  : undefined
-              }
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: bigie ? HOME_PURPLE : "transparent"
+              }}
             >
               <Ionicons
                 name={focused ? item.iconFocused : item.icon}
@@ -109,10 +108,11 @@ export function CustomerNavBar({
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
-              style={{ color, fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" }}
+              style={{ width: "100%", color, fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" }}
             >
               {item.label}
             </Text>
+            </View>
           </Pressable>
           </View>
         );

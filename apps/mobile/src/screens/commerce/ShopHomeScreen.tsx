@@ -181,7 +181,12 @@ export function ShopHomeScreen() {
   return (
     <View className="flex-1 bg-background" style={{ backgroundColor: "#FFFFFF" }}>
       <StoreHeader categories={catalogNames} showCategories={false} />
-      <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: "#FFFFFF" }} contentContainerStyle={{ paddingBottom: 48, backgroundColor: "#FFFFFF" }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={{ backgroundColor: "#FFFFFF" }}
+        contentContainerStyle={{ paddingBottom: 48, backgroundColor: "#FFFFFF" }}
+      >
         <StorePage maxWidth={ultra ? 1560 : undefined}>
           {split ? (
             <View style={{ marginTop: 16, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>

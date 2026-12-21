@@ -149,8 +149,11 @@ export function HomePromoCarousel({
             ? slides.map((item, itemIndex) => {
             const near = Math.abs(itemIndex - index) <= 1;
             return (
-              <View
+              <Pressable
                 key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={item.button}
+                onPress={() => onAction(item.action)}
                 style={{
                   width: bannerWidth,
                   height,
@@ -160,8 +163,9 @@ export function HomePromoCarousel({
                   overflow: "hidden"
                 }}
               >
-                <View style={{ flex: 1, paddingLeft: showArrows ? 64 : windowWidth >= 768 ? 28 : 16, paddingRight: showArrows ? 16 : 8, minWidth: 0 }}>
+                <View pointerEvents="none" style={{ flex: 1, paddingLeft: showArrows ? 64 : windowWidth >= 768 ? 28 : 16, paddingRight: showArrows ? 16 : 8, minWidth: 0 }}>
                   <Text
+                    pointerEvents="none"
                     numberOfLines={3}
                     style={{
                       color: item.onDark ? "#FFFFFF" : "#1A1028",
@@ -173,6 +177,7 @@ export function HomePromoCarousel({
                     {item.headline}
                   </Text>
                   <Text
+                    pointerEvents="none"
                     numberOfLines={3}
                     style={{
                       marginTop: 6,
@@ -184,11 +189,9 @@ export function HomePromoCarousel({
                   >
                     {item.description}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={item.button}
-                    onPress={() => onAction(item.action)}
-                    style={({ pressed }) => ({
+                  <View
+                    pointerEvents="none"
+                    style={{
                       alignSelf: "flex-start",
                       marginTop: 12,
                       minHeight: 44,
@@ -196,14 +199,14 @@ export function HomePromoCarousel({
                       borderRadius: 999,
                       backgroundColor: item.onDark ? "#FFFFFF" : HOME_PURPLE,
                       alignItems: "center",
-                      justifyContent: "center",
-                      opacity: pressed ? 0.88 : 1
-                    })}
+                      justifyContent: "center"
+                    }}
                   >
-                    <Text style={{ color: item.onDark ? HOME_PURPLE : "#FFFFFF", fontWeight: "700", fontSize: 14 }}>{item.button}</Text>
-                  </Pressable>
+                    <Text pointerEvents="none" style={{ color: item.onDark ? HOME_PURPLE : "#FFFFFF", fontWeight: "700", fontSize: 14 }}>{item.button}</Text>
+                  </View>
                 </View>
                 <View
+                  pointerEvents="none"
                   style={{
                     width: cramped ? "34%" : windowWidth >= 768 ? "42%" : "38%",
                     height: height - (windowWidth >= 768 ? 28 : 16),
@@ -224,7 +227,7 @@ export function HomePromoCarousel({
                     />
                   ) : null}
                 </View>
-              </View>
+              </Pressable>
             );
           })
             : null}

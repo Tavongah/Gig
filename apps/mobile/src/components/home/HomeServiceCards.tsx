@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Image, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { useStorefrontLayout } from "../../lib/storefront-ui";
 import { HOME_PHOTOS } from "./home-photos";
 import { HOME_PURPLE } from "./home-slides";
 
@@ -16,27 +15,37 @@ type Card = {
   onDark?: boolean;
 };
 
-function PhotoCard({ card, width, height }: { card: Card; width: number; height?: number }) {
+function PhotoCard({ card, height }: { card: Card; height?: number }) {
   const onDark = Boolean(card.onDark);
   const ink = onDark ? "#FFFFFF" : "#1A1028";
   const action = onDark ? "#FFFFFF" : HOME_PURPLE;
+  const [width, setWidth] = useState(0);
   const sideBySide = Boolean(card.wide && (height || width >= 560));
   const [hovered, setHovered] = useState(false);
-  const photoHeight = Math.round(width * (card.wide ? 0.56 : 0.7));
-  const titleSize = card.wide ? (width < 520 ? 22 : 26) : width < 180 ? 14 : 16;
-  const titleLine = card.wide ? (width < 520 ? 28 : 32) : width < 180 ? 18 : 21;
+  const photoHeight = Math.round(Math.max(width, 140) * (card.wide ? 0.56 : 0.7));
+  const titleSize = card.wide ? (width > 0 && width < 520 ? 22 : 26) : width > 0 && width < 180 ? 14 : 16;
+  const titleLine = card.wide ? (width > 0 && width < 520 ? 28 : 32) : width > 0 && width < 180 ? 18 : 21;
+  const subtitleLine = card.wide ? 20 : width > 0 && width < 180 ? 16 : 18;
+  const minHeight = sideBySide
+    ? height ?? 210
+    : photoHeight + titleLine * 2 + subtitleLine * 2 + (card.wide ? 20 : 16) + 26;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${card.eyebrow ? `${card.eyebrow}. ` : ""}${card.title}. ${card.subtitle}`}
       onPress={card.onPress}
+      onLayout={(event) => {
+        const next = Math.round(event.nativeEvent.layout.width);
+        if (next > 0 && next !== width) setWidth(next);
+      }}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({
-        width,
+        width: "100%",
+        alignSelf: "stretch",
         height: sideBySide ? height : undefined,
-        minHeight: sideBySide ? height ?? 210 : photoHeight + titleLine * 2 + (card.wide ? 20 : 16) + 22,
+        minHeight,
         borderRadius: 20,
         overflow: "hidden",
         backgroundColor: card.background,
@@ -45,6 +54,7 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
       })}
     >
       <View
+        pointerEvents="none"
         style={{
           width: "100%",
           flex: sideBySide ? 1 : undefined,
@@ -54,15 +64,21 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         }}
       >
       {sideBySide ? null : (
-        <View style={{ height: photoHeight, width: "100%", backgroundColor: "rgba(0,0,0,0.06)" }}>
-          <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
+        <View pointerEvents="none" style={{ height: photoHeight, width: "100%", backgroundColor: "rgba(0,0,0,0.06)" }}>
+          <Image
+            source={card.photo}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            style={{ width: "100%", height: "100%" }}
+          />
         </View>
       )}
       <View
+        pointerEvents="none"
         style={{
           flex: sideBySide ? 1 : undefined,
           justifyContent: sideBySide ? "center" : undefined,
-          paddingHorizontal: card.wide ? 20 : width < 180 ? 10 : 12,
+          paddingHorizontal: card.wide ? 20 : width > 0 && width < 180 ? 10 : 12,
           paddingTop: sideBySide ? 16 : 10,
           paddingBottom: sideBySide ? 16 : 12,
           minWidth: 0,
@@ -70,11 +86,12 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         }}
       >
         {card.eyebrow ? (
-          <Text numberOfLines={1} style={{ color: onDark ? "#E8D5FF" : HOME_PURPLE, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
+          <Text pointerEvents="none" numberOfLines={1} style={{ color: onDark ? "#E8D5FF" : HOME_PURPLE, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
             {card.eyebrow}
           </Text>
         ) : null}
         <Text
+          pointerEvents="none"
           numberOfLines={card.wide ? 3 : 2}
           style={{
             color: ink,
@@ -87,13 +104,15 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
           {card.title}
         </Text>
         <Text
+          pointerEvents="none"
           numberOfLines={2}
           style={{
             marginTop: 4,
             color: action,
-            fontSize: card.wide ? 15 : width < 180 ? 12 : 13,
-            lineHeight: card.wide ? 20 : width < 180 ? 16 : 18,
+            fontSize: card.wide ? 15 : width > 0 && width < 180 ? 12 : 13,
+            lineHeight: subtitleLine,
             fontWeight: "600",
+            minHeight: subtitleLine * 2,
             ...(Platform.OS === "web" ? ({ whiteSpace: "normal" } as object) : {})
           }}
         >
@@ -101,8 +120,13 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         </Text>
       </View>
       {sideBySide ? (
-        <View style={{ width: "46%", alignSelf: "stretch" }}>
-          <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
+        <View pointerEvents="none" style={{ width: "46%", alignSelf: "stretch" }}>
+          <Image
+            source={card.photo}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            style={{ width: "100%", height: "100%" }}
+          />
         </View>
       ) : null}
       </View>
@@ -130,17 +154,9 @@ export function HomeServiceCards({
   featureHeight?: number;
 }) {
   const { width, fontScale } = useWindowDimensions();
-  const layout = useStorefrontLayout();
-  const [rowWidth, setRowWidth] = useState(0);
-  const measuredWidth = rowWidth || (mode === "stack" ? layout.contentWidth : 0);
   const singleColumn = mode !== "grid" && (width < 300 || fontScale >= 1.4);
   const columns = singleColumn ? 1 : 2;
   const gap = !singleColumn && width < 430 ? 8 : 12;
-  const cardWidth = measuredWidth
-    ? columns === 1
-      ? measuredWidth
-      : Math.floor((measuredWidth - gap * (columns - 1)) / columns)
-    : 0;
   const cards: Card[] = [
     {
       key: "shop",
@@ -186,26 +202,35 @@ export function HomeServiceCards({
     wide: true,
     onDark: true
   };
+  const rows = columns === 1 ? cards.map((card) => [card]) : [cards.slice(0, 2), cards.slice(2, 4)];
 
   if (mode === "feature") {
     return (
-      <View onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))} style={{ marginTop: featureHeight ? 0 : 12 }}>
-        {measuredWidth > 0 ? <PhotoCard card={diaspora} width={measuredWidth} height={featureHeight} /> : null}
+      <View style={{ marginTop: featureHeight ? 0 : 12, width: "100%" }}>
+        <PhotoCard card={diaspora} height={featureHeight} />
       </View>
     );
   }
 
   return (
-    <View
-      onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
-      style={{ marginTop: mode === "grid" ? 0 : 8, gap, width: "100%" }}
-    >
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap, width: "100%" }}>
-        {cardWidth > 0
-          ? cards.map((card) => <PhotoCard key={card.key} card={card} width={cardWidth} height={cardHeight} />)
-          : null}
-      </View>
-      {mode === "stack" && measuredWidth > 0 ? <PhotoCard card={diaspora} width={measuredWidth} /> : null}
+    <View style={{ marginTop: mode === "grid" ? 0 : 8, gap, width: "100%" }}>
+      {rows.map((row) => (
+        <View
+          key={row.map((card) => card.key).join("-")}
+          style={{ flexDirection: "row", gap, width: "100%", alignItems: "stretch" }}
+        >
+          {row.map((card) => (
+            <View key={card.key} style={{ flex: 1, minWidth: 0 }}>
+              <PhotoCard card={card} height={cardHeight} />
+            </View>
+          ))}
+        </View>
+      ))}
+      {mode === "stack" ? (
+        <View style={{ width: "100%" }}>
+          <PhotoCard card={diaspora} />
+        </View>
+      ) : null}
     </View>
   );
 }

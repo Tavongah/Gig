@@ -31,13 +31,15 @@ export function HomeCategoryRow({
       onPress={() => onPress(category)}
       style={{ width: size, marginRight: wide ? 0 : 12 }}
     >
-      <Image
-        source={categoryPhoto(category.catalogName ?? category.label)}
-        resizeMode="cover"
-        accessibilityIgnoresInvertColors
-        style={{ width: size, height: size, borderRadius: 18, backgroundColor: "#F4E9FF" }}
-      />
-      <Text numberOfLines={2} style={{ marginTop: 8, color: "#1A1028", fontSize: 13, fontWeight: "700", textAlign: "center" }}>
+      <View pointerEvents="none">
+        <Image
+          source={categoryPhoto(category.catalogName ?? category.label)}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={{ width: size, height: size, borderRadius: 18, backgroundColor: "#F4E9FF" }}
+        />
+      </View>
+      <Text pointerEvents="none" numberOfLines={2} style={{ marginTop: 8, color: "#1A1028", fontSize: 13, fontWeight: "700", textAlign: "center" }}>
         {presentCategoryLabel(category.label)}
       </Text>
     </Pressable>

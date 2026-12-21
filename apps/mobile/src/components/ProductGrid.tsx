@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Platform, Pressable, ScrollView, View } from "react-native";
+import { AppState, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard, ProductCardSkeleton, type ProductCardData } from "./ProductCard";
 import { useStorefrontLayout } from "../lib/storefront-ui";
@@ -27,8 +27,7 @@ export function ProductGrid({ products, loading, onPress, onAdd, pricePrefix, co
   const gap = layout.gap;
   const skeletons = Array.from({ length: columns * 2 }, (_, i) => i);
   const [gridWidth, setGridWidth] = useState(0);
-  const measuredWidth =
-    columnsOverride || Platform.OS === "web" ? gridWidth || layout.contentWidth : layout.contentWidth;
+  const measuredWidth = gridWidth || layout.contentWidth;
   const cellWidthPx = measuredWidth > 0 ? (measuredWidth - gap * (columns - 1)) / columns : 0;
   const cellWidth = cellWidthPx > 0 ? cellWidthPx : (`${100 / columns}%` as `${number}%`);
   const items = loading && !products.length ? skeletons : products;
@@ -200,6 +199,7 @@ export function ProductRail({
         snapToInterval={railSnap}
         snapToAlignment="start"
         disableIntervalMomentum
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap, paddingRight: peek, paddingLeft: showArrows ? 12 : 0 }}
         onLayout={(event) => {
           viewportW.current = event.nativeEvent.layout.width;

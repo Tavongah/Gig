@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, View, type ViewProps } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
-import { MOTION } from "../../lib/motion";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
 
 type Props = ViewProps & { children: ReactNode };
@@ -50,9 +48,9 @@ export function SectionReveal({ children, style, className, ...rest }: Props) {
 
   if (Platform.OS !== "web") {
     return (
-      <Animated.View entering={FadeIn.duration(MOTION.section)} style={style} {...rest} className={revealClass || undefined}>
+      <View ref={ref} style={style} {...rest} className={revealClass || undefined}>
         {children}
-      </Animated.View>
+      </View>
     );
   }
 

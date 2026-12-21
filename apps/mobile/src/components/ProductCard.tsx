@@ -140,11 +140,10 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
     else setCartQty(ref.lineKey, ref.nextQuantity);
   }
 
+  const cardLabel = `${product.name}${product.merchantName ? `, ${product.merchantName}` : ""}, ${price}`;
+
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${product.name}${product.merchantName ? `, ${product.merchantName}` : ""}, ${price}`}
+    <View
       className="duts-product-card overflow-hidden rounded-xl border border-border bg-card"
       style={{
         width: cardWidth,
@@ -157,7 +156,11 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         elevation: 1
       }}
     >
-      <View pointerEvents="box-none">
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={cardLabel}
+      >
       <View
         pointerEvents="none"
         className="duts-product-image-frame w-full items-center justify-center"
@@ -202,8 +205,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
           </View>
         )}
       </View>
-      <View className="px-3 pb-3 pt-2.5" pointerEvents="box-none">
-        <View pointerEvents="none">
+      <View className="px-3 pt-2.5" pointerEvents="none">
         <Text className="text-[13px] font-bold leading-[18px] text-ink" numberOfLines={2} style={{ minHeight: 36 }}>
           {product.name}
         </Text>
@@ -214,8 +216,16 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
         ) : (
           <View style={{ height: 16, marginTop: 4 }} />
         )}
-        </View>
-        <View className="mt-2 min-h-[32px] flex-row items-center justify-between gap-2" pointerEvents="box-none">
+      </View>
+      </Pressable>
+      <View className="px-3 pb-3">
+        <View className="mt-2 min-h-[32px] flex-row items-center justify-between gap-2">
+          <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={cardLabel}
+            style={{ flex: 1, minWidth: 0 }}
+          >
           {purchasable ? (
             <Text pointerEvents="none" className="min-w-0 flex-1 text-ink" numberOfLines={1}>
               {showFrom ? <Text style={{ fontSize: 11, fontWeight: "700" }}>{showFrom}</Text> : null}
@@ -231,6 +241,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
               {price}
             </Text>
           )}
+          </Pressable>
           {showAdd ? (
             quantity > 0 ? (
               <View className="shrink-0 flex-row items-center" pointerEvents="auto">
@@ -295,8 +306,7 @@ export function ProductCard({ product, onPress, onAdd, pricePrefix, width, varia
           ) : null}
         </View>
       </View>
-      </View>
-    </Pressable>
+    </View>
   );
 }
 

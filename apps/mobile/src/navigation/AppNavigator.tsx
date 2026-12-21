@@ -46,6 +46,7 @@ import { AllCategoriesScreen } from "../screens/commerce/AllCategoriesScreen";
 import { ProductDetailScreen } from "../screens/commerce/ProductDetailScreen";
 import { ShopDetailScreen } from "../screens/commerce/ShopDetailScreen";
 import { ShopLocationScreen } from "../screens/commerce/ShopLocationScreen";
+import { ShopAreaScreen } from "../screens/commerce/ShopAreaScreen";
 import { CommerceCheckoutScreen } from "../screens/commerce/CommerceCheckoutScreen";
 import { GuestCheckoutChoiceScreen } from "../screens/commerce/GuestCheckoutChoiceScreen";
 import { BasketMatchScreen } from "../screens/commerce/BasketMatchScreen";
@@ -140,6 +141,7 @@ export function AppNavigator() {
       <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopDetail" component={ShopDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopLocation" component={ShopLocationScreen} options={{ title: "Delivery" }} />
+      <Stack.Screen name="ShopArea" component={ShopAreaScreen} options={{ title: "Select location" }} />
       <Stack.Screen
         name="GuestCheckoutChoice"
         component={GuestCheckoutChoiceScreen}

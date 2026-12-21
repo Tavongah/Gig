@@ -157,7 +157,13 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   }, [session, scope, pickupCode, dropCode]);
 
   async function submit() {
-    if (!session) return;
+    if (!session) {
+      navigation.navigate("MainTabs", {
+        screen: "SignIn",
+        params: { screen: "Login", params: { customerOnly: true } }
+      });
+      return;
+    }
     const names = items.trim();
     const count = Math.max(1, Math.min(99, Number(quantity) || 1));
     if (names.length < 2 || pickupArea.trim().length < 2 || pickupCity.trim().length < 2 || dropArea.trim().length < 2 || dropCity.trim().length < 2) {
@@ -255,26 +261,6 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
   }
 
-  if (!session) {
-    return (
-      <View className="flex-1 bg-background px-5 pt-8">
-        <Text className="text-2xl font-black text-ink">Request a delivery</Text>
-        <Text className="mt-3 text-base text-ink">Sign in to send this request.</Text>
-        <View className="mt-4">
-          <AppButton
-            label="Sign in"
-            onPress={() =>
-              navigation.navigate("MainTabs", {
-                screen: "SignIn",
-                params: { screen: "Login", params: { customerOnly: true } }
-              })
-            }
-          />
-        </View>
-      </View>
-    );
-  }
-
   if (done) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
@@ -296,6 +282,20 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
       <Text className="text-2xl font-black text-ink">Request a delivery</Text>
+      {!session ? (
+        <View className="gap-3 rounded-2xl border border-border bg-white p-4">
+          <Text className="text-base text-ink">You can explore this request now. Sign in to send it.</Text>
+          <AppButton
+            label="Sign in"
+            onPress={() =>
+              navigation.navigate("MainTabs", {
+                screen: "SignIn",
+                params: { screen: "Login", params: { customerOnly: true } }
+              })
+            }
+          />
+        </View>
+      ) : null}
       <View className="flex-row gap-2">
         {(["local", "international"] as const).map((key) => (
           <Pressable
@@ -354,7 +354,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         </>
       ) : null}
 
-      {scope === "local" || intakeOpen ? (
+      {scope === "local" || intakeOpen || !session ? (
         <>
           <Text className="text-base font-bold text-ink">Pickup location</Text>
           {scope === "local" ? <Arrangement value={pickupKind} onChange={setPickupKind} /> : null}
@@ -445,8 +445,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
           {error ? <Text className="text-sm text-danger">{error}</Text> : null}
           <AppButton
-            label={busy ? "Sending…" : "Send request"}
-            disabled={busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen)}
+            label={!session ? "Sign in to send request" : busy ? "Sending…" : "Send request"}
+            disabled={session ? busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen) : false}
             onPress={() => void submit()}
           />
         </>

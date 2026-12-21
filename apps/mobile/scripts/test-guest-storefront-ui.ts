@@ -35,6 +35,7 @@ assert.ok(!guestTabs.includes('name="Account"'), "guest nav must not expose Acco
 
 const guestNav = read("navigation/GuestAppNavigator.tsx");
 assert.ok(!guestNav.includes("ShopLocation"), "guest stack must not open exact-location screen");
+assert.ok(guestNav.includes("ShopArea"), "guest stack can open coarse location selection");
 
 const home = read("screens/commerce/ShopHomeScreen.tsx");
 assert.ok(home.includes("StoreHeader"), "uses storefront header");
@@ -48,6 +49,8 @@ assert.ok(!header.includes("Change area"), "homepage does not show the area moda
 assert.ok(!home.includes("timezoneAreaHint"), "homepage does not auto-assign a city from timezone");
 assert.ok(!home.includes("setArea"), "homepage does not persist an automatic city");
 assert.ok(header.includes("Select location"), "homepage asks the customer to select a location");
+assert.ok(header.includes('navigation.navigate("ShopArea")'), "guest location tap opens area selection");
+assert.ok(!header.includes("disabled={browse.isGuest}"), "guest location control is not disabled");
 assert.ok(header.includes("StoreSearchField"), "homepage search remains in the header");
 assert.ok(read("components/StoreSearchField.tsx").includes("What are you looking for?"), "homepage search available");
 
