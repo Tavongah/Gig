@@ -8,6 +8,8 @@
 /.github
 /node_modules
 /apps/mobile/node_modules
+/apps/mobile/android
+/apps/mobile/ios
 **/.env
 **/.env.*
 **/.expo
