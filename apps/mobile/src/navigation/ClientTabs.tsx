@@ -1,6 +1,6 @@
 import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
-import { Platform, Text, View } from "react-native";
+import { Dimensions, Platform, Text, View } from "react-native";
 import { WebCustomerTabBar, webCustomerTabBarHeight } from "./CustomerNavBar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShopHomeScreen, ShopSearchTabScreen } from "../screens/commerce/ShopHomeScreen";
@@ -94,7 +94,7 @@ export function ClientTabs() {
                 backgroundColor: DUTS.card,
                 borderTopColor: DUTS.border,
                 height: webCustomerTabBarHeight(insets.bottom, false),
-                width: "100%",
+                width: Dimensions.get("window").width,
                 paddingBottom: 0,
                 paddingTop: 0
               },

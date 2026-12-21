@@ -40,12 +40,19 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
         borderRadius: 20,
         overflow: "hidden",
         backgroundColor: card.background,
-        flexDirection: sideBySide ? "row" : "column",
-        alignItems: sideBySide ? "stretch" : undefined,
         opacity: pressed ? 0.94 : 1,
         transform: hovered && Platform.OS === "web" && !pressed ? [{ translateY: -2 }] : undefined
       })}
     >
+      <View
+        style={{
+          width: "100%",
+          flex: sideBySide ? 1 : undefined,
+          backgroundColor: card.background,
+          flexDirection: sideBySide ? "row" : "column",
+          alignItems: sideBySide ? "stretch" : undefined
+        }}
+      >
       {sideBySide ? null : (
         <View style={{ height: photoHeight, width: "100%", backgroundColor: "rgba(0,0,0,0.06)" }}>
           <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
@@ -58,7 +65,8 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
           paddingHorizontal: card.wide ? 20 : width < 180 ? 10 : 12,
           paddingTop: sideBySide ? 16 : 10,
           paddingBottom: sideBySide ? 16 : 12,
-          minWidth: 0
+          minWidth: 0,
+          backgroundColor: card.background
         }}
       >
         {card.eyebrow ? (
@@ -97,6 +105,7 @@ function PhotoCard({ card, width, height }: { card: Card; width: number; height?
           <Image source={card.photo} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
         </View>
       ) : null}
+      </View>
     </Pressable>
   );
 }

@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Dimensions, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
@@ -45,9 +45,9 @@ export function CustomerNavBar({
   onPress: (key: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const width = Math.max(windowWidth, Dimensions.get("window").width);
   const bottom = Math.max(insets.bottom, 8);
-  const tabWidth = width / Math.max(items.length, 1);
 
   return (
     <View
@@ -56,7 +56,7 @@ export function CustomerNavBar({
         width,
         alignSelf: "stretch",
         flexDirection: "row",
-        alignItems: "flex-end",
+        alignItems: "stretch",
         backgroundColor: DUTS.card,
         borderTopWidth: 1,
         borderTopColor: DUTS.border,
@@ -69,15 +69,15 @@ export function CustomerNavBar({
         const bigie = item.key === "Bigie";
         const color = bigie ? HOME_PURPLE : focused ? DUTS.purple : DUTS.navInactive;
         return (
+          <View key={item.key} style={{ flex: 1, minWidth: 0 }}>
           <Pressable
-            key={item.key}
             accessibilityRole="tab"
             accessibilityLabel={item.label}
             accessibilityState={{ selected: focused }}
             aria-selected={focused}
             onPress={() => onPress(item.key)}
             style={({ pressed }) => ({
-              width: tabWidth,
+              flex: 1,
               minHeight: 48,
               alignItems: "center",
               justifyContent: "center",
@@ -114,6 +114,7 @@ export function CustomerNavBar({
               {item.label}
             </Text>
           </Pressable>
+          </View>
         );
       })}
     </View>
@@ -135,14 +136,16 @@ function customerItems(signedIn: boolean): NavItem[] {
 /** Website tab bar. Native tabs keep the navigator defaults. */
 export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
   const { isDesktopNav } = useStorefrontLayout();
+  const { width: windowWidth } = useWindowDimensions();
   if (isDesktopNav) return null;
 
   const current = state.routes[state.index]?.name ?? "";
   const signedIn = state.routeNames.includes("Account");
   const activeKey = current;
+  const width = Math.max(windowWidth, Dimensions.get("window").width);
 
   return (
-    <View style={{ width: "100%", alignSelf: "stretch" }}>
+    <View style={{ width, alignSelf: "stretch" }}>
     <CustomerNavBar
       items={customerItems(signedIn)}
       activeKey={activeKey}
@@ -167,8 +170,8 @@ export function WebCustomerTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 /**
- * Same website bar on shopping screens that sit above the tab navigator.
- * Returns nothing on native, desktop, and non-shopping routes.
+ * Same shopping bar on screens that sit above the tab navigator.
+ * Returns nothing on desktop and non-shopping routes.
  * A courier does not have to leave worker tools to keep the shopping bar.
  */
 export function CustomerShoppingNav() {
@@ -177,7 +180,7 @@ export function CustomerShoppingNav() {
   const route = useRoute();
   const session = useSessionStore((s) => s.session);
 
-  if (Platform.OS !== "web" || isDesktopNav) return null;
+  if (isDesktopNav) return null;
   if (!SHOPPING_ROUTES.has(route.name)) return null;
 
   const signedIn = Boolean(session);

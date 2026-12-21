@@ -22,9 +22,11 @@ function contentWidth(viewportWidth: number) {
 
 const nav = read("navigation/CustomerNavBar.tsx");
 assert.ok(nav.includes("useWindowDimensions"), "customer tab bar measures the native window");
-assert.ok(nav.includes("tabWidth"), "each tab uses an equal pixel width");
-assert.ok(nav.includes("width: tabWidth"), "tab items are sized from the window width");
+assert.ok(nav.includes("Dimensions.get(\"window\").width"), "customer tab bar uses the native window width");
+assert.ok(nav.includes("flex: 1"), "each tab shares the full bar equally");
 assert.ok(nav.includes('alignSelf: "stretch"'), "customer tab bar aligns to the full width");
+assert.ok(!nav.includes("width: tabWidth"), "tab items are not left at intrinsic content width");
+assert.ok(!nav.includes('Platform.OS !== "web" || isDesktopNav'), "native shopping screens keep the bottom bar");
 assert.ok(nav.includes('label: "Home"') && nav.includes('label: "Shop"') && nav.includes('label: "Bigie"'));
 assert.ok(nav.includes('label: "Orders"') && nav.includes('label: "Account"'));
 assert.ok(nav.includes('key: "Bigie"'), "Bigie remains the central action");
@@ -39,6 +41,7 @@ const cards = read("components/home/HomeServiceCards.tsx");
 assert.ok(cards.includes('width: "100%"'), "homepage cards fill the available row");
 assert.ok(!cards.includes("/ columns) - 1"), "homepage card widths are not shortened by a leftover pixel hack");
 assert.ok(cards.includes("minHeight:"), "homepage cards keep a consistent minimum height");
+assert.ok(cards.includes("backgroundColor: card.background"), "homepage cards keep their fill behind the labels");
 
 const carousel = read("components/home/HomePromoCarousel.tsx");
 assert.ok(carousel.includes("width: bannerWidth"), "carousel slides use the measured banner width");
@@ -63,6 +66,9 @@ assert.ok(!home.includes("setArea"), "homepage does not persist an automatic cit
 
 const areaStore = read("stores/shop-area.store.ts");
 assert.ok(areaStore.includes("explicit === true"), "only an explicit area selection is restored");
+
+const storePage = read("components/StoreHeader.tsx");
+assert.ok(storePage.includes('Platform.OS === "web" ? { flex: 1 }'), "native store pages do not stretch inside the scroll view");
 
 const productCard = read("components/ProductCard.tsx");
 assert.ok(productCard.includes("onPress={onPress}"), "product cards remain tappable");

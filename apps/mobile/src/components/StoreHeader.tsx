@@ -396,7 +396,10 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
 
 export function StorePage({ children, maxWidth }: { children: ReactNode; maxWidth?: number }) {
   return (
-    <View className="w-full flex-1 self-center" style={[storefrontShellStyle, maxWidth ? { maxWidth } : null]}>
+    <View
+      className="w-full self-center"
+      style={[storefrontShellStyle, maxWidth ? { maxWidth } : null, Platform.OS === "web" ? { flex: 1 } : null]}
+    >
       {children}
     </View>
   );
