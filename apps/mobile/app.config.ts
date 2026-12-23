@@ -123,7 +123,8 @@ export default {
         "expo-image-picker",
         {
           photosPermission: "DUTS uses your photos so you can set a profile picture.",
-          cameraPermission: "DUTS uses your camera so you can take a profile picture."
+          cameraPermission: "DUTS uses your camera so you can take a profile picture.",
+          microphonePermission: false
         }
       ],
       [
@@ -131,6 +132,9 @@ export default {
         {
           locationWhenInUsePermission:
             "DUTS uses your location for package pickup/drop-off, nearby work, and to confirm courier arrival at pickup and delivery.",
+          locationAlwaysPermission: false,
+          locationAlwaysAndWhenInUsePermission: false,
+          motionUsagePermission: false,
           isIosBackgroundLocationEnabled: false,
           isAndroidBackgroundLocationEnabled: false
         }
