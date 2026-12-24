@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { api } from "../lib/api";
 import { defaultActiveRole } from "../lib/auth";
 import {
@@ -135,8 +136,9 @@ export function SocialAuthButtons({
   const isPending = socialMutation.isPending || completingRedirect;
   const pendingProvider = socialMutation.variables;
   const authError = redirectError ?? socialMutation.error?.message ?? null;
-  const showGoogle = Platform.OS === "web";
+  const showGoogle = Platform.OS === "web" || Platform.OS === "ios";
   const showApple = Platform.OS === "web" || Platform.OS === "ios";
+  const stacked = Platform.OS === "ios" || layout === "stack";
 
   if (!showGoogle && !showApple) {
     return null;
@@ -146,7 +148,7 @@ export function SocialAuthButtons({
     <>
       {showGoogle ? (
         <SocialAuthButton
-          compact={layout === "row"}
+          compact={!stacked}
           label="Continue with Google"
           icon={<GoogleIcon size={20} />}
           onPress={() => {
@@ -157,9 +159,24 @@ export function SocialAuthButtons({
           loading={completingRedirect || (isPending && pendingProvider === "google")}
         />
       ) : null}
-      {showApple ? (
+      {showApple && Platform.OS === "ios" ? (
+        <View className={!firebaseReady || disabled || isPending ? "opacity-60" : undefined}>
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            cornerRadius={16}
+            style={{ width: "100%", height: 48 }}
+            onPress={() => {
+              if (disabled || !firebaseReady || isPending) return;
+              setRedirectError(null);
+              socialMutation.mutate("apple");
+            }}
+          />
+        </View>
+      ) : null}
+      {showApple && Platform.OS !== "ios" ? (
         <SocialAuthButton
-          compact={layout === "row"}
+          compact={!stacked}
           label="Continue with Apple"
           icon={<AppleIcon size={20} />}
           onPress={() => {
@@ -175,7 +192,7 @@ export function SocialAuthButtons({
 
   return (
     <View className="gap-3">
-      <View className={layout === "row" ? "flex-row gap-3" : "gap-3"}>{buttons}</View>
+      <View className={stacked ? "gap-3" : "flex-row gap-3"}>{buttons}</View>
       {__DEV__ && !firebaseReady ? (
         <Text className="text-center text-xs leading-5 text-muted">
           {!clientReady && !serverReady

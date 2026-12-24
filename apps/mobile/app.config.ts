@@ -54,7 +54,9 @@ export default {
     name: appName,
     slug: "gigflow",
     owner: "tdutumas-team",
-    scheme: appScheme,
+    scheme: isPrivateDevClient
+      ? appScheme
+      : [appScheme, "com.googleusercontent.apps.988911956885-dh611iibt30ha6itclrh4r7enjr2rut4"],
     version: "1.0.0",
     orientation: "portrait",
     userInterfaceStyle: "automatic",
@@ -109,6 +111,7 @@ export default {
       "expo-dev-client",
       "expo-font",
       "expo-apple-authentication",
+      "expo-web-browser",
       "@react-native-community/datetimepicker",
       [
         "expo-notifications",
@@ -153,6 +156,9 @@ export default {
       firebaseAuthDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
       firebaseProjectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? "",
       firebaseAppId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID ?? "",
+      googleIosClientId: "988911956885-dh611iibt30ha6itclrh4r7enjr2rut4.apps.googleusercontent.com",
+      googleWebClientId: "988911956885-g1pui1gdn5rmrnecg206cgmhlr4h9udg.apps.googleusercontent.com",
+      googleIosUrlScheme: "com.googleusercontent.apps.988911956885-dh611iibt30ha6itclrh4r7enjr2rut4",
       alcoholCommerceEnabled: ["true", "1"].includes(
         (process.env.EXPO_PUBLIC_ALCOHOL_COMMERCE_ENABLED ?? "").trim().toLowerCase()
       ),

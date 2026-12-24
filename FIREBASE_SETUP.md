@@ -72,6 +72,8 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY----
 - iOS: `com.gigflow.ios`
 - Android: `com.gigflow.android`
 
+Native iOS Google sign-in uses the iOS OAuth client already present in `GoogleService-Info.plist` and the Firebase web client ID. Confirm in Google Cloud Console that the iOS client belongs to bundle `com.gigflow.ios`, and that the reversed client ID URL scheme is allowed. Native Android Google sign-in stays off.
+
 After `npm run firebase:config`, run `npx expo prebuild` or an EAS build so native Firebase files are bundled.
 
 **Note:** Google/Apple in **Expo Go** may be limited — use `expo start --web` for web social login, or an EAS dev/production build for native.

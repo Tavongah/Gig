@@ -1,6 +1,13 @@
 import Constants from "expo-constants";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
+import {
+  AuthRequest,
+  exchangeCodeAsync,
+  ResponseType
+} from "expo-auth-session";
+import * as Google from "expo-auth-session/providers/google";
+import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
@@ -11,11 +18,16 @@ import {
   signInWithPopup
 } from "firebase/auth";
 
+WebBrowser.maybeCompleteAuthSession();
+
 type FirebaseExtras = {
   firebaseApiKey?: string;
   firebaseAuthDomain?: string;
   firebaseProjectId?: string;
   firebaseAppId?: string;
+  googleIosClientId?: string;
+  googleWebClientId?: string;
+  googleIosUrlScheme?: string;
 };
 
 function getExtras(): FirebaseExtras {
@@ -83,6 +95,18 @@ function mapFirebaseAuthError(error: unknown, providerLabel: string): Error {
       "This domain is not authorized for Firebase sign-in. Add app.duts.tech under Authentication → Settings → Authorized domains."
     );
   }
+  if (code === "auth/network-request-failed") {
+    return new Error("Unable to reach the sign-in service. Check your internet connection and try again.");
+  }
+  if (code === "auth/invalid-credential" || code === "auth/user-token-expired" || code === "auth/invalid-user-token") {
+    return new Error(`${providerLabel} sign-in expired. Try again.`);
+  }
+  if (code === "auth/user-disabled") {
+    return new Error("This account has been disabled. Contact support.");
+  }
+  if (code === "auth/account-exists-with-different-credential") {
+    return new Error("An account already exists with this email. Sign in with the original method.");
+  }
   if (error instanceof Error && error.message) {
     return error;
   }
@@ -95,6 +119,67 @@ async function signInWithWebPopup(provider: GoogleAuthProvider | OAuthProvider, 
     return result.user.getIdToken();
   } catch (error) {
     throw mapFirebaseAuthError(error, providerLabel);
+  }
+}
+
+async function signInWithGoogleNative(): Promise<string> {
+  const extra = getExtras();
+  const iosClientId = extra.googleIosClientId?.trim();
+  const webClientId = extra.googleWebClientId?.trim();
+  const urlScheme = extra.googleIosUrlScheme?.trim();
+  if (!iosClientId || !webClientId || !urlScheme) {
+    throw new Error("Google sign-in is not configured for this iOS build.");
+  }
+
+  const redirectUri = `${urlScheme}:/oauthredirect`;
+  const request = new AuthRequest({
+    clientId: iosClientId,
+    redirectUri,
+    responseType: ResponseType.Code,
+    scopes: ["openid", "profile", "email"],
+    usePKCE: true,
+    extraParams: {
+      prompt: "select_account",
+      access_type: "online"
+    }
+  });
+
+  let result;
+  try {
+    result = await request.promptAsync(Google.discovery);
+  } catch (error) {
+    throw mapFirebaseAuthError(error, "Google");
+  }
+
+  if (result.type === "cancel" || result.type === "dismiss") {
+    throw new Error("Google sign-in was canceled.");
+  }
+  if (result.type !== "success" || !result.params.code) {
+    throw new Error("Google sign-in failed.");
+  }
+
+  let googleIdToken: string | undefined;
+  try {
+    const tokenResponse = await exchangeCodeAsync(
+      {
+        clientId: iosClientId,
+        code: result.params.code,
+        redirectUri,
+        extraParams: {
+          code_verifier: request.codeVerifier ?? ""
+        }
+      },
+      Google.discovery
+    );
+    googleIdToken = tokenResponse.idToken;
+    if (!googleIdToken && !tokenResponse.accessToken) {
+      throw new Error("Google sign-in did not return an identity token.");
+    }
+    const credential = GoogleAuthProvider.credential(googleIdToken ?? null, tokenResponse.accessToken ?? null);
+    const signedIn = await signInWithCredential(getFirebaseAuth(), credential);
+    return signedIn.user.getIdToken();
+  } catch (error) {
+    throw mapFirebaseAuthError(error, "Google");
   }
 }
 
@@ -145,8 +230,12 @@ export async function signInWithApplePopup(_intendedRole?: "CLIENT" | "WORKER"):
     rawNonce
   });
 
-  const result = await signInWithCredential(getFirebaseAuth(), credential);
-  return result.user.getIdToken();
+  try {
+    const result = await signInWithCredential(getFirebaseAuth(), credential);
+    return result.user.getIdToken();
+  } catch (error) {
+    throw mapFirebaseAuthError(error, "Apple");
+  }
 }
 
 export async function signInWithGooglePopup(_intendedRole?: "CLIENT" | "WORKER"): Promise<string> {
@@ -156,5 +245,9 @@ export async function signInWithGooglePopup(_intendedRole?: "CLIENT" | "WORKER")
     return signInWithWebPopup(provider, "Google");
   }
 
-  throw new Error("Google sign-in on native apps is not ready yet. Use Apple or email, or open app.duts.tech in a browser.");
+  if (Platform.OS === "ios") {
+    return signInWithGoogleNative();
+  }
+
+  throw new Error("Google sign-in on Android is not available yet. Use email, or open app.duts.tech in a browser.");
 }
