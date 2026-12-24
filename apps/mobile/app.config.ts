@@ -82,6 +82,8 @@ export default {
         NSCameraUsageDescription: "DUTS uses your camera so you can take a profile picture.",
         NSPhotoLibraryUsageDescription: "DUTS uses your photos so you can set a profile picture.",
         NSPhotoLibraryAddUsageDescription: "DUTS saves cropped profile photos to your library when needed.",
+        NSMotionUsageDescription:
+          "DUTS does not track your motion activity. This description is required because the included location component can access motion sensors.",
         ITSAppUsesNonExemptEncryption: false,
         UIBackgroundModes: ["remote-notification"]
       },
@@ -137,7 +139,8 @@ export default {
             "DUTS uses your location for package pickup/drop-off, nearby work, and to confirm courier arrival at pickup and delivery.",
           locationAlwaysPermission: false,
           locationAlwaysAndWhenInUsePermission: false,
-          motionUsagePermission: false,
+          motionUsagePermission:
+            "DUTS does not track your motion activity. This description is required because the included location component can access motion sensors.",
           isIosBackgroundLocationEnabled: false,
           isAndroidBackgroundLocationEnabled: false
         }
