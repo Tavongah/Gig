@@ -29,5 +29,7 @@ assert.ok(!config.includes("Allow DUTS to access your microphone"), "generic mic
 assert.ok(!config.includes("Allow DUTS to detect your current motion activity"), "generic motion purpose is absent");
 assert.ok(!config.includes("NSUserTrackingUsageDescription"), "tracking purpose is absent because tracking is unused");
 assert.ok(!config.includes("motionUsagePermission: false"), "motion purpose string is not stripped from the iOS build");
+assert.ok(config.includes("supportsTablet: false"), "iOS build targets iPhone only");
+assert.ok(!config.includes("supportsTablet: true"), "iPad support stays disabled");
 
 console.log(JSON.stringify({ ok: true }));

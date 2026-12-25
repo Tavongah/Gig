@@ -72,7 +72,7 @@ export default {
     },
     assetBundlePatterns: ["**/*"],
     ios: {
-      supportsTablet: true,
+      supportsTablet: false,
       bundleIdentifier: "com.gigflow.ios",
       usesAppleSignIn: true,
       icon: "./assets/icon.png",
