@@ -35,7 +35,7 @@ function requestLabel(task: BigieTaskDto): { title: string; note: string } {
     };
   }
   if (task.status === "COMPLETED") {
-    return { title: `Completed · ${title}`, note: `All done! 🎉 Thanks for using Bigie. ${BIGIE_AGREED_AMOUNT_COPY}` };
+    return { title: `Completed · ${title}`, note: `All done! Your delivery is complete. ${BIGIE_AGREED_AMOUNT_COPY}` };
   }
   if (task.status === "CANCELLED") {
     return { title: `Cancelled · ${title}`, note: "This request was cancelled before work started." };
@@ -46,7 +46,7 @@ function requestLabel(task: BigieTaskDto): { title: string; note: string } {
   if (task.status === "OPEN_FOR_OFFERS" && task.customerOfferCents != null && task.offerCount === 0) {
     return {
       title: `Confirmed · ${title}`,
-      note: `You are offering ${formatMoney(task.customerOfferCents)}. Approved Bigies can accept your price or make another offer.`
+      note: `You are offering ${formatMoney(task.customerOfferCents)}. Delivery people can accept your price or make another offer.`
     };
   }
   if (task.status === "OPEN_FOR_OFFERS" && task.offerCount > 0) {
@@ -110,7 +110,7 @@ export function BigieRequestsScreen({ navigation }: Props) {
           <EmptyState
             emoji="💬"
             title="No requests yet"
-            description="When you confirm a Bigie request, it shows up here. Drafts stay private."
+            description="When you confirm a delivery request, it shows up here. Drafts stay private."
             actionLabel="Request a delivery"
             onAction={() => navigation.navigate("BigieProductRequest")}
           />

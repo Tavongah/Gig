@@ -62,12 +62,12 @@ export type { BigieItemCategory, BigieParcelSize, BigieTransportMethod, BigieWei
 
 export const BIGIE_OPENING = "Request a delivery. Add the pickup, the delivery place, and what needs to move.";
 export const BIGIE_SUMMARY_INTRO =
-  "Here's your delivery request. You can change the proposed delivery price before you confirm. Approved Bigies can accept your price or make another offer.";
-export const BIGIE_CONFIRMED_COPY = "Your delivery request is ready. Approved Bigies can accept your price or make another offer.";
+  "Here's your delivery request. You can change the delivery fee before you confirm. Delivery people can accept your price or make another offer.";
+export const BIGIE_CONFIRMED_COPY = "Your delivery request is ready. Delivery people can accept your price or make another offer.";
 export const BIGIE_UNRECOGNIZED = "Please choose one of the options. I can't turn that into a request.";
 export const BIGIE_NEED_DETAIL = "Add a little more detail so a helper knows what to do.";
 export const BIGIE_OFFERS_WAITING_COPY = "Here are your offers. Choose the provider that works best for you.";
-export const BIGIE_PRICE_PROMPT = "What's your proposed delivery price? Bigies can accept it or offer another amount.";
+export const BIGIE_PRICE_PROMPT = "What's the delivery fee? Delivery people can accept it or offer another amount.";
 /** Shown when a new request uses a category Bigie no longer accepts. Historical rows are not rewritten. */
 export const BIGIE_DELIVERY_ONLY_COPY =
   "Bigie now accepts delivery requests only. Add a pickup location, a delivery location when the parcel needs one, and the parcel or item details. General tasks, errands, queues, and other requests are no longer available.";
@@ -83,7 +83,7 @@ export const BIGIE_OFFER_ACCEPTED_COPY = "You accepted this offer. The helper ha
 export const BIGIE_HELPER_SELECTED_COPY = "Your helper has been selected. They'll let you know when they start.";
 export const BIGIE_IN_PROGRESS_COPY = "Your helper is working on your request.";
 export const BIGIE_AWAITING_CONFIRM_COPY = "Your helper says the task is finished. Can you confirm?";
-export const BIGIE_COMPLETED_COPY = "All done! 🎉 Thanks for using Bigie.";
+export const BIGIE_COMPLETED_COPY = "All done! Your delivery is complete.";
 /** Shown while work is underway and no support-review row exists. */
 export const BIGIE_SUPPORT_REVIEW_COPY = "Work has started. This request is still open.";
 /** Shown only after a support-review row exists. */
@@ -193,11 +193,11 @@ export function bigiePackageCustodyNote(looksLikeGoods: boolean): string {
   return looksLikeGoods ? BIGIE_CUSTODY_UNKNOWN_GOODS_COPY : BIGIE_CUSTODY_NO_HANDOFF_RECORDED_COPY;
 }
 /** Current payment facts. Reuse these sentences instead of a vague "not a payment" line. */
-export const BIGIE_PILOT_PAY_DIRECT_COPY = "Local cash is paid directly to the Bigie.";
+export const BIGIE_PILOT_PAY_DIRECT_COPY = "Local cash is paid directly to the delivery person.";
 export const BIGIE_PILOT_DUTS_DOES_NOT_COLLECT_COPY =
   "DUTS collects EcoCash for local deliveries and card payments for international deliveries after you accept an offer.";
 export const BIGIE_PILOT_NO_PLATFORM_FEE_COPY =
-  "Commission is taken from the Bigie's earnings and is not added to the customer's price.";
+  "Commission is taken from the delivery person's earnings and is not added to the customer's price.";
 export const BIGIE_PILOT_ACCEPT_DOES_NOT_CHARGE_COPY =
   "Accepting an offer does not by itself charge a card, EcoCash, wallet, or other payment method.";
 export const BIGIE_PILOT_PAYMENT_DISCLOSURE = [
@@ -208,7 +208,7 @@ export const BIGIE_PILOT_PAYMENT_DISCLOSURE = [
 ].join(" ");
 /** Shorter line for an agreed amount. The four payment facts stay on the offer and the accept confirmation. */
 export const BIGIE_AGREED_AMOUNT_COPY =
-  "The agreed amount is the delivery price. Local cash is paid to the Bigie. EcoCash and international card payments are collected by DUTS. Commission comes from the Bigie's earnings.";
+  "The agreed amount is the delivery price. Local cash is paid to the delivery person. EcoCash and international card payments are collected by DUTS. Commission comes from the delivery person's earnings.";
 export const BIGIE_NO_BUILTIN_CHAT_COPY =
   "Bigie does not currently provide built-in customer-provider chat, so the number is only for the customer and the selected provider to coordinate directly during the active task.";
 export const BIGIE_PUBLIC_SUMMARY_PROMPT =
@@ -517,7 +517,7 @@ export const BIGIE_HANDOVER_ARRANGEMENTS = ["HOME", "MEETING_POINT"] as const;
 export type BigieHandoverArrangement = (typeof BIGIE_HANDOVER_ARRANGEMENTS)[number];
 
 export function isProductRequestKind(value: unknown): boolean {
-  return value === "PRODUCT_COLLECTION" || value === "CUSTOM_PRODUCT_REQUEST";
+  return value === "PRODUCT_COLLECTION" || value === "CUSTOM_PRODUCT_REQUEST" || value === "BUY_AND_DELIVER";
 }
 
 export const bigiePlaceSchema = z.object({

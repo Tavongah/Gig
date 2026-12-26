@@ -219,8 +219,8 @@ async function main() {
     await coverWithBicycle(prisma, LAT, LNG, "e2-privacy");
     await prisma.helperProfile.createMany({
       data: [
-        { userId: helperA.id, status: "APPROVED" },
-        { userId: helperB.id, status: "APPROVED" }
+        { userId: helperA.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") },
+        { userId: helperB.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") }
       ]
     });
     const approvedHelpers = await prisma.helperProfile.findMany({

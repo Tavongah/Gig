@@ -53,7 +53,7 @@ assert.ok(chat.includes("Request a delivery"));
 assert.ok(chat.includes('navigate("BigieRequests")'));
 assert.ok(account.includes('label="Request a delivery"'));
 assert.ok(account.includes('label="Request a product"'));
-assert.ok(account.includes("Describe a delivery for Bigies"));
+assert.ok(account.includes("Request a delivery and follow it here"));
 assert.ok(account.includes('navigate("BigieRequests")'));
 assert.equal(workerTabs.includes("BigieRequestCard"), false);
 assert.equal(courier.includes("BigieRequestCard"), false);

@@ -609,7 +609,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
           <DutsCard className="mb-3 gap-2 p-4">
             <Text className="text-base font-black text-ink">Pickup code {secrets.pickupPin}</Text>
             <Text className="text-base font-black text-ink">Delivery code {secrets.deliveryPin}</Text>
-            <Text className="text-sm leading-5 text-muted">Give the pickup code to your Bigie and the delivery code to the person receiving the parcel. These codes are shown once.</Text>
+            <Text className="text-sm leading-5 text-muted">Give the pickup code to your delivery person and the delivery code to the person receiving the parcel. These codes are shown once.</Text>
           </DutsCard>
         ) : null}
         {showSummary ? (

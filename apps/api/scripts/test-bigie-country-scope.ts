@@ -579,7 +579,7 @@ async function main() {
     assert.equal(lookedUp.status, 200, JSON.stringify(lookedUp.body));
     assert.equal(lookedUp.body?.bookingAvailable, false);
     assert.deepEqual(lookedUp.body?.trips, []);
-    assert.match(String(lookedUp.body?.message), /not available/i);
+    assert.match(String(lookedUp.body?.message), /confirm availability before any payment/i);
     check("disabled international routes cannot create a booking");
 
     const stranger = await call("/v1/admin/countries/QA", {
@@ -653,9 +653,10 @@ async function main() {
     assert.equal(route.status, 200, JSON.stringify(route.body));
     assert.equal((route.body?.route as Json).bookingAvailable, false);
     const reverse = await call("/v1/bigie/routes?origin=ZW&destination=US", { headers: customerHeader });
-    assert.equal(reverse.body?.activated, false);
+    assert.equal(reverse.body?.requestIntakeAvailable, true);
     assert.equal(reverse.body?.reverseActivated, true);
     assert.equal(reverse.body?.bookingAvailable, false);
+    assert.equal(reverse.body?.liveBookingEnabled, false);
     const sameWay = await call("/v1/admin/international-routes", {
       method: "PUT",
       headers: adminHeader,

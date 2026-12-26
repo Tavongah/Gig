@@ -173,7 +173,7 @@ async function main() {
     const stranger = await prisma.user.create({
       data: { email: emails[4]!, fullName: "Support Stranger", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
     });
-    const helperProfile = await prisma.helperProfile.create({ data: { userId: helper.id, status: "APPROVED" } });
+    const helperProfile = await prisma.helperProfile.create({ data: { userId: helper.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } });
 
     const customerHeader = authHeader(customer.id, ["CLIENT"]);
     const adminHeader = authHeader(admin.id, ["ADMIN"], "ADMIN");

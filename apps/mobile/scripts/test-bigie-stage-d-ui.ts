@@ -24,7 +24,7 @@ const jobs = read("screens/bigie/HelperJobsScreen.tsx");
 assert.ok(shared.includes('BIGIE_HELPER_SELECTED_COPY = "Your helper has been selected. They\'ll let you know when they start."'));
 assert.ok(shared.includes('BIGIE_IN_PROGRESS_COPY = "Your helper is working on your request."'));
 assert.ok(shared.includes('BIGIE_AWAITING_CONFIRM_COPY = "Your helper says the task is finished. Can you confirm?"'));
-assert.ok(shared.includes('BIGIE_COMPLETED_COPY = "All done! 🎉 Thanks for using Bigie."'));
+assert.ok(shared.includes('BIGIE_COMPLETED_COPY = "All done! Your delivery is complete."'));
 assert.ok(chat.includes("BIGIE_HELPER_SELECTED_COPY"));
 assert.ok(chat.includes("BIGIE_IN_PROGRESS_COPY"));
 assert.ok(chat.includes("BIGIE_AWAITING_CONFIRM_COPY"));

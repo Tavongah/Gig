@@ -26,7 +26,7 @@ export function DeliveryPriceOffer({ guidance, disabled = false, onConfirm }: Pr
     <View className="gap-3 rounded-3xl border border-border bg-white p-4">
       <Text className="text-base font-black text-ink">Delivery price</Text>
       <Text className="text-sm leading-5 text-muted">
-        {guidance?.note ?? "Enter the delivery fee you want to offer. Bigies can accept it or offer another amount."}
+        {guidance?.note ?? "Enter the delivery fee you want to offer. Delivery people can accept it or offer another amount."}
       </Text>
       {guidance?.reach === "CITY_TO_CITY" ? <Text className="text-sm font-semibold text-ink">City-to-city</Text> : null}
       {guidance?.reach === "LOCAL" ? <Text className="text-sm font-semibold text-ink">Local</Text> : null}
@@ -61,6 +61,7 @@ export function DeliveryPriceOffer({ guidance, disabled = false, onConfirm }: Pr
         editable={!disabled}
         keyboardType="decimal-pad"
         placeholder="Your price, for example 5.00"
+        placeholderTextColor={DUTS.placeholder}
         accessibilityLabel="Your delivery price"
         className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
       />

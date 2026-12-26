@@ -49,7 +49,7 @@ export function deliveryPriceGuidance(input: {
   localGuidanceCents?: number | null;
   cityGuidanceCents?: number | null;
 }): PriceGuidance {
-  const note = "Light, medium, and heavy are capacity limits, not a measured weight. Bigies can accept this amount or offer another one.";
+  const note = "Light, medium, and heavy are capacity limits, not a measured weight. Delivery people can accept this amount or offer another one.";
   const origin = point(input.pickup);
   const destination = point(input.destination);
   if (origin && destination && input.distance) {
@@ -107,7 +107,7 @@ export function deliveryPriceGuidance(input: {
     distanceKm: null,
     source: "unavailable",
     quantityApplied: false,
-    note: "A suggested price is not available for this journey yet. Enter the delivery fee you want to offer. Bigies can accept it or offer another amount."
+    note: "A suggested price is not available for this journey yet. Enter the delivery fee you want to offer. Delivery people can accept it or offer another amount."
   };
 }
 

@@ -18,12 +18,16 @@ assert.ok(offer.includes("Your delivery price"));
 assert.ok(offer.includes("Suggested range"));
 assert.equal(offer.includes("commission"), false);
 assert.equal(offer.includes("onConfirm(formatBigieUsd(choice.cents))"), false);
-assert.ok(chat.includes("DeliveryPriceOffer"));
+const fee = readFileSync(resolve(here, "../src/components/bigie/DeliveryFeeCard.tsx"), "utf8");
+assert.ok(chat.includes("DeliveryFeeCard"));
+assert.ok(fee.includes("Delivery fee"));
+assert.ok(fee.includes("Change price"));
+assert.equal(fee.includes("Offer this amount"), false);
 assert.ok(chat.includes("City-to-city"));
 assert.ok(card.includes("capacity limit, not a measured weight"));
 assert.ok(card.includes("City-to-city"));
 assert.equal(card.includes("Along my way"), false);
 assert.ok(shared.includes("capacity limits, not a weight from a scale"));
-assert.ok(shared.includes("What's your proposed delivery price?"));
+assert.ok(shared.includes("What's the delivery fee?"));
 
 console.log("PASS delivery price confirmation");

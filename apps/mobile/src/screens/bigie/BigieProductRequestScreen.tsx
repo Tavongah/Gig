@@ -1,14 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents, parseNewDeliveryUsdToCents } from "@gigflow/shared";
+import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents } from "@gigflow/shared";
+import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { AppButton } from "../../components/AppButton";
-import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
+import { DeliveryFeeCard } from "../../components/bigie/DeliveryFeeCard";
+import { DeliveryScheduleFields } from "../../components/bigie/DeliveryScheduleFields";
 import { DUTS } from "../../lib/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../lib/api";
+import { friendlyLocationError, getCurrentCoordinates } from "../../lib/location";
 import { SUPPORT_EMAIL } from "../../lib/support";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
+import type { GeoPointInput } from "@gigflow/shared";
 
 const COUNTRY_CHOICES: Array<{ code: string; name: string }> = [
   { code: "ZW", name: "Zimbabwe" },
@@ -40,33 +56,56 @@ type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST" | "BUY_AND_DELIVER";
 type PlaceKind = "HOME" | "MEETING_POINT";
 type SizeChoice = "UNSURE" | "SMALL" | "MEDIUM" | "LARGE";
 type Scope = "local" | "international";
+type Timing = "now" | "schedule";
+type AddressTarget = "pickup" | "delivery";
 
-const SIZE_CHOICES: Array<{ id: SizeChoice; label: string }> = [
-  { id: "UNSURE", label: "Not sure" },
-  { id: "SMALL", label: "Small, light" },
-  { id: "MEDIUM", label: "Medium" },
-  { id: "LARGE", label: "Large, heavy" }
+type PlaceDraft = {
+  area: string;
+  city: string;
+  detail: string;
+  kind: PlaceKind;
+  country: string;
+  search: string;
+  resolved: GeoPointInput | null;
+};
+
+const SIZE_CHOICES: Array<{ id: SizeChoice; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }> = [
+  { id: "SMALL", label: "Small", hint: "Fits in a backpack", icon: "cube-outline" },
+  { id: "MEDIUM", label: "Medium", hint: "Needs both hands", icon: "file-tray-outline" },
+  { id: "LARGE", label: "Large", hint: "Needs a car or more help", icon: "file-tray-stacked-outline" },
+  { id: "UNSURE", label: "Not sure", hint: "We'll match a suitable delivery person", icon: "help-circle-outline" }
 ];
+
+function emptyPlace(country: string): PlaceDraft {
+  return { area: "", city: "", detail: "", kind: "HOME", country, search: "", resolved: null };
+}
+
+function placeSummary(place: PlaceDraft): string {
+  const parts = [place.area.trim(), place.city.trim()].filter(Boolean);
+  if (place.detail.trim()) parts.push(place.detail.trim());
+  return parts.join(" · ");
+}
 
 export function BigieProductRequestScreen({ route, navigation }: Props) {
   const session = useSessionStore((state) => state.session);
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const draftKey = useRef(`delivery-${Date.now()}`);
   const requestedScope: Scope = route.params?.scope === "international" ? "international" : "local";
+  const [step, setStep] = useState<1 | 2>(1);
   const [scope, setScope] = useState<Scope>(requestedScope);
   const [kind, setKind] = useState<Kind>(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION");
   const [items, setItems] = useState(route.params?.q ?? "");
   const [quantity, setQuantity] = useState("1");
   const [note, setNote] = useState("");
-  const [pickupArea, setPickupArea] = useState("");
-  const [pickupCountry, setPickupCountry] = useState(requestedScope === "international" ? "" : "ZW");
-  const [pickupCity, setPickupCity] = useState("");
-  const [pickupDetail, setPickupDetail] = useState("");
-  const [pickupKind, setPickupKind] = useState<PlaceKind>("HOME");
-  const [dropArea, setDropArea] = useState("");
-  const [dropCountry, setDropCountry] = useState("ZW");
-  const [dropCity, setDropCity] = useState("");
-  const [dropDetail, setDropDetail] = useState("");
-  const [dropKind, setDropKind] = useState<PlaceKind>("HOME");
-  const [when, setWhen] = useState("As soon as possible");
+  const [showNote, setShowNote] = useState(false);
+  const [showWeight, setShowWeight] = useState(false);
+  const [pickup, setPickup] = useState<PlaceDraft>(emptyPlace("ZW"));
+  const [drop, setDrop] = useState<PlaceDraft>(emptyPlace("ZW"));
+  const [timing, setTiming] = useState<Timing>("now");
+  const [preferredDate, setPreferredDate] = useState("");
+  const [preferredClock, setPreferredClock] = useState("");
   const [sizeChoice, setSizeChoice] = useState<SizeChoice>("UNSURE");
   const [weightKg, setWeightKg] = useState("");
   const [declaredValue, setDeclaredValue] = useState("");
@@ -81,14 +120,13 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [corridorMessage, setCorridorMessage] = useState<string | null>(null);
   const [corridorOpen, setCorridorOpen] = useState(requestedScope !== "international");
   const [intakeOpen, setIntakeOpen] = useState(requestedScope !== "international");
-  const [preferredDate, setPreferredDate] = useState("");
-  const [showDetails, setShowDetails] = useState(Boolean(route.params?.q));
+  const [addressTarget, setAddressTarget] = useState<AddressTarget | null>(null);
 
   useEffect(() => {
     setScope(requestedScope);
     if (requestedScope === "local") {
-      setPickupCountry("ZW");
-      setDropCountry("ZW");
+      setPickup((current) => ({ ...current, country: "ZW" }));
+      setDrop((current) => ({ ...current, country: "ZW" }));
       setCorridorOpen(true);
       setIntakeOpen(true);
       setCorridorMessage(null);
@@ -102,22 +140,21 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }).catch(() => setBuyOpen(false));
   }, [session]);
 
-  const pickupCode = (scope === "local" ? "ZW" : pickupCountry).trim().toUpperCase();
-  const dropCode = (scope === "local" ? "ZW" : dropCountry).trim().toUpperCase();
+  const pickupCode = (scope === "local" ? "ZW" : pickup.country).trim().toUpperCase();
+  const dropCode = (scope === "local" ? "ZW" : drop.country).trim().toUpperCase();
   const international = scope === "international" || (pickupCode.length === 2 && dropCode.length === 2 && pickupCode !== dropCode);
-  const cityReach = classifyDeliveryReach(pickupCity, dropCity);
-  const reach = international ? "INTERNATIONAL" : cityReach;
+  const cityReach = classifyDeliveryReach(pickup.city, drop.city);
   const guidance = useMemo(
     () =>
       deliveryPriceGuidance({
         reach: international ? null : cityReach,
-        pickup: { lat: null, lng: null },
-        destination: { lat: null, lng: null },
+        pickup: { lat: pickup.resolved?.latitude ?? null, lng: pickup.resolved?.longitude ?? null },
+        destination: { lat: drop.resolved?.latitude ?? null, lng: drop.resolved?.longitude ?? null },
         distance: null,
         localGuidanceCents: 300,
         cityGuidanceCents: 800
       }),
-    [international, cityReach]
+    [international, cityReach, pickup.resolved, drop.resolved]
   );
 
   useEffect(() => {
@@ -141,7 +178,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           intake
             ? fulfilment
               ? null
-              : "This request will be saved as awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
+              : "This request will be saved as awaiting availability and confirmation. DUTS will not collect payment or assign a delivery person until the route is confirmed."
             : routeCheck.message?.trim() || "International delivery needs Zimbabwe at one end."
         );
       })
@@ -156,6 +193,30 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     };
   }, [session, scope, pickupCode, dropCode]);
 
+  function validateStep1(): string | null {
+    if (pickup.area.trim().length < 2 || pickup.city.trim().length < 2) return "Add the pickup location.";
+    if (drop.area.trim().length < 2 || drop.city.trim().length < 2) return "Add the delivery location.";
+    if (pickupCode.length !== 2 || dropCode.length !== 2) return "Choose the pickup country and the delivery country.";
+    if (scope === "international" && pickupCode === dropCode) {
+      return "International delivery needs two different countries, and one of them must be Zimbabwe.";
+    }
+    if (scope === "international" && session && !intakeOpen) {
+      return corridorMessage || "International delivery needs Zimbabwe at one end.";
+    }
+    if (buyBlocked) return "Purchasing is not open yet. Choose Collect and deliver, or contact DUTS.";
+    return null;
+  }
+
+  function goToStep2() {
+    const message = validateStep1();
+    if (message) {
+      setError(message);
+      return;
+    }
+    setError(null);
+    setStep(2);
+  }
+
   async function submit() {
     if (!session) {
       navigation.navigate("MainTabs", {
@@ -164,31 +225,30 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       });
       return;
     }
+    if (busy) return;
+    const step1 = validateStep1();
+    if (step1) {
+      setError(step1);
+      setStep(1);
+      return;
+    }
     const names = items.trim();
     const count = Math.max(1, Math.min(99, Number(quantity) || 1));
-    if (names.length < 2 || pickupArea.trim().length < 2 || pickupCity.trim().length < 2 || dropArea.trim().length < 2 || dropCity.trim().length < 2) {
-      setError("Add the items, the pickup place, and the delivery place.");
+    if (names.length < 2) {
+      setError("Add what you are sending.");
       return;
     }
     if (feeCents == null) {
       setError("Confirm the delivery fee before sending the request.");
       return;
     }
-    if (pickupCode.length !== 2 || dropCode.length !== 2) {
-      setError("Choose the pickup country and the delivery country.");
-      return;
-    }
-    if (scope === "international" && pickupCode === dropCode) {
-      setError("International delivery needs two different countries, and one of them must be Zimbabwe.");
-      return;
-    }
-    if (scope === "international" && !intakeOpen) {
-      setError(corridorMessage || "International delivery needs Zimbabwe at one end.");
+    if (timing === "schedule" && preferredDate.trim().length < 8) {
+      setError("Choose a delivery date.");
       return;
     }
     const estimatedProductAmountMinor = buyOpen && kind === "BUY_AND_DELIVER" ? parseBigieUsdToCents(productBudget) : null;
     if (buyOpen && kind === "BUY_AND_DELIVER" && (estimatedProductAmountMinor == null || estimatedProductAmountMinor < 1)) {
-      setError("Enter the estimated product amount in US dollars.");
+      setError("Enter the estimated purchase budget in US dollars.");
       return;
     }
     const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
@@ -199,11 +259,17 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const draft = await api.bigieCreateDraft(session.token, `delivery-${Date.now()}`);
+      const draft = await api.bigieCreateDraft(session.token, draftKey.current);
       const summary = `${count} x ${names}`.slice(0, 500);
       const kilos = Number(weightKg);
       const weightBand =
         sizeChoice === "SMALL" ? "LIGHT" : sizeChoice === "MEDIUM" ? "MEDIUM" : sizeChoice === "LARGE" ? "HEAVY" : Number.isFinite(kilos) && kilos > 0 ? (kilos <= 5 ? "LIGHT" : kilos <= 15 ? "MEDIUM" : "HEAVY") : null;
+      const when =
+        timing === "now"
+          ? "As soon as possible"
+          : preferredClock.trim()
+            ? `Scheduled · ${preferredDate.trim()} ${preferredClock.trim()}`
+            : `Scheduled · ${preferredDate.trim()}`;
       await api.bigiePatchTask(session.token, draft.task.id, {
         category: "PICKUP",
         handoff: true,
@@ -211,28 +277,28 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         description: summary.length >= 8 ? summary : `${summary} delivery`,
         publicDescription: summary,
         privateInstructions: note.trim() || null,
-        preferredTime: preferredDate.trim() ? `${when} · ${preferredDate.trim()}` : when,
+        preferredTime: when,
         recommendTransport: true,
         sizeDeclared: sizeChoice !== "UNSURE" || Boolean(weightBand),
         parcelSize: sizeChoice === "UNSURE" ? null : sizeChoice,
         weightBand,
         itemCategory: "OTHER",
         customerOfferCents: feeCents,
-        pickupArrangement: international ? "MEETING_POINT" : pickupKind,
-        deliveryArrangement: international ? "MEETING_POINT" : dropKind,
+        pickupArrangement: international ? "MEETING_POINT" : pickup.kind,
+        deliveryArrangement: international ? "MEETING_POINT" : drop.kind,
         ...(international ? { declaredValueCents, crossBorderAcknowledged: true } : {}),
         location: {
-          label: pickupArea.trim(),
-          area: pickupArea.trim(),
-          line: pickupDetail.trim() || null,
-          city: pickupCity.trim(),
+          label: pickup.area.trim(),
+          area: pickup.area.trim(),
+          line: pickup.detail.trim() || null,
+          city: pickup.city.trim(),
           country: pickupCode
         },
         destination: {
-          label: dropArea.trim(),
-          area: dropArea.trim(),
-          line: dropDetail.trim() || null,
-          city: dropCity.trim(),
+          label: drop.area.trim(),
+          area: drop.area.trim(),
+          line: drop.detail.trim() || null,
+          city: drop.city.trim(),
           country: dropCode
         }
       });
@@ -261,162 +327,241 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
   }
 
+  const shellStyle = {
+    width: "100%" as const,
+    maxWidth: wide ? 560 : undefined,
+    alignSelf: "center" as const
+  };
+
   if (done) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-        <Text className="text-2xl font-black text-ink">Request sent</Text>
-        <Text className="text-base leading-6 text-ink">
-          {done.awaiting
-            ? "This international request is awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
-            : "Bigies can accept your delivery fee or offer another amount. You choose before anyone is assigned."}
-        </Text>
-        {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
-        {done.deliveryPin ? <Text className="text-base text-ink">Delivery code {done.deliveryPin}</Text> : null}
-        {done.awaiting ? null : <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you accept a Bigie.</Text>}
-        <AppButton label="Track this delivery" onPress={() => navigation.navigate("BigieChat", { taskId: done.id })} />
-        <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
+        <View style={shellStyle} className="gap-3">
+          <Text className="text-2xl font-black text-ink">Request sent</Text>
+          <Text className="text-base leading-6 text-ink">
+            {done.awaiting
+              ? "This international request is awaiting availability and confirmation. DUTS will not collect payment or assign a delivery person until the route is confirmed."
+              : "Delivery people can accept your delivery fee or offer another amount. You choose before anyone is assigned."}
+          </Text>
+          {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
+          {done.deliveryPin ? <Text className="text-base text-ink">Delivery code {done.deliveryPin}</Text> : null}
+          {done.awaiting ? null : (
+            <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you confirm a delivery person.</Text>
+          )}
+          <AppButton label="Track delivery" onPress={() => navigation.navigate("BigieChat", { taskId: done.id })} />
+          <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
+        </View>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
-      <Text className="text-2xl font-black text-ink">Request a delivery</Text>
-      {!session ? (
-        <View className="gap-3 rounded-2xl border border-border bg-white p-4">
-          <Text className="text-base text-ink">You can explore this request now. Sign in to send it.</Text>
-          <AppButton
-            label="Sign in"
-            onPress={() =>
-              navigation.navigate("MainTabs", {
-                screen: "SignIn",
-                params: { screen: "Login", params: { customerOnly: true } }
-              })
-            }
-          />
-        </View>
-      ) : null}
-      <View className="flex-row gap-2">
-        {(["local", "international"] as const).map((key) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={key === "local" ? "Local" : "International"}
-            onPress={() => {
-              setScope(key);
-              if (key === "local") {
-                setPickupCountry("ZW");
-                setDropCountry("ZW");
-                setCorridorOpen(true);
-                setCorridorMessage(null);
-              } else {
-                setPickupCountry("");
-                setDropCountry("ZW");
-              }
-            }}
-            className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
-            style={{
-              backgroundColor: scope === key ? DUTS.purple : DUTS.card,
-              borderColor: scope === key ? DUTS.purple : DUTS.border
-            }}
-          >
-            <Text className="text-base font-bold" style={{ color: scope === key ? "#FFFFFF" : DUTS.ink }}>
-              {key === "local" ? "Local" : "International"}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      {scope === "local" ? (
-        <Text className="text-sm leading-5 text-muted">
-          {reach === "CITY_TO_CITY" ? "City-to-city delivery is part of Local." : "Local delivery in Zimbabwe, including city-to-city."}
-        </Text>
-      ) : (
-        <Text className="text-sm leading-5 text-muted">International delivery uses the same request. One country must be Zimbabwe.</Text>
-      )}
-
-      {scope === "international" ? (
-        <>
-          <CountryPick label="Pickup country" value={pickupCountry} onChange={setPickupCountry} />
-          <Field label="Pickup country code" value={pickupCountry} onChangeText={(value) => setPickupCountry(value.trim().toUpperCase())} placeholder="ZW" autoCapitalize="characters" />
-          <CountryPick label="Delivery country" value={dropCountry} onChange={setDropCountry} />
-          <Field label="Delivery country code" value={dropCountry} onChangeText={(value) => setDropCountry(value.trim().toUpperCase())} placeholder="GB" autoCapitalize="characters" />
-          {corridorMessage ? (
-            <View className="gap-2 rounded-2xl border border-border bg-white p-4">
-              <Text className="text-base text-ink">{corridorMessage}</Text>
-              {!intakeOpen ? (
-                <>
-                  <Text className="text-sm leading-5 text-muted">You can request a local delivery, or contact DUTS at {SUPPORT_EMAIL}.</Text>
-                  <AppButton label="Request a local delivery" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local" })} />
-                </>
-              ) : null}
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: DUTS.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 120, gap: 14 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={shellStyle} className="gap-3">
+          <Text className="text-sm font-bold" style={{ color: DUTS.purple }}>
+            Step {step} of 2
+          </Text>
+          {step === 2 ? <Text className="text-2xl font-black text-ink">Delivery details</Text> : null}
+          {!session ? (
+            <View className="gap-3 rounded-2xl border border-border bg-white p-4">
+              <Text className="text-base text-ink">You can explore this request now. Sign in to send it.</Text>
+              <AppButton
+                label="Sign in"
+                onPress={() =>
+                  navigation.navigate("MainTabs", {
+                    screen: "SignIn",
+                    params: { screen: "Login", params: { customerOnly: true } }
+                  })
+                }
+              />
             </View>
           ) : null}
-        </>
-      ) : null}
 
-      {scope === "local" || intakeOpen || !session ? (
-        <>
-          <Text className="text-base font-bold text-ink">Pickup location</Text>
-          {scope === "local" ? <Arrangement value={pickupKind} onChange={setPickupKind} /> : null}
-          <Field label="Pickup area" value={pickupArea} onChangeText={setPickupArea} placeholder="Avondale or a shopping centre" />
-          <Field label="Pickup city" value={pickupCity} onChangeText={setPickupCity} placeholder="Harare" />
-          <Field label="Pickup detail" value={pickupDetail} onChangeText={setPickupDetail} placeholder="Street or meeting point. Kept private." />
-
-          <Text className="text-base font-bold text-ink">Delivery location</Text>
-          {scope === "local" ? <Arrangement value={dropKind} onChange={setDropKind} /> : null}
-          <Field label="Delivery area" value={dropArea} onChangeText={setDropArea} placeholder="Belvedere or a bus station" />
-          <Field label="Delivery city" value={dropCity} onChangeText={setDropCity} placeholder="Harare" />
-          <Field label="Delivery detail" value={dropDetail} onChangeText={setDropDetail} placeholder="Street or meeting point. Kept private." />
-
-          <Field label="Description of items" value={items} onChangeText={(value) => { setItems(value); setShowDetails(true); }} placeholder="Parcel, groceries, or a product list" />
-
-          {showDetails || items.trim().length > 1 ? (
+          {step === 1 ? (
             <>
+              <View className="flex-row gap-2">
+                {(["local", "international"] as const).map((key) => (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityLabel={key === "local" ? "Local" : "International"}
+                    onPress={() => {
+                      setScope(key);
+                      if (key === "local") {
+                        setPickup((current) => ({ ...current, country: "ZW" }));
+                        setDrop((current) => ({ ...current, country: "ZW" }));
+                        setCorridorOpen(true);
+                        setCorridorMessage(null);
+                      } else {
+                        setPickup((current) => ({ ...current, country: current.country.trim() || "ZW" }));
+                      }
+                    }}
+                    className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
+                    style={{
+                      backgroundColor: scope === key ? DUTS.purple : DUTS.card,
+                      borderColor: scope === key ? DUTS.purple : DUTS.border
+                    }}
+                  >
+                    <Text className="text-base font-bold" style={{ color: scope === key ? "#FFFFFF" : DUTS.ink }}>
+                      {key === "local" ? "Local" : "International"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {scope === "local" ? (
+                <Text className="text-sm leading-5 text-muted">City-to-city delivery is part of Local.</Text>
+              ) : null}
+
+              {scope === "international" ? (
+                <>
+                  <CountryPick label="Pickup country" value={pickup.country} onChange={(country) => setPickup((current) => ({ ...current, country }))} />
+                  <Field label="Pickup country code" value={pickup.country} onChangeText={(value) => setPickup((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="ZW" autoCapitalize="characters" />
+                  <CountryPick label="Delivery country" value={drop.country} onChange={(country) => setDrop((current) => ({ ...current, country }))} />
+                  <Field label="Delivery country code" value={drop.country} onChangeText={(value) => setDrop((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="GB" autoCapitalize="characters" />
+                  {corridorMessage ? (
+                    <View className="gap-2 rounded-2xl border border-border bg-white p-4">
+                      <Text className="text-base text-ink">{corridorMessage}</Text>
+                      {!intakeOpen ? (
+                        <>
+                          <Text className="text-sm leading-5 text-muted">You can request a local delivery, or contact DUTS at {SUPPORT_EMAIL}.</Text>
+                          <AppButton label="Request a local delivery" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local" })} />
+                        </>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
+
+              {scope === "local" || intakeOpen || !session ? (
+                <>
+                  <AddressRow
+                    label="Pickup location"
+                    value={placeSummary(pickup)}
+                    onPress={() => setAddressTarget("pickup")}
+                  />
+                  <AddressRow
+                    label="Delivery location"
+                    value={placeSummary(drop)}
+                    onPress={() => setAddressTarget("delivery")}
+                  />
+
+                  <Text className="text-base font-bold text-ink">What do you need?</Text>
+                  <ServiceChoice
+                    icon="cube-outline"
+                    title="Collect and deliver"
+                    subtitle="Items are ready for pickup."
+                    selected={kind !== "BUY_AND_DELIVER" && !buyBlocked}
+                    onPress={() => {
+                      setKind(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION");
+                      setBuyBlocked(false);
+                    }}
+                  />
+                  <ServiceChoice
+                    icon="cart-outline"
+                    title="Buy and deliver"
+                    subtitle="Purchase something and deliver it to me."
+                    selected={buyOpen ? kind === "BUY_AND_DELIVER" : buyBlocked}
+                    onPress={() => {
+                      if (!buyOpen) {
+                        setBuyBlocked(true);
+                        return;
+                      }
+                      setKind("BUY_AND_DELIVER");
+                      setBuyBlocked(false);
+                    }}
+                  />
+                  {buyBlocked ? (
+                    <Text className="text-sm leading-5 text-ink">
+                      Purchasing is not open yet. Choose collection, or contact DUTS at {SUPPORT_EMAIL}.
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <View className="gap-2 rounded-2xl border border-border bg-white p-4">
+                <View className="flex-row items-start justify-between gap-3">
+                  <View className="min-w-0 flex-1 gap-1">
+                    <Text className="text-sm font-semibold text-muted">Pickup location</Text>
+                    <Text className="text-base text-ink">{placeSummary(pickup)}</Text>
+                    <Text className="mt-2 text-sm font-semibold text-muted">Delivery location</Text>
+                    <Text className="text-base text-ink">{placeSummary(drop)}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Edit" onPress={() => { setError(null); setStep(1); }} className="min-h-[44px] justify-center">
+                    <Text className="text-base font-bold" style={{ color: DUTS.purple }}>Edit</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <Field
+                label={kind === "BUY_AND_DELIVER" ? "What should we buy?" : "What are you sending?"}
+                value={items}
+                onChangeText={setItems}
+                placeholder="Two bags of groceries"
+              />
               <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />
-              <Text className="text-base font-bold text-ink">Size and weight</Text>
+
+              {kind === "BUY_AND_DELIVER" && buyOpen ? (
+                <Field label="Estimated purchase budget" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
+              ) : null}
+
+              <Text className="text-base font-bold text-ink">Package size</Text>
               <View className="flex-row flex-wrap gap-2">
                 {SIZE_CHOICES.map((option) => (
-                  <Pressable key={option.id} onPress={() => setSizeChoice(option.id)} className="rounded-full border px-3 py-2" style={{ borderColor: sizeChoice === option.id ? DUTS.purple : DUTS.border }}>
-                    <Text className="text-sm text-ink">{option.label}</Text>
+                  <Pressable
+                    key={option.id}
+                    onPress={() => setSizeChoice(option.id)}
+                    className="min-h-[72px] w-[48%] rounded-2xl border px-3 py-3"
+                    style={{ borderColor: sizeChoice === option.id ? DUTS.purple : DUTS.border, backgroundColor: sizeChoice === option.id ? "#F4EEFF" : "#FFFFFF" }}
+                  >
+                    <Ionicons name={option.icon} size={18} color={DUTS.purple} />
+                    <Text className="mt-1 text-sm font-bold text-ink">{option.label}</Text>
+                    <Text className="text-xs leading-4 text-muted">{option.hint}</Text>
                   </Pressable>
                 ))}
               </View>
-              <Field label="Weight in kilograms, if known" value={weightKg} onChangeText={setWeightKg} placeholder="Optional" />
-
-              <Text className="text-base font-bold text-ink">Should the Bigie buy the items?</Text>
-              <Choice label="Collect items that are ready" selected={kind !== "BUY_AND_DELIVER" && !buyBlocked} onPress={() => { setKind(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION"); setBuyBlocked(false); }} />
-              <Choice
-                label="Buy the items for me"
-                selected={buyOpen ? kind === "BUY_AND_DELIVER" : buyBlocked}
-                onPress={() => {
-                  if (!buyOpen) {
-                    setBuyBlocked(true);
-                    return;
-                  }
-                  setKind("BUY_AND_DELIVER");
-                  setBuyBlocked(false);
-                }}
-              />
-              {buyBlocked ? (
-                <Text className="text-sm leading-5 text-ink">
-                  Purchasing is not open yet. Choose collection, or contact DUTS at {SUPPORT_EMAIL}.
-                </Text>
-              ) : null}
-              {buyOpen && kind === "BUY_AND_DELIVER" ? (
-                <Field label="Estimated product amount" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
-              ) : null}
-
-              <Field label="Collection and delivery note" value={note} onChangeText={setNote} placeholder="Shared after you accept a Bigie" />
+              {showWeight ? (
+                <Field label="Weight in kilograms, if known" value={weightKg} onChangeText={setWeightKg} placeholder="Optional" />
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setShowWeight(true)} className="min-h-[44px] justify-center">
+                  <Text className="text-base font-bold" style={{ color: DUTS.purple }}>+ Add exact weight</Text>
+                </Pressable>
+              )}
 
               <Text className="text-base font-bold text-ink">Delivery timing</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {["As soon as possible", "Later today", "Tomorrow"].map((option) => (
-                  <Pressable key={option} onPress={() => setWhen(option)} className="rounded-full border px-3 py-2" style={{ borderColor: when === option ? DUTS.purple : DUTS.border }}>
-                    <Text className="text-sm text-ink">{option}</Text>
-                  </Pressable>
-                ))}
+              <View className="flex-row gap-2">
+                <Choice label="Now" selected={timing === "now"} onPress={() => setTiming("now")} />
+                <Choice label="Schedule" selected={timing === "schedule"} onPress={() => setTiming("schedule")} />
               </View>
-              <Field label="Preferred delivery date" value={preferredDate} onChangeText={setPreferredDate} placeholder="YYYY-MM-DD, optional" />
+              {timing === "schedule" ? (
+                <DeliveryScheduleFields
+                  dateValue={preferredDate}
+                  timeValue={preferredClock}
+                  onDateChange={setPreferredDate}
+                  onTimeChange={setPreferredClock}
+                />
+              ) : null}
+
+              {showNote ? (
+                <Field
+                  label="Delivery instructions"
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Shared with your delivery person after confirmation"
+                />
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setShowNote(true)} className="min-h-[44px] justify-center">
+                  <Text className="text-base font-bold" style={{ color: DUTS.purple }}>
+                    {kind === "BUY_AND_DELIVER" ? "+ Add purchase instructions" : "+ Add delivery instructions"}
+                  </Text>
+                </Pressable>
+              )}
 
               {international ? (
                 <>
@@ -431,34 +576,216 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                 </>
               ) : null}
 
-              <DeliveryPriceOffer
-                guidance={guidance}
-                disabled={busy}
-                onConfirm={(amount) => {
-                  const cents = parseNewDeliveryUsdToCents(amount);
-                  if (cents != null) setFeeCents(cents);
-                }}
-              />
-              <Text className="text-sm text-muted">Proposed delivery fee {feeCents == null ? "Confirm an amount" : `$${(feeCents / 100).toFixed(2)}`}</Text>
+              <DeliveryFeeCard guidance={guidance} disabled={busy} amountCents={feeCents} onChange={setFeeCents} />
             </>
-          ) : null}
+          )}
 
           {error ? <Text className="text-sm text-danger">{error}</Text> : null}
-          <AppButton
-            label={!session ? "Sign in to send request" : busy ? "Sending…" : "Send request"}
-            disabled={session ? busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen) : false}
-            onPress={() => void submit()}
+        </View>
+      </ScrollView>
+
+      <View className="border-t border-border bg-white px-5 py-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+        <View style={shellStyle}>
+          {step === 1 ? (
+            <AppButton
+              label="Continue"
+              disabled={scope === "international" && Boolean(session) && !intakeOpen}
+              onPress={goToStep2}
+            />
+          ) : (
+            <AppButton
+              label={!session ? "Sign in to send request" : busy ? "Sending…" : "Request delivery"}
+              disabled={session ? busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen) : false}
+              onPress={() => void submit()}
+            />
+          )}
+        </View>
+      </View>
+
+      <AddressSheet
+        visible={addressTarget != null}
+        title={addressTarget === "delivery" ? "Delivery location" : "Pickup location"}
+        token={session?.token}
+        value={addressTarget === "delivery" ? drop : pickup}
+        showArrangement={scope === "local"}
+        onClose={() => setAddressTarget(null)}
+        onSave={(next) => {
+          if (addressTarget === "delivery") setDrop(next);
+          else setPickup(next);
+          setAddressTarget(null);
+        }}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+function AddressSheet({
+  visible,
+  title,
+  token,
+  value,
+  showArrangement,
+  onClose,
+  onSave
+}: {
+  visible: boolean;
+  title: string;
+  token?: string;
+  value: PlaceDraft;
+  showArrangement: boolean;
+  onClose: () => void;
+  onSave: (value: PlaceDraft) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [draft, setDraft] = useState(value);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      setDraft(value);
+      setLocateError(null);
+    }
+  }, [visible, value]);
+
+  async function useCurrentLocation() {
+    setLocating(true);
+    setLocateError(null);
+    try {
+      const coords = await getCurrentCoordinates();
+      try {
+        const result = await api.reverseGeocode(coords.latitude, coords.longitude, token);
+        const location = result.location;
+        setDraft((current) => ({
+          ...current,
+          resolved: location,
+          search: location.formattedAddress || current.search,
+          area: location.addressLine1 || location.formattedAddress || current.area || "Current location",
+          city: location.city || current.city,
+          detail: current.detail
+        }));
+      } catch {
+        setDraft((current) => ({
+          ...current,
+          area: current.area || "Current location",
+          detail: current.detail || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`
+        }));
+      }
+    } catch (error) {
+      setLocateError(friendlyLocationError(error));
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: DUTS.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 40), gap: 12 }} keyboardShouldPersistTaps="handled">
+          <Text className="text-2xl font-black text-ink">{title}</Text>
+          <AddressAutocomplete
+            token={token}
+            label="Search address"
+            value={draft.search}
+            onChangeText={(search) => setDraft((current) => ({ ...current, search }))}
+            selectedLocation={draft.resolved}
+            onLocationResolved={(resolved) =>
+              setDraft((current) => ({
+                ...current,
+                resolved,
+                search: resolved.formattedAddress || current.search,
+                area: current.area || resolved.addressLine1 || resolved.formattedAddress || current.area,
+                city: current.city || resolved.city || current.city
+              }))
+            }
+            onLocationCleared={() => setDraft((current) => ({ ...current, resolved: null }))}
           />
-        </>
-      ) : null}
-    </ScrollView>
+          <AppButton label={locating ? "Finding location…" : "Use current location"} variant="secondary" disabled={locating} onPress={() => void useCurrentLocation()} />
+          {locateError ? <Text className="text-sm text-danger">{locateError}</Text> : null}
+          {showArrangement ? <Arrangement value={draft.kind} onChange={(kind) => setDraft((current) => ({ ...current, kind }))} /> : null}
+          <Field label="Area" value={draft.area} onChangeText={(area) => setDraft((current) => ({ ...current, area }))} placeholder="Avondale or a shopping centre" />
+          <Field label="City" value={draft.city} onChangeText={(city) => setDraft((current) => ({ ...current, city }))} placeholder="Harare" />
+          <Field
+            label="Landmark or directions"
+            value={draft.detail}
+            onChangeText={(detail) => setDraft((current) => ({ ...current, detail }))}
+            placeholder="Street or meeting point. Kept private."
+          />
+          <AppButton
+            label="Save location"
+            onPress={() => {
+              if (draft.area.trim().length < 2 || draft.city.trim().length < 2) {
+                setLocateError("Add the area and city. A map match is not required.");
+                return;
+              }
+              onSave(draft);
+            }}
+          />
+          <AppButton label="Cancel" variant="secondary" onPress={onClose} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function AddressRow({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="min-h-[64px] flex-row items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3"
+    >
+      <Ionicons name="location-outline" size={20} color={DUTS.purple} />
+      <View className="min-w-0 flex-1">
+        <Text className="text-sm font-semibold text-muted">{label}</Text>
+        <Text className="text-base text-ink">{value || "Add address"}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={DUTS.muted} />
+    </Pressable>
+  );
+}
+
+function ServiceChoice({
+  icon,
+  title,
+  subtitle,
+  selected,
+  onPress
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      className="min-h-[72px] flex-row items-center gap-3 rounded-2xl border px-4 py-3"
+      style={{ borderColor: selected ? DUTS.purple : DUTS.border, backgroundColor: selected ? "#F4EEFF" : "#FFFFFF" }}
+    >
+      <Ionicons name={icon} size={22} color={DUTS.purple} />
+      <View className="min-w-0 flex-1">
+        <Text className="text-base font-bold text-ink">{title}</Text>
+        <Text className="text-sm text-muted">{subtitle}</Text>
+      </View>
+    </Pressable>
   );
 }
 
 function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }} className="rounded-2xl border px-4 py-3" style={{ borderColor: selected ? DUTS.purple : DUTS.border }}>
-      <Text className="text-base font-semibold text-ink">{label}</Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border px-4 py-3"
+      style={{ borderColor: selected ? DUTS.purple : DUTS.border, backgroundColor: selected ? DUTS.purple : DUTS.card }}
+    >
+      <Text className="text-base font-semibold" style={{ color: selected ? "#FFFFFF" : DUTS.ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -516,9 +843,11 @@ function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
+        placeholderTextColor={DUTS.placeholder}
         autoCapitalize={autoCapitalize}
         className="rounded-2xl border border-border bg-white px-4 py-3 text-base text-ink"
       />
     </View>
   );
 }
+

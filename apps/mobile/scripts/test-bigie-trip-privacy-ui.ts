@@ -26,7 +26,8 @@ assert.equal(chat.includes("My Trips"), false);
 assert.equal(chat.includes("Find a Trip"), false);
 assert.equal(home.includes("BigieTrips"), false);
 assert.equal(header.includes("BigieTrips"), false);
-assert.ok(request.includes("Request a delivery"));
+assert.ok(request.includes("Step {step} of 2"));
+assert.ok(request.includes("Pickup location"));
 assert.ok(routes.includes('res.status(404).json({ error: "Trip not found.", code: "NOT_FOUND" })'));
 assert.equal(routes.includes("searchTrips("), false);
 

@@ -9,6 +9,7 @@ import "./local-regression-isolate.js";
 import { assertLocalRegressionDatabase } from "./local-regression-guard.js";
 import "./local-regression-guard-autorun.js";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
@@ -22,6 +23,11 @@ import {
   createBigieConversation,
   detectBigieRefusal
 } from "@gigflow/shared";
+
+if (!process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY) {
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  process.env.BIGIE_DOCUMENT_ENCRYPTION_KEY_VERSION = "test";
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(here, "../.env") });
@@ -198,9 +204,9 @@ async function main() {
       data: { email: emails[7]!, fullName: "Stage F Outsider", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE" }
     });
 
-    const helperProfile = await prisma.helperProfile.create({ data: { userId: helper.id, status: "APPROVED" } });
-    const walkerProfile = await prisma.helperProfile.create({ data: { userId: walker.id, status: "APPROVED" } });
-    const selfProfile = await prisma.helperProfile.create({ data: { userId: selfAdmin.id, status: "APPROVED" } });
+    const helperProfile = await prisma.helperProfile.create({ data: { userId: helper.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } });
+    const walkerProfile = await prisma.helperProfile.create({ data: { userId: walker.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } });
+    const selfProfile = await prisma.helperProfile.create({ data: { userId: selfAdmin.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } });
     process.env.BIGIE_PILOT_USER_IDS = [customer.id, helper.id, walker.id, selfAdmin.id].join(",");
 
     const customerHeader = authHeader(customer.id, ["CLIENT"]);

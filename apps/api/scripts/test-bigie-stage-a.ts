@@ -211,11 +211,13 @@ check("stage A source stays isolated", () => {
   const service = readFileSync(resolve(here, "../src/modules/bigie/bigie.service.ts"), "utf8");
   const routes = readFileSync(resolve(here, "../src/modules/bigie/bigie.routes.ts"), "utf8");
   const schema = readFileSync(resolve(here, "../prisma/schema.prisma"), "utf8");
-  const confirmFn = service.slice(service.indexOf("export async function confirmBigieTask"));
+  const confirmStart = service.indexOf("export async function confirmBigieTask");
+  const confirmEnd = service.indexOf("export async function listOwnBigieTasks");
+  const confirmFn = service.slice(confirmStart, confirmEnd);
   assert.ok(confirmFn.includes("$transaction"));
   assert.ok(confirmFn.includes('"OPEN_FOR_OFFERS"'));
   for (const later of ["OFFER_ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_CONFIRMATION", "COMPLETED", "CANCELLED"]) {
-    assert.equal(service.includes(later), false, later);
+    assert.equal(confirmFn.includes(later), false, later);
   }
   for (const banned of ["prisma.gig", "commerceOrder", "commercePayment", "whatsApp", "WhatsApp", "WorkerProfile", "HelperProfile"]) {
     assert.equal(service.includes(banned), false, banned);
@@ -224,8 +226,10 @@ check("stage A source stays isolated", () => {
   assert.ok(routes.includes('"/tasks/:id/confirm"'));
   assert.equal(routes.includes("WORKER"), false);
   const model = schema.slice(schema.indexOf("model BigieTask {"), schema.indexOf("model BigieTranscriptEntry"));
-  assert.equal(/Gig\b|Payment|CommerceOrder|WhatsApp/i.test(model), false);
+  assert.equal(/\bGig\b|WhatsApp/i.test(model), false);
+  assert.equal(/(^|\s)Payment\??(\s|$)/m.test(model), false);
   assert.equal(model.includes("confirmedPriceCents"), true);
+  assert.equal(model.includes("commerceOrderId"), true);
   const bigieTaskModel = schema.slice(schema.indexOf("model BigieTask {"), schema.indexOf("model BigieTranscriptEntry"));
   assert.equal(bigieTaskModel.includes("HelperProfile"), false);
   const offerModel = schema.slice(schema.indexOf("model BigieOffer {"), schema.indexOf("enum HelperStatus"));

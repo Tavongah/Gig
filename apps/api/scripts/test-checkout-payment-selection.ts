@@ -1,6 +1,6 @@
 /**
  * Regression: order review must NOT show premature cash / duplicate confirm instructions.
- * CONFIRM must open a separate payment-selection message without selecting CASH.
+ * CONFIRM must require delivery-fee confirmation, then open payment selection without selecting CASH.
  *
  * Run: npm run test:checkout-payment-selection -w @gigflow/api
  */
@@ -156,16 +156,13 @@ async function main() {
   });
   const merchantMsgsBefore = mock.sent.filter((m) => m.to === merchant.whatsappPhone).length;
 
-  console.log("2) CONFIRM (1) → separate payment selection; CASH not selected…");
+  console.log("2) CONFIRM (1) → delivery fee confirmation, then payment selection; CASH not selected…");
   mock.clear();
   await send("1");
   const afterConfirm = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body);
-  const paymentMsg = afterConfirm.find((b) => /choose payment/i.test(b));
-  assert(paymentMsg, "payment selection message");
-  assert(/1\.\s*ecocash usd/i.test(paymentMsg!), "ecocash option");
-  assert(/2\.\s*cash on delivery/i.test(paymentMsg!), "cash option");
-  assert(!/onemoney/i.test(paymentMsg!), "onemoney hidden");
-  assert(!/payment:\s*cash on delivery/i.test(paymentMsg!), "still no premature cash line");
+  const feePrompt = afterConfirm.find((b) => /confirm the delivery fee/i.test(b));
+  assert(feePrompt, "delivery fee confirmation required after CONFIRM");
+  assert(!/choose payment/i.test(afterConfirm.join("\n")), "CONFIRM does not skip fee confirmation");
 
   const orders = await prisma.commerceOrder.findMany({
     where: { customerWhatsAppPhone: customerPhone },
@@ -182,6 +179,20 @@ async function main() {
     "no merchant notify on CONFIRM"
   );
   void merchantMsgsBefore;
+
+  mock.clear();
+  await send("1");
+  const afterFee = mock.sent.filter((m) => m.to === customerPhone).map((m) => m.body);
+  const paymentMsg = afterFee.find((b) => /choose payment/i.test(b));
+  assert(paymentMsg, "payment selection message");
+  assert(/1\.\s*ecocash usd/i.test(paymentMsg!), "ecocash option");
+  assert(/2\.\s*cash on delivery/i.test(paymentMsg!), "cash option");
+  assert(!/onemoney/i.test(paymentMsg!), "onemoney hidden");
+  assert(!/payment:\s*cash on delivery/i.test(paymentMsg!), "still no premature cash line");
+  assert(
+    (await prisma.commerceOrder.count({ where: { customerWhatsAppPhone: customerPhone } })) === 0,
+    "fee confirmation alone must not create order/select CASH"
+  );
 
   console.log("3) CHANGE returns to cart; CANCEL cancels; EcoCash asks phone…");
   // Fresh customer for CHANGE (must be on order-review, not payment)
@@ -233,6 +244,7 @@ async function main() {
   });
   await sendAs(phoneEco, "I want milk");
   await sendAs(phoneEco, "1"); // confirm
+  await sendAs(phoneEco, "1"); // accept suggested delivery fee
   mock.clear();
   await sendAs(phoneEco, "1"); // EcoCash
   assert(
@@ -262,12 +274,17 @@ async function main() {
   await sendAs(phoneWordConfirm, "Confirm");
   const afterWordConfirm = mock.sent.filter((m) => m.to === phoneWordConfirm).map((m) => m.body);
   const joinedConfirm = afterWordConfirm.join("\n");
-  assert(/choose payment/i.test(joinedConfirm), "Confirm opens payment selection");
-  assert(/ecocash usd/i.test(joinedConfirm), "has EcoCash");
-  assert(/cash on delivery/i.test(joinedConfirm), "has Cash on delivery");
-  assert(!/onemoney/i.test(joinedConfirm), "OneMoney hidden");
+  assert(/confirm the delivery fee/i.test(joinedConfirm), "Confirm asks for the delivery fee first");
+  assert(!/choose payment/i.test(joinedConfirm), "Confirm does not skip fee confirmation");
   assert(!/not available right now:\s*confirm/i.test(joinedConfirm), "Confirm is not a product");
   assert(!/couldn'?t find one nearby shop/i.test(joinedConfirm), "no shop-missing for Confirm");
+  mock.clear();
+  await sendAs(phoneWordConfirm, "1");
+  const afterWordFee = mock.sent.filter((m) => m.to === phoneWordConfirm).map((m) => m.body).join("\n");
+  assert(/choose payment/i.test(afterWordFee), "fee confirmation opens payment selection");
+  assert(/ecocash usd/i.test(afterWordFee), "has EcoCash");
+  assert(/cash on delivery/i.test(afterWordFee), "has Cash on delivery");
+  assert(!/onemoney/i.test(afterWordFee), "OneMoney hidden");
   assert(
     (await prisma.commercePaymentAttempt.count({
       where: { commerceOrder: { customerWhatsAppPhone: phoneWordConfirm } }

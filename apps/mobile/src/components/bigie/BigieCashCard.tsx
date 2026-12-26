@@ -51,7 +51,7 @@ export function BigieCashCard({
   ecoCashStatus?: string | null;
 }) {
   const declared = role === "customer" ? cash?.customerDeclared : cash?.bigieConfirmed;
-  const waiting = role === "customer" ? "I paid the Bigie in cash" : "I received the cash";
+  const waiting = role === "customer" ? "I paid the delivery person in cash" : "I received the cash";
   return (
     <DutsCard className="mb-3 gap-3 p-4">
       <Text className="text-xs font-bold uppercase tracking-wider" style={{ color: DUTS.purple }}>
@@ -59,11 +59,11 @@ export function BigieCashCard({
       </Text>
       <Text className="text-lg font-black text-ink">Agreed delivery fee {formatMoney(agreedServiceMinor)}</Text>
       <Text className="text-sm leading-6 text-muted">
-        Pay this amount in cash to the assigned Bigie. DUTS does not receive or hold this cash.
+        Pay this amount in cash to the assigned delivery person. DUTS does not receive or hold this cash.
       </Text>
       <View className="gap-1">
         <Text className="text-sm text-ink">Payment method: Cash</Text>
-        <Text className="text-sm text-ink">Paid to: {cash?.recipientLabel ?? "The assigned Bigie"}</Text>
+        <Text className="text-sm text-ink">Paid to: {!cash?.recipientLabel || cash.recipientLabel === "The assigned Bigie" ? "The assigned delivery person" : cash.recipientLabel}</Text>
         <Text className="text-sm leading-6 text-ink">{cash?.statusLabel ?? "Waiting for both of you to confirm the cash."}</Text>
       </View>
       {cash?.disputeOpen ? (

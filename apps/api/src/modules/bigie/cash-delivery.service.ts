@@ -11,9 +11,9 @@ const RECIPIENT = "ASSIGNED_BIGIE";
 
 const STATUS_LABEL: Record<string, string> = {
   AWAITING: "Waiting for both of you to confirm the cash.",
-  CUSTOMER_DECLARED: "The customer says they paid the Bigie. The Bigie has not confirmed yet.",
-  BIGIE_DECLARED: "The Bigie says they received the cash. The customer has not confirmed yet.",
-  CONFIRMED: "Both of you confirmed. The Bigie received the cash. DUTS did not.",
+  CUSTOMER_DECLARED: "The customer says they paid the delivery person. The delivery person has not confirmed yet.",
+  BIGIE_DECLARED: "The delivery person says they received the cash. The customer has not confirmed yet.",
+  CONFIRMED: "Both of you confirmed. The delivery person received the cash. DUTS did not.",
   DISPUTED: "This cash payment is disputed. The delivery record is unchanged."
 };
 
@@ -48,7 +48,7 @@ function presentReceipt(
     paymentMethod: METHOD,
     paymentMethodLabel: "Cash",
     cashRecipient: RECIPIENT,
-    recipientLabel: "The assigned Bigie",
+    recipientLabel: "The assigned delivery person",
     dutsReceivedMinor: 0,
     receivedByDuts: false,
     status: row.status,
@@ -98,7 +98,7 @@ async function loadEligible(tx: Db, taskId: string) {
     throw new AppError("Cash confirmation is only for an agreed Send and Deliver fee.", 409, "CASH_NOT_AVAILABLE");
   }
   if (!task.acceptedHelperId || task.status === "CANCELLED" || task.status === "DRAFT" || task.status === "OPEN_FOR_OFFERS") {
-    throw new AppError("Agree a delivery price with a Bigie before confirming cash.", 409, "CASH_NOT_READY");
+    throw new AppError("Agree a delivery price with a delivery person before confirming cash.", 409, "CASH_NOT_READY");
   }
   if (await deliveryFeePaidElectronically(taskId)) {
     throw new AppError("This delivery fee was already paid electronically. Do not collect it in cash.", 409, "ELECTRONIC_FEE_ALREADY_PAID");
@@ -197,7 +197,7 @@ export async function readCashForActor(actorId: string, taskId: string) {
         paymentMethod: METHOD,
         paymentMethodLabel: "Cash",
         cashRecipient: RECIPIENT,
-        recipientLabel: "The assigned Bigie",
+        recipientLabel: "The assigned delivery person",
         dutsReceivedMinor: 0,
         receivedByDuts: false,
         status: "AWAITING",

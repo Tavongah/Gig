@@ -167,8 +167,8 @@ async function main() {
     });
     await prisma.helperProfile.createMany({
       data: [
-        { userId: helperA.id, status: "APPROVED" },
-        { userId: helperB.id, status: "APPROVED" },
+        { userId: helperA.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") },
+        { userId: helperB.id, status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") },
         { userId: pending.id, status: "PENDING" },
         { userId: rejected.id, status: "REJECTED" },
         { userId: suspended.id, status: "SUSPENDED" }

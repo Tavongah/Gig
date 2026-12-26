@@ -12,12 +12,12 @@ const read = (rel: string) => readFileSync(join(mobile, rel), "utf8");
 const shared = readFileSync(join(root, "..", "..", "packages", "shared", "src", "bigie.ts"), "utf8");
 const sharedIndex = readFileSync(join(root, "..", "..", "packages", "shared", "src", "index.ts"), "utf8");
 
-const payDirect = "Local cash is paid directly to the Bigie.";
+const payDirect = "Local cash is paid directly to the delivery person.";
 const doesNotCollect = "DUTS collects EcoCash for local deliveries and card payments for international deliveries after you accept an offer.";
-const noFee = "Commission is taken from the Bigie's earnings and is not added to the customer's price.";
+const noFee = "Commission is taken from the delivery person's earnings and is not added to the customer's price.";
 const acceptDoesNotCharge = "Accepting an offer does not by itself charge a card, EcoCash, wallet, or other payment method.";
 const agreed =
-  "The agreed amount is the delivery price. Local cash is paid to the Bigie. EcoCash and international card payments are collected by DUTS. Commission comes from the Bigie's earnings.";
+  "The agreed amount is the delivery price. Local cash is paid to the delivery person. EcoCash and international card payments are collected by DUTS. Commission comes from the delivery person's earnings.";
 
 for (const sentence of [payDirect, doesNotCollect, noFee, acceptDoesNotCharge, agreed]) {
   assert.ok(shared.includes(sentence), sentence);
@@ -69,7 +69,7 @@ assert.ok(accepted.includes('task.status === "COMPLETED"'));
 assert.ok(requests.includes("BIGIE_AGREED_AMOUNT_COPY"));
 assert.ok(requests.includes("The helper has not started."));
 assert.ok(requests.includes("Your helper says the task is finished. Can you confirm?"));
-assert.ok(requests.includes("All done! 🎉 Thanks for using Bigie."));
+assert.ok(requests.includes("All done! Your delivery is complete."));
 
 function hasPaymentReceiptWording(source: string): boolean {
   return /payment receipt|downloadable receipt|share receipt|email a receipt/i.test(source);

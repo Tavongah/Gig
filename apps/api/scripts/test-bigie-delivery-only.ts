@@ -136,7 +136,7 @@ async function main() {
         roles: ["WORKER"],
         defaultRole: "WORKER",
         accountStatus: "ACTIVE",
-        helperProfile: { create: { status: "APPROVED" } },
+        helperProfile: { create: { status: "APPROVED", identityVerifiedAt: new Date(), dateOfBirth: new Date("1990-01-01") } },
         workerProfile: {
           create: {
             bio: "delivery only cover",

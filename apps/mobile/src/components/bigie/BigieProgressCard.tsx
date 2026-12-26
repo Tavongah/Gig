@@ -72,7 +72,7 @@ export function BigieProgressCard({
         </Text>
       ) : null}
       {task.serviceability === "MANUAL" ? (
-        <Text className="text-sm leading-5 text-muted">A Bigie confirms they can cover both places before taking this delivery.</Text>
+        <Text className="text-sm leading-5 text-muted">A delivery person confirms they can cover both places before taking this delivery.</Text>
       ) : null}
       {task.pickupConfirmedAt ? <Text className="text-sm leading-5 text-muted">Pickup confirmed</Text> : null}
       {task.deliveryConfirmedAt ? <Text className="text-sm leading-5 text-muted">Delivery confirmed</Text> : null}

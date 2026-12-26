@@ -23,7 +23,7 @@ export function PrivacyPolicyScreen() {
             with Apple or another configured social sign-in, we receive the identifier and email those services provide.
             We store a profile photo only if you upload one. Marketplace and delivery details include shop orders, cart
             contents, addresses you enter, pickup and drop-off locations, delivery status, messages, and the price you
-            agree with a Bigie. When a delivery is paid in cash, we record that you and the assigned Bigie confirmed the
+            agree with a delivery person. When a delivery is paid in cash, we record that you and the assigned delivery person confirmed the
             amount. DUTS does not receive that cash. Card payments are processed by Stripe. DUTS does not store full card
             numbers. A phone verification code is not included in production responses. If you use WhatsApp to shop, we
             store the phone number and the order conversation needed to complete that request. Identity documents
