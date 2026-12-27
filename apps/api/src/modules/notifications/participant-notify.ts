@@ -12,6 +12,10 @@ import {
   NOTIFICATION_DOCUMENT_CHECK_COPY,
   NOTIFICATION_APPLICATION_APPROVED_COPY,
   NOTIFICATION_APPLICATION_CORRECTIONS_COPY,
+  NOTIFICATION_APPLICATION_REJECTED_COPY,
+  NOTIFICATION_APPLICATION_SUSPENDED_COPY,
+  NOTIFICATION_APPLICATION_REVOKED_COPY,
+  NOTIFICATION_INTERNATIONAL_ELIGIBLE_COPY,
   NOTIFICATION_COUNTEROFFER_COPY,
   NOTIFICATION_DELIVERY_STATUS_COPY,
   NOTIFICATION_OFFER_ACCEPTED_COPY,
@@ -190,16 +194,27 @@ export async function noticeOrderStatus(
 
 export async function noticeHelperDecision(
   db: DbClient,
-  input: { helperUserId: string; profileId: string; decision: "approved" | "corrections" }
+  input: {
+    helperUserId: string;
+    profileId: string;
+    decision: "approved" | "corrections" | "rejected" | "suspended" | "revoked" | "international";
+  }
 ) {
-  const approved = input.decision === "approved";
+  const copy = {
+    approved: { type: "BIGIE_APPLICATION_APPROVED", title: "Application approved", body: NOTIFICATION_APPLICATION_APPROVED_COPY },
+    corrections: { type: "BIGIE_APPLICATION_CORRECTIONS", title: "Corrections needed", body: NOTIFICATION_APPLICATION_CORRECTIONS_COPY },
+    rejected: { type: "BIGIE_APPLICATION_REJECTED", title: "Application not approved", body: NOTIFICATION_APPLICATION_REJECTED_COPY },
+    suspended: { type: "BIGIE_APPLICATION_SUSPENDED", title: "Helper profile suspended", body: NOTIFICATION_APPLICATION_SUSPENDED_COPY },
+    revoked: { type: "BIGIE_APPLICATION_REVOKED", title: "Verification revoked", body: NOTIFICATION_APPLICATION_REVOKED_COPY },
+    international: { type: "BIGIE_INTERNATIONAL_ELIGIBLE", title: "International trips approved", body: NOTIFICATION_INTERNATIONAL_ELIGIBLE_COPY }
+  }[input.decision];
   return enqueueOutboxEvent(
     {
-      eventKey: `bigie.helper.${input.profileId}.${input.decision}`,
-      type: approved ? "BIGIE_APPLICATION_APPROVED" : "BIGIE_APPLICATION_CORRECTIONS",
+      eventKey: `bigie.helper.${input.profileId}.${input.decision}.${Date.now()}`,
+      type: copy.type,
       recipientUserId: input.helperUserId,
-      title: approved ? "Application approved" : "Corrections needed",
-      body: approved ? NOTIFICATION_APPLICATION_APPROVED_COPY : NOTIFICATION_APPLICATION_CORRECTIONS_COPY,
+      title: copy.title,
+      body: copy.body,
       screen: "HelperApply"
     },
     db

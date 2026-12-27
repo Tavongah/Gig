@@ -108,9 +108,9 @@ export const BIGIE_PROVIDER_PROBLEM_COPY =
   "Tell DUTS if the customer is unavailable, pickup is wrong, goods differ, the place is unsafe, you cannot access the drop-off, goods are missing or damaged, you cannot complete the work, or custody is uncertain. This is not an emergency service.";
 export const BIGIE_HANDOVER_NO_RECIPIENT_PIN_COPY =
   "Secure recipient-specific confirmation is not implemented. Customer receipt confirmation does not prove a third-party recipient's identity. Helper finish is not handover.";
-export const BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION = "identity-us-transfer-v1";
+export const BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION = "identity-us-transfer-v2";
 export const BIGIE_IDENTITY_PRIVACY_NOTICE =
-  "DUTS collects your legal name, date of birth, identification photograph, and a profile photograph so an authorized administrator can confirm that you are at least 18 and are the person on the document, and to reduce impersonation and fraud. The files are encrypted, scanned for malware, and stored in a private DigitalOcean Spaces bucket in the United States, with a separate private backup bucket, separate from marketplace images. Access is limited to the verification review and is recorded. Other customers, shops, and Bigies do not receive the document. The operating retention period is 365 days from upload, after which the encrypted file is deleted from primary and backup storage. That period is an operating rule. You may decline this transfer. If you decline, DUTS cannot complete identity verification or approve delivery work. DUTS does not use facial recognition or a paid identity service. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification. Privacy requests go to info@duts.tech.";
+  "DUTS collects your legal name, date of birth, country of residence, identification type, issuing country, document expiry, identification photographs, and a clear selfie so an authorized administrator can manually confirm that you are at least 18 and are the person on the document, and to reduce impersonation and fraud. International delivery also requires a valid passport. The files are encrypted, scanned for malware, and stored in a private DigitalOcean Spaces bucket in the United States, with a separate private backup bucket, separate from marketplace images. Access is limited to the verification review and is recorded. Other customers, shops, and Bigies do not receive the document. The operating retention period is 365 days from upload, after which the encrypted file is deleted from primary and backup storage. That period is an operating rule. You may decline this transfer. If you decline, DUTS cannot complete identity verification or approve delivery work. DUTS does not use facial recognition, biometric liveness checks, automated document authentication, or a paid identity service. Manual review does not guarantee that a document is authentic. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification. Identity document collection is not open yet. Privacy requests go to info@duts.tech.";
 export const BIGIE_APPLICATION_REVIEW_COPY =
   "Your application is under review. We will notify you once your account is approved.";
 export const BIGIE_VERIFIED_LABEL = "Verified Bigie";
@@ -119,8 +119,10 @@ export const bigieIdentityDraftSchema = z
   .object({
     legalName: z.string().trim().min(2).max(120).optional(),
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    idDocumentType: z.enum(["NATIONAL_ID", "PASSPORT"]).optional(),
+    idDocumentType: z.enum(["NATIONAL_ID", "PASSPORT", "DRIVER_LICENSE"]).optional(),
     idIssuingCountry: z.string().trim().length(2).optional(),
+    residenceCountry: z.string().trim().length(2).optional(),
+    idExpiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     accuracyConfirmed: z.boolean().optional(),
     privacyAcknowledged: z.boolean().optional(),
     privacyNoticeVersion: z.string().trim().max(80).optional()
@@ -129,7 +131,7 @@ export const bigieIdentityDraftSchema = z
 
 export const bigieIdentityDocumentSchema = z
   .object({
-    kind: z.enum(["IDENTITY_FRONT", "IDENTITY_BACK", "PROFILE_PHOTO"]),
+    kind: z.enum(["IDENTITY_FRONT", "IDENTITY_BACK", "PROFILE_PHOTO", "PASSPORT_PAGE"]),
     file: z.string().min(1),
     claimedType: z.string().trim().max(80).optional()
   })

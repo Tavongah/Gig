@@ -28,6 +28,8 @@ export async function attachReviewableIdentity(userId: string) {
       dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
       idDocumentType: "PASSPORT",
       idIssuingCountry: "GB",
+      residenceCountryCode: "GB",
+      idExpiresOn: new Date("2032-01-01T00:00:00.000Z"),
       accuracyConfirmedAt: new Date(),
       privacyAcknowledgedAt: new Date()
     }

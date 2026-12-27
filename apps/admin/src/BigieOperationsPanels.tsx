@@ -54,7 +54,11 @@ type HelperRow = {
     ageEligible: boolean;
     idDocumentType: string | null;
     idIssuingCountry: string | null;
+    residenceCountry: string | null;
+    idExpiresOn: string | null;
+    idExpired: boolean;
     identityVerifiedAt: string | null;
+    internationalEligibleAt: string | null;
     documents: Array<{ id: string; kind: string; reviewStatus: string; contentType: string; byteSize: number }>;
   };
 };
@@ -139,10 +143,10 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
 
   return (
     <section className="panel recovery-panel" data-testid="bigie-helper-dashboard">
-      <h2>Bigie helper applications</h2>
+      <h2>Identity Verification</h2>
       <p className="muted">
-        Approving a helper does not grant WORKER, ADMIN, courier, seller, or affiliate access, and does not
-        change account credentials.
+        Manual review only. Uploading documents does not approve anyone. Approval does not grant WORKER, ADMIN,
+        courier, seller, or affiliate access, and does not change account credentials.
       </p>
       {overview ? (
         <div className="recovery-overview" data-testid="bigie-helper-overview">
@@ -261,15 +265,17 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
               ) : (
                 <p className="muted">Helper review does not grant WORKER, ADMIN, or courier.</p>
               )}
-              <p className="muted">Reactivation of a suspended helper is not a supported transition.</p>
               {detail.profile.identity ? (
                 <div>
                   <h4>Identity</h4>
                   <p>Legal name: {detail.profile.identity.legalName ?? "Missing"}</p>
                   <p>Date of birth: {detail.profile.identity.dateOfBirth ?? "Missing"}</p>
                   <p>Age: {detail.profile.identity.age ?? "Missing"} {detail.profile.identity.ageEligible ? "(18 or older)" : "(not eligible)"}</p>
+                  <p>Residence: {detail.profile.identity.residenceCountry ?? "Missing"}</p>
                   <p>Document: {detail.profile.identity.idDocumentType ?? "Missing"} · {detail.profile.identity.idIssuingCountry ?? "Missing country"}</p>
+                  <p>Expires: {detail.profile.identity.idExpiresOn ?? "Missing"} {detail.profile.identity.idExpired ? "(expired)" : ""}</p>
                   <p>Verified: {detail.profile.identity.identityVerifiedAt ? new Date(detail.profile.identity.identityVerifiedAt).toLocaleString() : "Not verified"}</p>
+                  <p>International: {detail.profile.identity.internationalEligibleAt ? new Date(detail.profile.identity.internationalEligibleAt).toLocaleString() : "Not approved"}</p>
                   <p>Reviewed: {detail.profile.reviewedAt ? new Date(detail.profile.reviewedAt).toLocaleString() : "Not reviewed"}</p>
                   <ul>
                     {detail.profile.identity.documents.map((document) => (
@@ -326,7 +332,19 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                     })
                   }
                 >
-                  Approve helper
+                  Approve local delivery
+                </button>
+                <button
+                  type="button"
+                  disabled={writeMutation.isPending || detail.profile.status !== "APPROVED" || Boolean(detail.profile.identity?.internationalEligibleAt)}
+                  onClick={() =>
+                    writeMutation.mutate({
+                      path: `/admin/bigie/helpers/${detail.profile.id}/international`,
+                      body: { expectedUpdatedAt: detail.profile.expectedUpdatedAt }
+                    })
+                  }
+                >
+                  Approve international traveler
                 </button>
                 <button
                   type="button"
@@ -363,6 +381,30 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                   }
                 >
                   Suspend helper
+                </button>
+                <button
+                  type="button"
+                  disabled={writeMutation.isPending || (detail.profile.status !== "APPROVED" && detail.profile.status !== "SUSPENDED") || !reason.trim()}
+                  onClick={() =>
+                    writeMutation.mutate({
+                      path: `/admin/bigie/helpers/${detail.profile.id}/revoke`,
+                      body: { reason: reason.trim(), expectedUpdatedAt: detail.profile.expectedUpdatedAt }
+                    })
+                  }
+                >
+                  Revoke verification
+                </button>
+                <button
+                  type="button"
+                  disabled={writeMutation.isPending || detail.profile.status !== "SUSPENDED"}
+                  onClick={() =>
+                    writeMutation.mutate({
+                      path: `/admin/bigie/helpers/${detail.profile.id}/restore`,
+                      body: { expectedUpdatedAt: detail.profile.expectedUpdatedAt }
+                    })
+                  }
+                >
+                  Restore helper
                 </button>
               </div>
               <h4>Audit</h4>

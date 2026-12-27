@@ -61,6 +61,45 @@ function parseDateOfBirth(value: string): Date {
   return date;
 }
 
+function parseExpiryDate(value: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new AppError("Enter the document expiry date.", 422, "DOCUMENT_EXPIRY_REQUIRED");
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month! - 1 || date.getUTCDate() !== day) {
+    throw new AppError("Enter a valid document expiry date.", 422, "DOCUMENT_EXPIRY_REQUIRED");
+  }
+  return date;
+}
+
+export function documentExpired(expiresOn: Date | null | undefined, now = new Date()): boolean {
+  if (!expiresOn) return false;
+  return expiresOn.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+export function needsDocumentBack(type: BigieIdDocumentType | null | undefined): boolean {
+  return type === "NATIONAL_ID" || type === "DRIVER_LICENSE";
+}
+
+export function hasPassportDocument(
+  profile: { idDocumentType: BigieIdDocumentType | null },
+  docs: Array<{ kind: BigieIdentityDocumentKind; reviewStatus: string }>
+): boolean {
+  const usable = docs.filter((doc) => doc.reviewStatus !== "REJECTED");
+  if (usable.some((doc) => doc.kind === "PASSPORT_PAGE")) return true;
+  return profile.idDocumentType === "PASSPORT" && usable.some((doc) => doc.kind === "IDENTITY_FRONT");
+}
+
+export function assertIdentityReviewer(adminId: string): void {
+  const raw = (process.env.BIGIE_IDENTITY_REVIEWER_IDS ?? "").trim();
+  if (!raw) return;
+  const allowed = new Set(raw.split(",").map((value) => value.trim()).filter(Boolean));
+  if (!allowed.has(adminId)) {
+    throw new AppError("Identity document access is restricted.", 403, "IDENTITY_ACCESS_DENIED");
+  }
+}
+
 export function assertAdult(dateOfBirth: Date): void {
   if (ageOn(dateOfBirth) < 18) {
     throw new AppError("A Bigie must be at least 18 years old.", 422, "AGE_BELOW_MINIMUM");
@@ -75,9 +114,12 @@ type IdentityProfile = {
   dateOfBirth: Date | null;
   idDocumentType: BigieIdDocumentType | null;
   idIssuingCountry: string | null;
+  residenceCountryCode: string | null;
+  idExpiresOn: Date | null;
   accuracyConfirmedAt: Date | null;
   privacyAcknowledgedAt: Date | null;
   identityVerifiedAt: Date | null;
+  internationalEligibleAt: Date | null;
   publicProfilePhotoKey: string | null;
 };
 
@@ -89,9 +131,12 @@ const profileSelect = {
   dateOfBirth: true,
   idDocumentType: true,
   idIssuingCountry: true,
+  residenceCountryCode: true,
+  idExpiresOn: true,
   accuracyConfirmedAt: true,
   privacyAcknowledgedAt: true,
   identityVerifiedAt: true,
+  internationalEligibleAt: true,
   publicProfilePhotoKey: true
 } satisfies Prisma.HelperProfileSelect;
 
@@ -117,11 +162,14 @@ export function missingIdentity(profile: IdentityProfile, docs: Array<{ kind: Bi
   else if (ageOn(profile.dateOfBirth) < 18) missing.push("age");
   if (!profile.idDocumentType) missing.push("idDocumentType");
   if (!profile.idIssuingCountry) missing.push("idIssuingCountry");
+  if (!profile.residenceCountryCode) missing.push("residenceCountry");
+  if (!profile.idExpiresOn) missing.push("idExpiresOn");
+  else if (documentExpired(profile.idExpiresOn)) missing.push("idExpired");
   if (!profile.accuracyConfirmedAt) missing.push("accuracyConfirmed");
   if (!profile.privacyAcknowledgedAt) missing.push("privacyAcknowledged");
   const usable = docs.filter((doc) => doc.reviewStatus !== "REJECTED");
   if (!usable.some((doc) => doc.kind === "IDENTITY_FRONT")) missing.push("identityFront");
-  if (profile.idDocumentType === "NATIONAL_ID" && !usable.some((doc) => doc.kind === "IDENTITY_BACK")) missing.push("identityBack");
+  if (needsDocumentBack(profile.idDocumentType) && !usable.some((doc) => doc.kind === "IDENTITY_BACK")) missing.push("identityBack");
   if (!usable.some((doc) => doc.kind === "PROFILE_PHOTO")) missing.push("profilePhoto");
   return missing;
 }
@@ -131,8 +179,10 @@ export async function saveIdentityDraft(
   input: {
     legalName?: string;
     dateOfBirth?: string;
-    idDocumentType?: "NATIONAL_ID" | "PASSPORT";
+    idDocumentType?: "NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE";
     idIssuingCountry?: string;
+    residenceCountry?: string;
+    idExpiresOn?: string;
     accuracyConfirmed?: boolean;
     privacyAcknowledged?: boolean;
     privacyNoticeVersion?: string;
@@ -145,11 +195,17 @@ export async function saveIdentityDraft(
   }
   const country = input.idIssuingCountry ? normalizeCountryCode(input.idIssuingCountry) : undefined;
   if (input.idIssuingCountry && !country) throw new AppError("Choose the document's country.", 422, "COUNTRY_REQUIRED");
+  const residence = input.residenceCountry ? normalizeCountryCode(input.residenceCountry) : undefined;
+  if (input.residenceCountry && !residence) throw new AppError("Choose your country of residence.", 422, "COUNTRY_REQUIRED");
   if (input.privacyAcknowledged && input.privacyNoticeVersion !== BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION) {
     throw new AppError("Acknowledge the current identity privacy notice, including storage in the United States.", 422, "PRIVACY_NOTICE_REQUIRED");
   }
   const dateOfBirth = input.dateOfBirth ? parseDateOfBirth(input.dateOfBirth) : undefined;
   if (dateOfBirth) assertAdult(dateOfBirth);
+  const idExpiresOn = input.idExpiresOn ? parseExpiryDate(input.idExpiresOn) : undefined;
+  if (idExpiresOn && documentExpired(idExpiresOn)) {
+    throw new AppError("The identity document has expired.", 422, "DOCUMENT_EXPIRED");
+  }
   const saved = await prisma.helperProfile.update({
     where: { id: profile.id },
     data: {
@@ -157,6 +213,8 @@ export async function saveIdentityDraft(
       dateOfBirth,
       idDocumentType: input.idDocumentType,
       idIssuingCountry: country ?? undefined,
+      residenceCountryCode: residence ?? undefined,
+      idExpiresOn,
       accuracyConfirmedAt: input.accuracyConfirmed ? new Date() : undefined,
       privacyAcknowledgedAt: input.privacyAcknowledged ? new Date() : undefined
     },
@@ -167,14 +225,17 @@ export async function saveIdentityDraft(
 
 export async function uploadIdentityDocument(
   userId: string,
-  input: { kind: "IDENTITY_FRONT" | "IDENTITY_BACK" | "PROFILE_PHOTO"; file: unknown; claimedType?: string }
+  input: { kind: "IDENTITY_FRONT" | "IDENTITY_BACK" | "PROFILE_PHOTO" | "PASSPORT_PAGE"; file: unknown; claimedType?: string }
 ) {
   if (!bigieDocumentUploadsEnabled(process.env)) {
     throw new AppError("Document uploads are not available yet.", 403, "DOCUMENT_UPLOADS_DISABLED");
   }
   const profile = await prisma.helperProfile.findUnique({ where: { userId } });
   if (!profile) throw new AppError("Start a Bigie application first.", 404, "HELPER_NOT_FOUND");
-  if (!editable(profile.status)) throw new AppError("This application is with DUTS and cannot be edited.", 409, "APPLICATION_LOCKED");
+  const passportAddon = input.kind === "PASSPORT_PAGE" && profile.status === "APPROVED";
+  if (!editable(profile.status) && !passportAddon) {
+    throw new AppError("This application is with DUTS and cannot be edited.", 409, "APPLICATION_LOCKED");
+  }
   if (!profile.privacyAcknowledgedAt) {
     throw new AppError("Acknowledge the identity privacy notice before uploading documents.", 409, "PRIVACY_ACKNOWLEDGEMENT_REQUIRED");
   }
@@ -300,7 +361,7 @@ export async function releasePublicProfilePhoto(
 export async function assertBigieWorkEligible(userId: string) {
   const profile = await prisma.helperProfile.findUnique({
     where: { userId },
-    select: { status: true, identityVerifiedAt: true, dateOfBirth: true }
+    select: { status: true, identityVerifiedAt: true, dateOfBirth: true, idExpiresOn: true }
   });
   if (profile?.status === "SUSPENDED") {
     throw new AppError("This helper profile is suspended.", 403, "HELPER_SUSPENDED");
@@ -312,12 +373,16 @@ export async function assertBigieWorkEligible(userId: string) {
   if (!profile.identityVerifiedAt || !profile.dateOfBirth || ageOn(profile.dateOfBirth) < 18) {
     throw new AppError("Identity verification is required before Bigie work.", 403, "IDENTITY_NOT_VERIFIED");
   }
+  if (documentExpired(profile.idExpiresOn)) {
+    throw new AppError("The identity document has expired.", 403, "DOCUMENT_EXPIRED");
+  }
   return profile;
 }
 
-export function workEligible(profile: { status: HelperStatus; identityVerifiedAt: Date | null; dateOfBirth: Date | null } | null): boolean {
+export function workEligible(profile: { status: HelperStatus; identityVerifiedAt: Date | null; dateOfBirth: Date | null; idExpiresOn?: Date | null } | null): boolean {
   if (!profile || profile.status !== "APPROVED") return false;
   if (!bigieIdentityGateRequired()) return true;
+  if (documentExpired(profile.idExpiresOn ?? null)) return false;
   return Boolean(profile.identityVerifiedAt && profile.dateOfBirth && ageOn(profile.dateOfBirth) >= 18);
 }
 
@@ -343,24 +408,19 @@ export async function assertInternationalWork(
   await assertBigieWorkEligible(userId);
   if (!bigieIdentityGateRequired()) return;
   if (trip.originCountryCode === trip.destinationCountryCode) return;
-  const review = await prisma.bigieTravellerVerification.findUnique({ where: { userId } });
-  const expired = !review?.expiresAt || review.expiresAt.getTime() <= trip.arrivalAt.getTime() || review.expiresAt.getTime() <= Date.now();
-  if (!review || review.status !== "APPROVED" || expired || review.travelDocumentStatus !== "VERIFIED" || review.proofOfTravelStatus !== "VERIFIED") {
-    throw new AppError("International travel review is required before this journey.", 403, "TRAVEL_REVIEW_REQUIRED");
-  }
-  if (review.departureCountryCode && review.departureCountryCode !== trip.originCountryCode) {
-    throw new AppError("Travel review does not cover this journey.", 403, "TRAVEL_REVIEW_REQUIRED");
-  }
-  if (review.destinationCountryCode && review.destinationCountryCode !== trip.destinationCountryCode) {
-    throw new AppError("Travel review does not cover this journey.", 403, "TRAVEL_REVIEW_REQUIRED");
-  }
-  const documents = await prisma.bigieVerificationDocument.findMany({
-    where: { verificationId: review.id, deletedAt: null, kind: { in: ["TRAVEL_DOCUMENT", "PROOF_OF_TRAVEL"] } }
+  const profile = await prisma.helperProfile.findUnique({
+    where: { userId },
+    select: { id: true, idDocumentType: true, internationalEligibleAt: true, idExpiresOn: true }
   });
-  const travel = documents.find((doc) => doc.kind === "TRAVEL_DOCUMENT");
-  const proof = documents.find((doc) => doc.kind === "PROOF_OF_TRAVEL");
-  if (!travel || !proof || !/^bigie-docs\//.test(travel.objectKey) || !/^bigie-docs\//.test(proof.objectKey)) {
-    throw new AppError("Verified travel documents are required.", 403, "TRAVEL_REVIEW_REQUIRED");
+  if (!profile?.internationalEligibleAt) {
+    throw new AppError("International identity verification is required before this journey.", 403, "TRAVEL_REVIEW_REQUIRED");
+  }
+  if (documentExpired(profile.idExpiresOn) || (profile.idExpiresOn && profile.idExpiresOn.getTime() < trip.departureAt.getTime())) {
+    throw new AppError("The identity document has expired.", 403, "DOCUMENT_EXPIRED");
+  }
+  const docs = await currentDocuments(profile.id);
+  if (!hasPassportDocument(profile, docs)) {
+    throw new AppError("A valid passport is required for international delivery.", 403, "PASSPORT_REQUIRED");
   }
 }
 
@@ -372,6 +432,7 @@ export async function streamIdentityDocument(input: { documentId: string; actorI
   if (input.helperProfileId && document.helperProfileId !== input.helperProfileId) {
     throw new AppError("Document not found.", 404, "DOCUMENT_NOT_FOUND");
   }
+  if (input.admin) assertIdentityReviewer(input.actorId);
   if (input.admin && document.userId === input.actorId) {
     throw new AppError("You can't review your own document.", 403, "SELF_APPROVAL");
   }
@@ -440,7 +501,11 @@ export function presentIdentityForAdmin(profile: IdentityProfile, docs: Array<{ 
     ageEligible: Boolean(profile.dateOfBirth && ageOn(profile.dateOfBirth) >= 18),
     idDocumentType: profile.idDocumentType,
     idIssuingCountry: profile.idIssuingCountry,
+    residenceCountry: profile.residenceCountryCode,
+    idExpiresOn: profile.idExpiresOn?.toISOString().slice(0, 10) ?? null,
+    idExpired: documentExpired(profile.idExpiresOn),
     identityVerifiedAt: profile.identityVerifiedAt?.toISOString() ?? null,
+    internationalEligibleAt: profile.internationalEligibleAt?.toISOString() ?? null,
     documents: docs
       .filter((doc) => doc.kind !== "PUBLIC_PROFILE_PHOTO")
       .map((doc) => ({ id: doc.id, kind: doc.kind, reviewStatus: doc.reviewStatus, contentType: doc.contentType, byteSize: doc.byteSize }))

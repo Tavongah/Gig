@@ -170,9 +170,11 @@ async function main() {
         dateOfBirth: "2015-06-01",
         idDocumentType: "PASSPORT",
         idIssuingCountry: "GB",
+        residenceCountry: "GB",
+        idExpiresOn: "2032-01-01",
         accuracyConfirmed: true,
         privacyAcknowledged: true,
-        privacyNoticeVersion: "identity-us-transfer-v1"
+        privacyNoticeVersion: "identity-us-transfer-v2"
       })
     });
     assert.equal(underage.status, 422);
@@ -187,9 +189,11 @@ async function main() {
         dateOfBirth: "1992-04-03",
         idDocumentType: "PASSPORT",
         idIssuingCountry: "GB",
+        residenceCountry: "GB",
+        idExpiresOn: "2032-01-01",
         accuracyConfirmed: true,
         privacyAcknowledged: true,
-        privacyNoticeVersion: "identity-us-transfer-v1"
+        privacyNoticeVersion: "identity-us-transfer-v2"
       })
     });
     assert.equal(draft.status, 200);
@@ -428,7 +432,16 @@ async function main() {
     const published = await call(`/v1/bigie/trips/${tripId}/publish`, { method: "POST", headers: travellerHeader, body: "{}" });
     assert.equal(published.status, 403);
     assert.equal(published.body?.code, "TRAVEL_REVIEW_REQUIRED");
-    check("an international journey requires approved traveller verification");
+    const travellerProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: traveller.id } });
+    const international = await call(`/v1/admin/bigie/helpers/${travellerProfile.id}/international`, {
+      method: "POST",
+      headers: adminHeader,
+      body: "{}"
+    });
+    assert.equal(international.status, 200, JSON.stringify(international.body));
+    const publishedAfter = await call(`/v1/bigie/trips/${tripId}/publish`, { method: "POST", headers: travellerHeader, body: "{}" });
+    assert.equal(publishedAfter.status, 200, JSON.stringify(publishedAfter.body));
+    check("an international journey requires approved passport identity and can publish without paid checkout");
 
     const motorApply = await call("/v1/bigie/helpers/apply", { method: "POST", headers: authHeader(motor.id), body: "{}" });
     assert.equal(motorApply.status, 201);

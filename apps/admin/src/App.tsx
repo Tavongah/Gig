@@ -782,7 +782,7 @@ export function App() {
               {(operationsQuery.data?.modules ?? [
                 { id: "delivery-recovery" as const, label: "Delivery recovery", available: true },
                 { id: "bigie-support" as const, label: "Bigie support", available: true },
-                { id: "helper-reviews" as const, label: "Bigie helper applications", available: true },
+                { id: "helper-reviews" as const, label: "Identity Verification", available: true },
                 { id: "transport-reviews" as const, label: "Bigie transport reviews", available: true },
                 { id: "task-monitor" as const, label: "Bigie task monitor", available: true },
                 { id: "ops-alerts" as const, label: "Operational alerts", available: true },

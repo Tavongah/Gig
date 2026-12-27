@@ -18,9 +18,12 @@ const ownProfileSelect = {
   dateOfBirth: true,
   idDocumentType: true,
   idIssuingCountry: true,
+  residenceCountryCode: true,
+  idExpiresOn: true,
   accuracyConfirmedAt: true,
   privacyAcknowledgedAt: true,
   identityVerifiedAt: true,
+  internationalEligibleAt: true,
   publicProfilePhotoKey: true,
   createdAt: true,
   reviewedAt: true,
@@ -65,7 +68,10 @@ const adminProfileSelect = {
   dateOfBirth: true,
   idDocumentType: true,
   idIssuingCountry: true,
+  residenceCountryCode: true,
+  idExpiresOn: true,
   identityVerifiedAt: true,
+  internationalEligibleAt: true,
   createdAt: true,
   updatedAt: true,
   reviewedAt: true,
@@ -97,7 +103,10 @@ function presentAdminHelper(row: {
   dateOfBirth: Date | null;
   idDocumentType: string | null;
   idIssuingCountry: string | null;
+  residenceCountryCode: string | null;
+  idExpiresOn: Date | null;
   identityVerifiedAt: Date | null;
+  internationalEligibleAt: Date | null;
   user: { fullName: string };
   transports?: Array<{
     id: string;
@@ -124,11 +133,14 @@ function presentAdminHelper(row: {
         status: row.status,
         legalName: row.legalName,
         dateOfBirth: row.dateOfBirth,
-        idDocumentType: row.idDocumentType as "NATIONAL_ID" | "PASSPORT" | null,
+        idDocumentType: row.idDocumentType as "NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE" | null,
         idIssuingCountry: row.idIssuingCountry,
+        residenceCountryCode: row.residenceCountryCode,
+        idExpiresOn: row.idExpiresOn,
         accuracyConfirmedAt: null,
         privacyAcknowledgedAt: null,
         identityVerifiedAt: row.identityVerifiedAt,
+        internationalEligibleAt: row.internationalEligibleAt,
         publicProfilePhotoKey: null
       },
       []
@@ -211,9 +223,12 @@ export async function getMyHelperProfile(userId: string) {
   return {
     ...profile,
     dateOfBirth: profile.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+    idExpiresOn: profile.idExpiresOn?.toISOString().slice(0, 10) ?? null,
+    residenceCountry: profile.residenceCountryCode,
     accuracyConfirmedAt: profile.accuracyConfirmedAt?.toISOString() ?? null,
     privacyAcknowledgedAt: profile.privacyAcknowledgedAt?.toISOString() ?? null,
     identityVerifiedAt: profile.identityVerifiedAt?.toISOString() ?? null,
+    internationalEligibleAt: profile.internationalEligibleAt?.toISOString() ?? null,
     publicProfilePhotoKey: undefined,
     workEligible: workEligible(profile),
     documentUploadsEnabled: bigieDocumentUploadsEnabled(process.env),
@@ -435,6 +450,10 @@ async function reviewHelper(
         reviewedById: adminId,
         rejectionReason: nextStatus === HelperStatus.APPROVED ? null : reason,
         identityVerifiedAt: nextStatus === HelperStatus.APPROVED ? new Date() : profile.identityVerifiedAt,
+        internationalEligibleAt:
+          nextStatus === HelperStatus.APPROVED && profile.idDocumentType === "PASSPORT"
+            ? new Date()
+            : profile.internationalEligibleAt,
         publicProfilePhotoKey: nextStatus === HelperStatus.APPROVED ? publicProfilePhotoKey : profile.publicProfilePhotoKey
       }
     });
@@ -452,11 +471,23 @@ async function reviewHelper(
       where: { id: profileId },
       select: adminProfileSelect
     });
-    if (nextStatus === HelperStatus.APPROVED || nextStatus === HelperStatus.CORRECTIONS_REQUIRED) {
+    if (
+      nextStatus === HelperStatus.APPROVED ||
+      nextStatus === HelperStatus.CORRECTIONS_REQUIRED ||
+      nextStatus === HelperStatus.REJECTED ||
+      nextStatus === HelperStatus.SUSPENDED
+    ) {
       await (await import("../notifications/participant-notify.js")).noticeHelperDecision(tx, {
         helperUserId: profile.userId,
         profileId,
-        decision: nextStatus === HelperStatus.APPROVED ? "approved" : "corrections"
+        decision:
+          nextStatus === HelperStatus.APPROVED
+            ? "approved"
+            : nextStatus === HelperStatus.CORRECTIONS_REQUIRED
+              ? "corrections"
+              : nextStatus === HelperStatus.REJECTED
+                ? "rejected"
+                : "suspended"
       });
     }
     return presentAdminHelper(saved);
@@ -505,4 +536,152 @@ export async function suspendHelper(
   );
   await openProviderSuspendedReviews(profile.userId);
   return profile;
+}
+
+export async function approveInternationalHelper(profileId: string, adminId: string, expectedUpdatedAt?: string) {
+  const profile = await prisma.helperProfile.findUnique({ where: { id: profileId } });
+  if (!profile) throw new AppError("Helper application not found.", 404, "HELPER_NOT_FOUND");
+  if (profile.userId === adminId) {
+    throw new AppError("You can't approve your own helper application.", 403, "SELF_APPROVAL");
+  }
+  assertExpectedStamp(
+    profile.updatedAt.toISOString(),
+    expectedUpdatedAt,
+    "This helper application changed. Refresh and try again.",
+    "HELPER_STALE"
+  );
+  if (profile.status !== HelperStatus.APPROVED || !profile.identityVerifiedAt) {
+    throw new AppError("Local identity approval is required first.", 409, "IDENTITY_NOT_VERIFIED");
+  }
+  const { hasPassportDocument, documentExpired } = await import("./identity.service.js");
+  if (documentExpired(profile.idExpiresOn)) {
+    throw new AppError("The identity document has expired.", 409, "DOCUMENT_EXPIRED");
+  }
+  const docs = await prisma.bigieIdentityDocument.findMany({
+    where: { helperProfileId: profileId, deletedAt: null }
+  });
+  if (!hasPassportDocument(profile, docs)) {
+    throw new AppError("A valid passport is required for international eligibility.", 409, "PASSPORT_REQUIRED");
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.bigieIdentityDocument.updateMany({
+      where: { helperProfileId: profileId, kind: "PASSPORT_PAGE", deletedAt: null, reviewStatus: "SUBMITTED" },
+      data: { reviewStatus: "VERIFIED", reviewedAt: new Date(), reviewedById: adminId }
+    });
+    await tx.helperProfile.update({
+      where: { id: profileId },
+      data: { internationalEligibleAt: new Date(), reviewedAt: new Date(), reviewedById: adminId }
+    });
+    await writeHelperAudit(tx, {
+      actorId: adminId,
+      action: "bigie.helper.international_approve",
+      profileId,
+      from: HelperStatus.APPROVED,
+      to: HelperStatus.APPROVED
+    });
+    await (await import("../notifications/participant-notify.js")).noticeHelperDecision(tx, {
+      helperUserId: profile.userId,
+      profileId,
+      decision: "international"
+    });
+    const saved = await tx.helperProfile.findUniqueOrThrow({ where: { id: profileId }, select: adminProfileSelect });
+    return presentAdminHelper(saved);
+  });
+}
+
+export async function revokeHelper(profileId: string, adminId: string, reason?: string, expectedUpdatedAt?: string) {
+  const profile = await prisma.helperProfile.findUnique({ where: { id: profileId } });
+  if (!profile) throw new AppError("Helper application not found.", 404, "HELPER_NOT_FOUND");
+  if (profile.userId === adminId) {
+    throw new AppError("You can't reject your own helper application.", 403, "SELF_APPROVAL");
+  }
+  assertExpectedStamp(
+    profile.updatedAt.toISOString(),
+    expectedUpdatedAt,
+    "This helper application changed. Refresh and try again.",
+    "HELPER_STALE"
+  );
+  if (profile.status !== HelperStatus.APPROVED && profile.status !== HelperStatus.SUSPENDED) {
+    throw new AppError("Only an approved or suspended helper can have verification revoked.", 409, "INVALID_STATUS_TRANSITION");
+  }
+  if (!reason?.trim()) throw new AppError("Add a reason.", 422, "REASON_REQUIRED");
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.helperProfile.updateMany({
+      where: { id: profileId, status: profile.status },
+      data: {
+        status: HelperStatus.REJECTED,
+        reviewedAt: new Date(),
+        reviewedById: adminId,
+        rejectionReason: reason.trim(),
+        identityVerifiedAt: null,
+        internationalEligibleAt: null,
+        publicProfilePhotoKey: null
+      }
+    });
+    if (updated.count !== 1) {
+      throw new AppError("This helper application was already reviewed.", 409, "HELPER_REVIEW_CONFLICT");
+    }
+    await writeHelperAudit(tx, {
+      actorId: adminId,
+      action: "bigie.helper.revoke",
+      profileId,
+      from: profile.status,
+      to: HelperStatus.REJECTED
+    });
+    await (await import("../notifications/participant-notify.js")).noticeHelperDecision(tx, {
+      helperUserId: profile.userId,
+      profileId,
+      decision: "revoked"
+    });
+    const saved = await tx.helperProfile.findUniqueOrThrow({ where: { id: profileId }, select: adminProfileSelect });
+    return presentAdminHelper(saved);
+  });
+}
+
+export async function restoreHelper(profileId: string, adminId: string, expectedUpdatedAt?: string) {
+  const profile = await prisma.helperProfile.findUnique({ where: { id: profileId } });
+  if (!profile) throw new AppError("Helper application not found.", 404, "HELPER_NOT_FOUND");
+  if (profile.userId === adminId) {
+    throw new AppError("You can't approve your own helper application.", 403, "SELF_APPROVAL");
+  }
+  assertExpectedStamp(
+    profile.updatedAt.toISOString(),
+    expectedUpdatedAt,
+    "This helper application changed. Refresh and try again.",
+    "HELPER_STALE"
+  );
+  if (profile.status !== HelperStatus.SUSPENDED) {
+    throw new AppError("Only a suspended helper can be restored.", 409, "INVALID_STATUS_TRANSITION");
+  }
+  if (!profile.identityVerifiedAt || !profile.dateOfBirth) {
+    throw new AppError("Identity verification is required before restoring this helper.", 409, "IDENTITY_NOT_VERIFIED");
+  }
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.helperProfile.updateMany({
+      where: { id: profileId, status: HelperStatus.SUSPENDED },
+      data: {
+        status: HelperStatus.APPROVED,
+        reviewedAt: new Date(),
+        reviewedById: adminId,
+        rejectionReason: null
+      }
+    });
+    if (updated.count !== 1) {
+      throw new AppError("This helper application was already reviewed.", 409, "HELPER_REVIEW_CONFLICT");
+    }
+    await writeHelperAudit(tx, {
+      actorId: adminId,
+      action: "bigie.helper.restore",
+      profileId,
+      from: HelperStatus.SUSPENDED,
+      to: HelperStatus.APPROVED
+    });
+    await (await import("../notifications/participant-notify.js")).noticeHelperDecision(tx, {
+      helperUserId: profile.userId,
+      profileId,
+      decision: "approved"
+    });
+    const saved = await tx.helperProfile.findUniqueOrThrow({ where: { id: profileId }, select: adminProfileSelect });
+    return presentAdminHelper(saved);
+  });
 }

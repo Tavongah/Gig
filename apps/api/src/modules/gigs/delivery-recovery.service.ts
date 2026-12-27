@@ -139,7 +139,7 @@ function assertNotSelfCourier(courierUserId: string, adminId: string): void {
 export const OPERATIONS_MODULES = [
   { id: "delivery-recovery", label: "Delivery recovery", available: true },
   { id: "bigie-support", label: "Bigie support", available: true },
-  { id: "helper-reviews", label: "Bigie helper applications", available: true },
+  { id: "helper-reviews", label: "Identity Verification", available: true },
   { id: "transport-reviews", label: "Bigie transport reviews", available: true },
   { id: "task-monitor", label: "Bigie task monitor", available: true },
   { id: "ops-alerts", label: "Operational alerts", available: true },

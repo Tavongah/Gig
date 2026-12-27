@@ -66,6 +66,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState<boolean | null>(null);
+  const [helperStatus, setHelperStatus] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
 
   useEffect(() => {
@@ -82,7 +83,11 @@ export function BigieTripsScreen({ navigation, route }: Props) {
     }
     void api.bigieHelperMe(session.token).then((helper) => {
       setApproved(helper.profile?.status === "APPROVED");
-    }).catch(() => setApproved(false));
+      setHelperStatus(helper.profile?.status ?? null);
+    }).catch(() => {
+      setApproved(false);
+      setHelperStatus(null);
+    });
   }, [mode, navigation, session]);
 
   useEffect(() => {
@@ -189,9 +194,19 @@ export function BigieTripsScreen({ navigation, route }: Props) {
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text className="text-2xl font-bold text-ink">Post a trip</Text>
         <Text className="text-base leading-6 text-ink">
-          {approved == null ? "Checking your account." : "Identity verification is required before you can post a trip."}
+          {approved == null
+            ? "Checking your account."
+            : helperStatus === "PENDING"
+              ? "Your application is under review. We will notify you once your account is approved."
+              : helperStatus === "CORRECTIONS_REQUIRED"
+                ? "Your application needs corrections before you can post a trip."
+                : helperStatus === "REJECTED"
+                  ? "Your application was not approved. Open verification to see the reason and submit again."
+                  : helperStatus === "SUSPENDED"
+                    ? "This helper profile is suspended."
+                    : "Identity verification is required before you can post a trip."}
         </Text>
-        {approved === false ? (
+        {approved === false && helperStatus !== "SUSPENDED" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Continue verification"

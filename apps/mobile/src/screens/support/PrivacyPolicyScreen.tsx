@@ -28,9 +28,12 @@ export function PrivacyPolicyScreen() {
             numbers. A phone verification code is not included in production responses. If you use WhatsApp to shop, we
             store the phone number and the order conversation needed to complete that request. Identity documents
             are not being collected yet. When you apply as a Bigie and collection opens, DUTS will collect your legal
-            name, date of birth, an identity document image, and a profile photograph to confirm that you are at least
-            18, are the person on the document, and to reduce impersonation and fraud. DUTS does not use facial
-            recognition or a paid identity service. Files are encrypted, scanned for malware, and stored in a private
+            name, date of birth, country of residence, identification type, issuing country, document expiry, identity
+            document images, and a clear selfie. International delivery also requires a valid passport. An authorized
+            administrator will manually review those details to confirm that you are at least 18, are the person on the
+            document, and to reduce impersonation and fraud. DUTS does not use facial recognition, biometric liveness
+            checks, automated document authentication, or a paid identity service. Manual review does not guarantee
+            that a document is authentic. Files are encrypted, scanned for malware, and stored in a private
             DigitalOcean Spaces bucket in the United States, with a separate private backup bucket. The buckets are
             not public and are separate from marketplace images. Only authorized DUTS administrators can open a
             document for the verification review, and that access is recorded. Other customers, shops, and Bigies do

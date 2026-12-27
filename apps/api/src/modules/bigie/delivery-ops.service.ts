@@ -284,6 +284,16 @@ export async function assignVerifiedProvider(adminId: string, taskId: string, he
   }
   const preview = await prisma.bigieTask.findUnique({ where: { id: taskId } });
   if (!preview) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  if (preview.locationCountry && preview.destinationCountry && preview.locationCountry !== preview.destinationCountry) {
+    const { assertInternationalWork } = await import("./identity.service.js");
+    const now = new Date();
+    await assertInternationalWork(helperId, {
+      originCountryCode: preview.locationCountry,
+      destinationCountryCode: preview.destinationCountry,
+      departureAt: now,
+      arrivalAt: now
+    });
+  }
   await assertProviderCapacity(preview, helperId);
   const result = await prisma.$transaction(async (tx) => {
     const task = await tx.bigieTask.findUnique({ where: { id: taskId } });

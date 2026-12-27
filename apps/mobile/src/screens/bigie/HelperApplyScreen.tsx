@@ -9,9 +9,14 @@ import { ErrorMessage } from "../../components/ErrorMessage";
 import { Screen } from "../../components/Screen";
 import {
   BIGIE_APPLICATION_REVIEW_COPY,
+  BIGIE_DOCUMENT_RECORDED_NOT_VERIFIED_COPY,
+  BIGIE_DOCUMENT_UPLOAD_POLICY_COPY,
   BIGIE_IDENTITY_PRIVACY_NOTICE,
   BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION,
+  BIGIE_MOTORIZED_POLICY_COPY,
   BIGIE_TRANSPORT_CUSTOMER_OPTIONS,
+  BIGIE_TRANSPORT_DOCS_UNAVAILABLE_COPY,
+  BIGIE_WALKER_POLICY_COPY,
   bigieTransportLabel,
   type BigieTransportMethod
 } from "@gigflow/shared";
@@ -46,7 +51,7 @@ function statusCopy(status: HelperStatus | null): { title: string; body: string 
   if (status === "REJECTED") {
     return {
       title: "Application not approved",
-      body: "This helper application was not approved. You can keep shopping."
+      body: "This helper application was not approved. You can correct the details and submit again, or keep shopping."
     };
   }
   if (status === "SUSPENDED") {
@@ -81,11 +86,14 @@ export function HelperApplyScreen({ navigation }: Props) {
   const [transportError, setTransportError] = useState<string | null>(null);
   const [legalName, setLegalName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [residenceCountry, setResidenceCountry] = useState("");
   const [issuingCountry, setIssuingCountry] = useState("");
-  const [idType, setIdType] = useState<"NATIONAL_ID" | "PASSPORT">("PASSPORT");
+  const [idExpiresOn, setIdExpiresOn] = useState("");
+  const [idType, setIdType] = useState<"NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE">("PASSPORT");
   const [identityFront, setIdentityFront] = useState<string | null>(null);
   const [identityBack, setIdentityBack] = useState<string | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [passportPage, setPassportPage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [accuracyConfirmed, setAccuracyConfirmed] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
@@ -122,6 +130,17 @@ export function HelperApplyScreen({ navigation }: Props) {
     if (query.data?.profile?.privacyAcknowledgedAt) setPrivacyAcknowledged(true);
   }, [query.data?.profile?.privacyAcknowledgedAt]);
 
+  useEffect(() => {
+    const profile = query.data?.profile;
+    if (!profile) return;
+    if (profile.legalName) setLegalName(profile.legalName);
+    if (profile.dateOfBirth) setDateOfBirth(profile.dateOfBirth);
+    if (profile.residenceCountry) setResidenceCountry(profile.residenceCountry);
+    if (profile.idIssuingCountry) setIssuingCountry(profile.idIssuingCountry);
+    if (profile.idExpiresOn) setIdExpiresOn(profile.idExpiresOn);
+    if (profile.idDocumentType) setIdType(profile.idDocumentType);
+  }, [query.data?.profile]);
+
   if (!ready || !session) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
@@ -149,7 +168,7 @@ export function HelperApplyScreen({ navigation }: Props) {
         {!query.isLoading && !profile ? (
           <AppButton label="Become a Bigie" onPress={() => apply.mutate()} loading={apply.isPending} disabled={apply.isPending} />
         ) : null}
-        {profile && profile.status !== "SUSPENDED" && profile.status !== "REJECTED" ? (
+        {profile && profile.status === "APPROVED" ? (
           <AppButton label="Register journey interest" variant="secondary" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "international" })} />
         ) : null}
         {profile && profile.status !== "PENDING" && profile.status !== "APPROVED" && profile.status !== "SUSPENDED" ? (
@@ -162,16 +181,22 @@ export function HelperApplyScreen({ navigation }: Props) {
             />
             <FormInput label="Legal full name" value={legalName} onChangeText={setLegalName} />
             <FormInput label="Date of birth (YYYY-MM-DD)" value={dateOfBirth} onChangeText={setDateOfBirth} />
+            <FormInput label="Country of residence" value={residenceCountry} onChangeText={setResidenceCountry} autoCapitalize="characters" />
             <FormInput label="Document country" value={issuingCountry} onChangeText={setIssuingCountry} autoCapitalize="characters" />
-            <AppButton label={idType === "PASSPORT" ? "Using a passport" : "Using a national ID"} variant="secondary" onPress={() => setIdType(idType === "PASSPORT" ? "NATIONAL_ID" : "PASSPORT")} />
+            <FormInput label="Document expiry (YYYY-MM-DD)" value={idExpiresOn} onChangeText={setIdExpiresOn} />
+            <AppButton
+              label={idType === "PASSPORT" ? "Using a passport" : idType === "NATIONAL_ID" ? "Using a national ID" : "Using a driver's license"}
+              variant="secondary"
+              onPress={() => setIdType(idType === "PASSPORT" ? "NATIONAL_ID" : idType === "NATIONAL_ID" ? "DRIVER_LICENSE" : "PASSPORT")}
+            />
             {uploadsOpen ? (
               <>
                 <IdentityImageField label="Identification photograph" value={identityFront} onChange={setIdentityFront} />
-                {idType === "NATIONAL_ID" ? <IdentityImageField label="Other side of the identification" value={identityBack} onChange={setIdentityBack} /> : null}
-                <IdentityImageField label="Profile photograph" hint="A recent picture of your face." value={profilePhoto} onChange={setProfilePhoto} />
+                {idType !== "PASSPORT" ? <IdentityImageField label="Other side of the identification" value={identityBack} onChange={setIdentityBack} /> : null}
+                <IdentityImageField label="Clear selfie" hint="A recent picture of your face." value={profilePhoto} onChange={setProfilePhoto} />
               </>
             ) : (
-              <Text className="text-sm leading-5 text-ink">Identity document collection is not open yet. You can save your details and register journey interest. DUTS will not approve delivery work until identity verification is complete.</Text>
+              <Text className="text-sm leading-5 text-ink">Identity document collection is not open yet. You can save your details. DUTS will not approve delivery work until identity verification is complete.</Text>
             )}
             <AppButton
               label={accuracyConfirmed ? "Information confirmed as accurate" : "Confirm the information is accurate"}
@@ -191,12 +216,14 @@ export function HelperApplyScreen({ navigation }: Props) {
                       dateOfBirth,
                       idDocumentType: idType,
                       idIssuingCountry: issuingCountry,
+                      residenceCountry,
+                      idExpiresOn,
                       accuracyConfirmed,
                       privacyAcknowledged,
                       privacyNoticeVersion: privacyAcknowledged ? BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION : undefined
                     });
                     if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
-                    if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (uploadsOpen && idType !== "PASSPORT" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
                     if (uploadsOpen && profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
                     await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
                   } catch (err: unknown) {
@@ -217,12 +244,14 @@ export function HelperApplyScreen({ navigation }: Props) {
                       dateOfBirth,
                       idDocumentType: idType,
                       idIssuingCountry: issuingCountry,
+                      residenceCountry,
+                      idExpiresOn,
                       accuracyConfirmed: true,
                       privacyAcknowledged: true,
                       privacyNoticeVersion: BIGIE_IDENTITY_PRIVACY_NOTICE_VERSION
                     });
                     if (uploadsOpen && identityFront) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_FRONT", file: identityFront });
-                    if (uploadsOpen && idType === "NATIONAL_ID" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
+                    if (uploadsOpen && idType !== "PASSPORT" && identityBack) await api.bigieUploadIdentity(session.token, { kind: "IDENTITY_BACK", file: identityBack });
                     if (uploadsOpen && profilePhoto) await api.bigieUploadIdentity(session.token, { kind: "PROFILE_PHOTO", file: profilePhoto });
                     if (!uploadsOpen) {
                       setFormError("Identity document collection is not open yet. Your details are saved.");
@@ -238,6 +267,39 @@ export function HelperApplyScreen({ navigation }: Props) {
             />
           </DutsCard>
         ) : null}
+        {profile?.status === "APPROVED" && !profile.internationalEligibleAt ? (
+          <DutsCard className="gap-3 p-5">
+            <Text className="text-base font-black text-ink">Add a passport</Text>
+            <Text className="text-sm leading-5 text-muted">
+              International trips need a valid passport. You do not need to repeat the rest of this application.
+            </Text>
+            {uploadsOpen ? (
+              <>
+                <IdentityImageField label="Passport photograph page" value={passportPage} onChange={setPassportPage} />
+                <AppButton
+                  label="Submit passport"
+                  variant="secondary"
+                  disabled={!passportPage}
+                  onPress={() => {
+                    if (!passportPage) return;
+                    setFormError(null);
+                    void api
+                      .bigieUploadIdentity(session.token, { kind: "PASSPORT_PAGE", file: passportPage })
+                      .then(async () => {
+                        await queryClient.invalidateQueries({ queryKey: ["bigie-helper-me"] });
+                      })
+                      .catch((err: unknown) => {
+                        setFormError(err instanceof Error ? err.message : "The passport could not be saved.");
+                      });
+                  }}
+                />
+              </>
+            ) : (
+              <Text className="text-sm leading-5 text-ink">Identity document collection is not open yet.</Text>
+            )}
+            {formError ? <Text className="text-sm leading-5 text-ink">{formError}</Text> : null}
+          </DutsCard>
+        ) : null}
         {profile && profile.status === "APPROVED" ? (
           <DutsCard className="gap-3 p-5">
             <Text className="text-base font-black text-ink">My Transport Methods</Text>
@@ -245,6 +307,11 @@ export function HelperApplyScreen({ navigation }: Props) {
               Each method is reviewed on its own. Shopping stays available. Suspending one method leaves the others usable.
             </Text>
             <Text className="text-sm leading-5 text-muted">Each transport method is reviewed separately. Walking, bicycle, and bus still use the identity check above.</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_TRANSPORT_DOCS_UNAVAILABLE_COPY}</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_DOCUMENT_UPLOAD_POLICY_COPY}</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_DOCUMENT_RECORDED_NOT_VERIFIED_COPY}</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_WALKER_POLICY_COPY}</Text>
+            <Text className="text-sm leading-5 text-muted">{BIGIE_MOTORIZED_POLICY_COPY}</Text>
             {(profile.transports ?? []).map((row) => (
               <View key={row.id} className="gap-1">
                 <Text className="text-base font-semibold text-ink">

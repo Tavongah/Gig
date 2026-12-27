@@ -38,8 +38,10 @@ assert.ok(request.includes("route.params?.originCountry"));
 assert.equal(request.includes("if (!route.params?.tripId) return;"), false);
 assert.ok(privacy.includes("are not being collected yet"));
 assert.ok(privacy.includes("separate private backup bucket"));
+assert.ok(privacy.includes("Manual review does not guarantee"));
 assert.ok(marketing.includes("DUTS is not collecting identity documents yet"));
 assert.ok(marketing.includes("separate private backup bucket"));
+assert.ok(marketing.includes("Manual review does not guarantee"));
 assert.ok(config.includes("SYSTEM_ALERT_WINDOW"));
 
 console.log(JSON.stringify({ ok: true }));

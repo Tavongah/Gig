@@ -25,7 +25,7 @@ assert.ok(app.includes("BigieSupportPanel"));
 assert.ok(app.includes("BigieHelperApplicationsPanel"));
 assert.ok(app.includes("BigieTransportReviewsPanel"));
 assert.ok(app.includes("BigieTaskMonitorPanel"));
-assert.ok(app.includes("Bigie helper applications"));
+assert.ok(app.includes("Identity Verification"));
 assert.ok(app.includes("Bigie task monitor"));
 assert.ok(app.includes("Unavailable in this stage"));
 assert.ok(panels.includes("data-testid=\"bigie-support-dashboard\""));

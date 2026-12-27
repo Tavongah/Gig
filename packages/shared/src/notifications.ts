@@ -48,6 +48,18 @@ export const NOTIFICATION_APPLICATION_APPROVED_COPY = "Your Bigie application wa
 export const NOTIFICATION_APPLICATION_CORRECTIONS_COPY =
   "Your Bigie application needs corrections. Open DUTS to update it. This alert has no document details.";
 
+export const NOTIFICATION_APPLICATION_REJECTED_COPY =
+  "Your Bigie application was not approved. Open DUTS to see the reason and next steps.";
+
+export const NOTIFICATION_APPLICATION_SUSPENDED_COPY =
+  "Your Bigie helper profile was suspended. Open DUTS for the reason.";
+
+export const NOTIFICATION_APPLICATION_REVOKED_COPY =
+  "Your Bigie identity verification was revoked. Open DUTS to see the reason and next steps.";
+
+export const NOTIFICATION_INTERNATIONAL_ELIGIBLE_COPY =
+  "Your passport was approved for international trips. Open DUTS to continue.";
+
 export const NOTIFICATION_DOCUMENT_CHECK_COPY =
   "A DUTS document check was updated. Upload is not legal verification.";
 

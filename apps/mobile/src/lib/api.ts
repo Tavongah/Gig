@@ -2128,15 +2128,17 @@ export const api = {
     body: {
       legalName?: string;
       dateOfBirth?: string;
-      idDocumentType?: "NATIONAL_ID" | "PASSPORT";
+      idDocumentType?: "NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE";
       idIssuingCountry?: string;
+      residenceCountry?: string;
+      idExpiresOn?: string;
       accuracyConfirmed?: boolean;
       privacyAcknowledged?: boolean;
       privacyNoticeVersion?: string;
     }
   ) => request<{ profile: HelperProfileDto }>("/bigie/helpers/application", { method: "PATCH", body: JSON.stringify(body) }, token),
 
-  bigieUploadIdentity: (token: string, body: { kind: "IDENTITY_FRONT" | "IDENTITY_BACK" | "PROFILE_PHOTO"; file: string; claimedType?: string }) =>
+  bigieUploadIdentity: (token: string, body: { kind: "IDENTITY_FRONT" | "IDENTITY_BACK" | "PROFILE_PHOTO" | "PASSPORT_PAGE"; file: string; claimedType?: string }) =>
     request<{ document: { id: string; kind: string; reviewStatus: string } }>("/bigie/helpers/identity-documents", { method: "POST", body: JSON.stringify(body) }, token),
 
   bigieSubmitIdentity: (token: string) =>
@@ -2375,6 +2377,13 @@ export interface HelperProfileDto {
   workEligible?: boolean;
   documentUploadsEnabled?: boolean;
   privacyAcknowledgedAt?: string | null;
+  legalName?: string | null;
+  dateOfBirth?: string | null;
+  idDocumentType?: "NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE" | null;
+  idIssuingCountry?: string | null;
+  residenceCountry?: string | null;
+  idExpiresOn?: string | null;
+  internationalEligibleAt?: string | null;
   transports?: BigieTransportDto[];
 }
 

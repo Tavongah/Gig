@@ -6,12 +6,15 @@ import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   approveHelper,
+  approveInternationalHelper,
   getHelper,
   helperOverview,
   listHelperAudit,
   listHelpersPage,
   rejectHelper,
   requestHelperCorrections,
+  restoreHelper,
+  revokeHelper,
   suspendHelper
 } from "./helper.service.js";
 import { streamIdentityDocument } from "./identity.service.js";
@@ -246,6 +249,38 @@ bigieAdminRouter.post("/helpers/:helperId/suspend", validateBody(reasonSchema), 
     );
     const account = await getHelperAccountSnapshot(profile.userId);
     res.json({ profile, account });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieAdminRouter.post("/helpers/:helperId/international", validateBody(reasonSchema), async (req, res, next) => {
+  try {
+    const profile = await approveInternationalHelper(String(req.params.helperId), req.auth!.userId, stampFrom(req.body));
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieAdminRouter.post("/helpers/:helperId/revoke", validateBody(reasonSchema), async (req, res, next) => {
+  try {
+    const profile = await revokeHelper(
+      String(req.params.helperId),
+      req.auth!.userId,
+      req.body.reason,
+      stampFrom(req.body)
+    );
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+bigieAdminRouter.post("/helpers/:helperId/restore", validateBody(reasonSchema), async (req, res, next) => {
+  try {
+    const profile = await restoreHelper(String(req.params.helperId), req.auth!.userId, stampFrom(req.body));
+    res.json({ profile });
   } catch (error) {
     next(error);
   }

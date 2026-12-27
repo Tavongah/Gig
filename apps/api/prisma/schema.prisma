@@ -2664,6 +2664,7 @@ enum HelperStatus {
 enum BigieIdDocumentType {
   NATIONAL_ID
   PASSPORT
+  DRIVER_LICENSE
 }
 
 enum BigieIdentityDocumentKind {
@@ -2671,6 +2672,7 @@ enum BigieIdentityDocumentKind {
   IDENTITY_BACK
   PROFILE_PHOTO
   PUBLIC_PROFILE_PHOTO
+  PASSPORT_PAGE
 }
 
 model HelperProfile {
@@ -2685,10 +2687,13 @@ model HelperProfile {
   dateOfBirth            DateTime?
   idDocumentType         BigieIdDocumentType?
   idIssuingCountry       String?
+  residenceCountryCode   String?
+  idExpiresOn            DateTime?
   accuracyConfirmedAt    DateTime?
   privacyAcknowledgedAt  DateTime?
   submittedAt            DateTime?
   identityVerifiedAt     DateTime?
+  internationalEligibleAt DateTime?
   publicProfilePhotoKey  String?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
