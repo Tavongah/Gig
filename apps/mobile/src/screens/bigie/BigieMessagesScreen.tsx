@@ -4,12 +4,21 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
+import { rememberAuthReturnPath } from "../../lib/linking";
 import { useSessionStore } from "../../stores/session.store";
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieMessages">;
 
-export function BigieMessagesScreen(_props: Props) {
+export function BigieMessagesScreen({ navigation }: Props) {
   const session = useSessionStore((state) => state.session);
+  useEffect(() => {
+    if (session) return;
+    rememberAuthReturnPath("/BigieMessages");
+    navigation.navigate("MainTabs", {
+      screen: "SignIn",
+      params: { screen: "Login", params: { customerOnly: true } }
+    });
+  }, [navigation, session]);
   const [taskId, setTaskId] = useState("");
   const [body, setBody] = useState("");
   const [locked, setLocked] = useState(true);

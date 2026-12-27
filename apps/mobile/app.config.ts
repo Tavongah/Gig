@@ -105,6 +105,7 @@ export default {
         "READ_MEDIA_IMAGES",
         "READ_EXTERNAL_STORAGE"
       ],
+      ...(isPrivateDevClient ? {} : { blockedPermissions: ["android.permission.SYSTEM_ALERT_WINDOW"] }),
       ...(hasAndroidFirebase && androidPackage === "com.gigflow.android"
         ? { googleServicesFile: googleServicesJson }
         : {})

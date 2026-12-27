@@ -143,6 +143,37 @@ async function main() {
   await assert.rejects(() => ops.assignVerifiedProvider(admin.id, task.id, other.id), (error: unknown) => error instanceof Error && "code" in error && error.code === "ALREADY_ASSIGNED");
   check("DUTS can queue, take, and assign an unmatched request without a duplicate assignment");
 
+  const cancelTask = await prisma.bigieTask.create({
+    data: {
+      customerId: customer.id,
+      idempotencyKey: `launch-cancel-${stamp}`,
+      status: "OPEN_FOR_OFFERS",
+      locationCountry: "GB",
+      destinationCountry: "ZW",
+      deliveryScope: "INTERNATIONAL",
+      deliveryReach: "INTERNATIONAL",
+      customerOfferCents: 2500,
+      awaitingAvailability: true
+    }
+  });
+  await ops.ensureUnmatchedOpsCase(cancelTask.id);
+  await ops.takeOpsResponsibility(admin.id, cancelTask.id);
+  await ops.addOpsNote(admin.id, cancelTask.id, "Keep this internal note after cancellation.", true);
+  const { cancelBigieTask } = await import("../src/modules/bigie/task-lifecycle.service.js");
+  await cancelBigieTask(customer.id, cancelTask.id, "Plans changed before arrangement.");
+  const cancelledCase = await ops.getDeliveryOpsCase(cancelTask.id);
+  assert.equal(cancelledCase.case.queue, "CANCELLED");
+  assert.equal(cancelledCase.case.task.status, "CANCELLED");
+  assert.equal(cancelledCase.case.notes.some((note) => note.body === "Keep this internal note after cancellation."), true);
+  assert.equal(cancelledCase.case.audit.some((row) => row.action === "CUSTOMER_CANCEL"), true);
+  const arranging = await ops.listDeliveryOps("ARRANGING");
+  assert.equal(arranging.cases.some((row) => row.taskId === cancelTask.id), false);
+  await cancelBigieTask(customer.id, cancelTask.id, "Plans changed before arrangement.");
+  const cancelledAgain = await ops.getDeliveryOpsCase(cancelTask.id);
+  assert.equal(cancelledAgain.case.audit.filter((row) => row.action === "CUSTOMER_CANCEL").length, 1);
+  await assert.rejects(() => ops.takeOpsResponsibility(admin.id, cancelTask.id), (error: unknown) => error instanceof Error && "code" in error && error.code === "INVALID_STATUS_TRANSITION");
+  check("customer cancellation moves the operations case out of active queues and keeps notes");
+
   const partnerTask = await prisma.bigieTask.create({
     data: {
       customerId: customer.id,

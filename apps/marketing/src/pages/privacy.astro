@@ -12,7 +12,7 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
     <div class="container">
       <p class="eyebrow">Privacy</p>
       <h1>Privacy Policy</h1>
-      <p>Last updated: December 18, 2026</p>
+      <p>Last updated: December 27, 2026</p>
     </div>
   </section>
 
@@ -45,15 +45,23 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
           Camera and photos, when you allow them: a profile photo you take or choose.
         </p>
         <p>
-          Identity verification, only when you choose to apply as a Bigie and document collection is open:
-          an image of your identity document and a profile photograph. DUTS is not collecting these documents yet.
-          When collection opens, the file is encrypted before it is stored in a private DigitalOcean Spaces bucket
-          in the United States. The bucket is not public, it has no CDN, and it is separate from marketplace images.
-          Access is limited to the verification review needed to approve or refuse Bigie work. Other customers,
-          shops, and Bigies do not receive the document. The proposed retention period is 365 days from upload,
-          after which the encrypted file is deleted. That period is an operating proposal, not a statutory retention period.
-          Storage outside Zimbabwe will not begin until the cross-border transfer conditions are met, including notice
-          to the data subject and any approval required by the Cyber and Data Protection Act.
+          Identity verification, only when you choose to apply as a Bigie: your legal name, date of birth,
+          identification type and issuing country, an image of your identity document, and a profile photograph.
+          DUTS is not collecting identity documents yet. Collection stays closed until the owner confirms the
+          remaining storage and privacy checks. When collection opens, DUTS will use these details to confirm
+          that the applicant is at least 18, is the person on the document, and to reduce impersonation and fraud.
+          DUTS does not use facial recognition or a paid identity service. A verified Bigie label means DUTS
+          reviewed the required identity information. It is not a criminal background check or a government certification.
+          Files are encrypted by the application before storage, scanned for malware, and kept in a private
+          DigitalOcean Spaces bucket in the United States, with a separate private backup bucket. The buckets
+          are not public, they have no CDN, and they are separate from marketplace images. Only authorized DUTS
+          administrators can open an identity document for the verification review. Other customers, shops, and
+          Bigies do not receive the document. Administrative access is limited to that review and is recorded.
+          The operating retention period is 365 days from upload, after which the encrypted file is deleted from
+          primary and backup storage. That period is an operating rule, not a statutory retention period.
+          You may decline this collection. If you decline, DUTS cannot complete identity verification or approve
+          delivery work. Storage outside Zimbabwe will not begin until the cross-border transfer conditions are met,
+          including notice to the data subject and any approval required by the Cyber and Data Protection Act.
         </p>
         <p>
           Payments: card payments are processed by Stripe. DUTS does not store full card numbers.
@@ -85,8 +93,10 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from "../data/site";
         <p>
           We share limited information with Stripe for card payments, with Apple and Firebase when you use
           social sign-in, with mapping providers when an address is checked, and with WhatsApp or the
-          configured messaging provider when you use those channels. The shop, courier, or Bigie involved
-          in your order receives the details needed to complete it. We may disclose information if required by law.
+          configured messaging provider when you use those channels. When identity collection is open,
+          DigitalOcean Spaces stores the encrypted identity files, and ClamAV is used to scan uploaded files
+          for malware before they are accepted. The shop, courier, or Bigie involved in your order receives
+          the details needed to complete it. We may disclose information if required by law.
         </p>
       </article>
 

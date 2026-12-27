@@ -9,6 +9,7 @@ import { ErrorMessage } from "../../components/ErrorMessage";
 import { Screen } from "../../components/Screen";
 import { api, type BigieTaskDto } from "../../lib/api";
 import { useBigieFlag } from "../../lib/bigie-flag";
+import { rememberAuthReturnPath } from "../../lib/linking";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
@@ -82,6 +83,7 @@ export function BigieRequestsScreen({ navigation }: Props) {
       return;
     }
     if (!session) {
+      rememberAuthReturnPath("/requests");
       navigation.navigate("MainTabs", {
         screen: "SignIn",
         params: { screen: "Login", params: { customerOnly: true } }

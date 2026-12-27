@@ -132,6 +132,9 @@ async function main() {
     assert.throws(() => spaces.readPrivateSpacesConfig(), /Marketplace storage credentials/);
     delete process.env.SPACES_BUCKET;
     delete process.env.SPACES_ACCESS_KEY_ID;
+    process.env.BIGIE_PRIVATE_SPACES_BACKUP_BUCKET = "duts-identity-private";
+    assert.throws(() => spaces.readPrivateSpacesConfig(), /separate private bucket/);
+    process.env.BIGIE_PRIVATE_SPACES_BACKUP_BUCKET = "duts-identity-backup";
     spaces.readPrivateSpacesConfig();
     check("marketplace bucket and credentials stay separate");
 

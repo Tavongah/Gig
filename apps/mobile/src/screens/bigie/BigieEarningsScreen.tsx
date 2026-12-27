@@ -5,12 +5,21 @@ import { formatCurrencyAmount } from "@gigflow/shared";
 import { api } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
+import { rememberAuthReturnPath } from "../../lib/linking";
 import { useSessionStore } from "../../stores/session.store";
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieEarnings">;
 
-export function BigieEarningsScreen(_props: Props) {
+export function BigieEarningsScreen({ navigation }: Props) {
   const session = useSessionStore((state) => state.session);
+  useEffect(() => {
+    if (session) return;
+    rememberAuthReturnPath("/BigieEarnings");
+    navigation.navigate("MainTabs", {
+      screen: "SignIn",
+      params: { screen: "Login", params: { customerOnly: true } }
+    });
+  }, [navigation, session]);
   const [summary, setSummary] = useState<{ pending: Array<{ id: string; netMinor: number; currency: string }>; available: Array<{ id: string; netMinor: number; currency: string }>; withdrawalsRestricted?: boolean } | null>(null);
   const [methods, setMethods] = useState<Array<{ id: string; kind: string; accountName: string; accountLast4?: string | null }>>([]);
   const [withdrawals, setWithdrawals] = useState<Array<{ id: string; status: string; amountMinor: number; netMinor: number; currency: string }>>([]);

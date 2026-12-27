@@ -37,6 +37,7 @@ import { BigieSummaryCard } from "../../components/bigie/BigieSummaryCard";
 import { DutsCard } from "../../components/DutsCard";
 import { api, type BigieCustomerOfferDto, type BigieTaskDto } from "../../lib/api";
 import { useBigieFlag } from "../../lib/bigie-flag";
+import { rememberAuthReturnPath } from "../../lib/linking";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
@@ -70,6 +71,7 @@ function placeForConversation(place: BigieTaskDto["location"]): BigiePlaceInput 
 }
 
 function sendGuestToCustomerSignIn(navigation: Props["navigation"]) {
+  rememberAuthReturnPath();
   navigation.navigate("MainTabs", {
     screen: "SignIn",
     params: { screen: "Login", params: { customerOnly: true } }

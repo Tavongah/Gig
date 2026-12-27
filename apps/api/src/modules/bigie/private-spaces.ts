@@ -71,11 +71,14 @@ export function readPrivateSpacesConfig(env: NodeJS.ProcessEnv = process.env): P
   const marketplaceBucket = clean(env.SPACES_BUCKET || env.S3_BUCKET);
   const marketplaceKey = clean(env.SPACES_ACCESS_KEY_ID || env.AWS_ACCESS_KEY_ID);
   const marketplaceSecret = clean(env.SPACES_SECRET_ACCESS_KEY || env.AWS_SECRET_ACCESS_KEY);
-  const backupBucket = clean(env.BIGIE_PRIVATE_SPACES_BACKUP_BUCKET) || bucket;
+  const backupBucket = clean(env.BIGIE_PRIVATE_SPACES_BACKUP_BUCKET);
   const scope = clean(env.BIGIE_PRIVATE_SPACES_KEY_SCOPE).toLowerCase();
 
-  if (!bucket || !endpoint.startsWith("https://") || !accessKeyId || !secretAccessKey) {
+  if (!bucket || !backupBucket || !endpoint.startsWith("https://") || !accessKeyId || !secretAccessKey) {
     throw new Error("[identity-storage] Private Spaces configuration is incomplete. Refusing to start.");
+  }
+  if (backupBucket === bucket) {
+    throw new Error("[identity-storage] Identity backup storage must use a separate private bucket. Refusing to start.");
   }
   if (PUBLIC_MEDIA_BUCKETS.has(bucket) || PUBLIC_MEDIA_BUCKETS.has(backupBucket) || (marketplaceBucket && (bucket === marketplaceBucket || backupBucket === marketplaceBucket))) {
     throw new Error("[identity-storage] Identity documents require a dedicated private bucket. Refusing to start.");

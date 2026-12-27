@@ -6,6 +6,7 @@ import { CountryCityFields } from "../../components/bigie/CountryCityFields";
 import { api, type BigieTripDto } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
+import { rememberAuthReturnPath } from "../../lib/linking";
 import { useSessionStore } from "../../stores/session.store";
 
 type Props = NativeStackScreenProps<RootStackParamList, "BigieTrips">;
@@ -65,16 +66,24 @@ export function BigieTripsScreen({ navigation, route }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState<boolean | null>(null);
+  const [searched, setSearched] = useState(false);
 
   useEffect(() => {
     if (!session) {
       setApproved(false);
+      if (mode === "mine" || mode === "publish") {
+        rememberAuthReturnPath(`/BigieTrips?mode=${mode}`);
+        navigation.navigate("MainTabs", {
+          screen: "SignIn",
+          params: { screen: "Login", params: { customerOnly: true } }
+        });
+      }
       return;
     }
     void api.bigieHelperMe(session.token).then((helper) => {
       setApproved(helper.profile?.status === "APPROVED");
     }).catch(() => setApproved(false));
-  }, [session]);
+  }, [mode, navigation, session]);
 
   useEffect(() => {
     if (!session || mode !== "mine") return;
@@ -166,6 +175,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
           destinationCity: destinationCity.trim()
         });
         setTrips(found.trips);
+        setSearched(true);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Trips could not be loaded.");
@@ -271,6 +281,29 @@ export function BigieTripsScreen({ navigation, route }: Props) {
         </View>
       ) : null}
       {message ? <Text className="text-sm leading-5 text-muted">{message}</Text> : null}
+      {mode === "find" && searched && trips.length === 0 && !message ? (
+        <View className="gap-3">
+          <Text className="text-base leading-6 text-ink">No trips available for this route yet.</Text>
+          <Text className="text-sm leading-5 text-muted">Send a package request and we'll help find someone for you.</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send a package"
+            onPress={() =>
+              navigation.navigate("BigieProductRequest", {
+                scope: originCountry.trim().toUpperCase() !== destinationCountry.trim().toUpperCase() ? "international" : "local",
+                originCountry: originCountry.trim().toUpperCase(),
+                originCity: originCity.trim(),
+                destinationCountry: destinationCountry.trim().toUpperCase(),
+                destinationCity: destinationCity.trim()
+              })
+            }
+            className="min-h-[48px] items-center justify-center rounded-2xl"
+            style={{ backgroundColor: DUTS.purple }}
+          >
+            <Text className="text-base font-bold text-white">Send a package</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {trips.map((trip) => (
         <View key={trip.id} className="rounded-2xl border border-border bg-white p-4">
           <Text className="text-base font-bold text-ink">{trip.originCity} to {trip.destinationCity}</Text>

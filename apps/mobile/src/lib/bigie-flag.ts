@@ -14,7 +14,39 @@ export function useBigieFlag() {
   };
 }
 
-export function bigieLinkScreens(enabled: boolean): { BigieChat?: string; BigieRequests?: string } {
+export function bigieLinkScreens(
+  enabled: boolean,
+  options?: { helperScreens?: boolean }
+): Record<string, string | { path: string; parse?: Record<string, (value: string) => string> }> {
   if (!enabled) return {};
-  return { BigieChat: "bigie", BigieRequests: "requests" };
+  const screens: Record<string, string | { path: string; parse?: Record<string, (value: string) => string> }> = {
+    BigieChat: "bigie",
+    BigieRequests: "requests",
+    BigieBuy: "BigieBuy",
+    BigieTrips: {
+      path: "BigieTrips",
+      parse: {
+        mode: (value: string) => value,
+        scope: (value: string) => value
+      }
+    },
+    BigieProductRequest: {
+      path: "BigieProductRequest",
+      parse: {
+        scope: (value: string) => value,
+        tripId: (value: string) => value,
+        originCountry: (value: string) => value,
+        originCity: (value: string) => value,
+        destinationCountry: (value: string) => value,
+        destinationCity: (value: string) => value
+      }
+    },
+    BigieEarnings: "BigieEarnings",
+    BigieMessages: "BigieMessages"
+  };
+  if (options?.helperScreens) {
+    screens.HelperApply = "HelperApply";
+    screens.BigieHelper = "BigieHelper";
+  }
+  return screens;
 }

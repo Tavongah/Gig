@@ -358,7 +358,7 @@ export async function cancelBigieTask(customerId: string, taskId: string, reason
   const cancellationReason = reason.trim().slice(0, 500);
   if (!cancellationReason) throw new AppError("Add a reason before cancelling.", 422, "VALIDATION_ERROR");
 
-  return prisma.$transaction(
+  const result = await prisma.$transaction(
     async (tx) => {
       const task = await lockTask(tx, taskId);
       if (!task || task.customerId !== customerId) throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -425,6 +425,10 @@ export async function cancelBigieTask(customerId: string, taskId: string, reason
     },
     { timeout: 15000 }
   );
+  if (result.task && "status" in result.task && result.task.status === "CANCELLED") {
+    await (await import("./delivery-ops.service.js")).syncCustomerCancelledOpsCase(taskId, customerId, cancellationReason);
+  }
+  return result;
 }
 
 function assertPinUnlocked(lockedUntil: Date | null, kind: "pickup" | "delivery") {

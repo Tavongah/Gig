@@ -2,7 +2,7 @@ import "./global.css";
 
 import { useEffect, useMemo, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { NavigationContainer } from "@react-navigation/native";
+import { getStateFromPath, NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -26,7 +26,7 @@ import { SuspendedScreen } from "./src/screens/auth/SuspendedScreen";
 import { needsEmailVerification, needsProfileCompletion } from "./src/lib/auth";
 import { EmailVerificationScreen } from "./src/screens/auth/EmailVerificationScreen";
 import { CompleteProfileScreen } from "./src/screens/auth/CompleteProfileScreen";
-import { appLinkingPrefixes } from "./src/lib/linking";
+import { appLinkingPrefixes, consumeAuthReturnPath, getRestoredInitialURL, rememberAuthReturnPath } from "./src/lib/linking";
 import { bigieLinkScreens, useBigieFlag } from "./src/lib/bigie-flag";
 import { disconnectSocket } from "./src/hooks/useSocket";
 import { claimCartAfterLogin, hydrateCommerceCart } from "./src/stores/commerce-cart.store";
@@ -165,7 +165,7 @@ function LoadingShell() {
 function Shell() {
   const session = useSessionStore((state) => state.session);
   const hydrated = useSessionStore((state) => state.hydrated);
-  const { enabled: bigieEnabled } = useBigieFlag();
+  const { enabled: bigieEnabled, ready: bigieReady } = useBigieFlag();
   const guestLinkingConfig = useMemo(
     () => ({
       ...guestLinking,
@@ -176,11 +176,13 @@ function Shell() {
   const appLinkingConfig = useMemo(
     () => ({
       ...appLinking,
-      config: { screens: { ...appLinking.config.screens, ...bigieLinkScreens(bigieEnabled) } }
+      getInitialURL: getRestoredInitialURL,
+      config: { screens: { ...appLinking.config.screens, ...bigieLinkScreens(bigieEnabled, { helperScreens: true }) } }
     }),
     [bigieEnabled]
   );
   const bootstrap = useSessionStore((state) => state.bootstrap);
+  const navigationRef = useNavigationContainerRef();
   const hadSession = useRef<boolean | null>(null);
   const hadUserId = useRef<string | null>(null);
   usePushRegistration();
@@ -223,13 +225,17 @@ function Shell() {
     });
   }, [session?.token]);
 
-  if (!hydrated) {
+  if (!hydrated || !bigieReady) {
     return <LoadingShell />;
   }
 
   if (!session) {
+    rememberAuthReturnPath();
+  }
+
+  if (!session) {
     return (
-      <NavigationContainer linking={guestLinkingConfig}>
+      <NavigationContainer key="guest" linking={guestLinkingConfig}>
         <GuestAppNavigator />
       </NavigationContainer>
     );
@@ -250,7 +256,17 @@ function Shell() {
   }
 
   return (
-    <NavigationContainer linking={appLinkingConfig}>
+    <NavigationContainer
+      key="app"
+      ref={navigationRef}
+      linking={appLinkingConfig}
+      onReady={() => {
+        const path = consumeAuthReturnPath();
+        if (!path) return;
+        const state = getStateFromPath(path.replace(/^\//, ""), appLinkingConfig.config);
+        if (state) navigationRef.resetRoot(state);
+      }}
+    >
       <AppNavigator />
     </NavigationContainer>
   );

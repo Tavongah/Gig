@@ -80,7 +80,70 @@ export async function syncOpsQueueForTask(taskId: string) {
   return task.opsCase;
 }
 
+async function reconcileCancelledOpsCases() {
+  const stale = await prisma.bigieDeliveryOpsCase.findMany({
+    where: { queue: { not: "CANCELLED" }, task: { status: "CANCELLED" } },
+    select: { taskId: true }
+  });
+  for (const row of stale) {
+    await syncOpsQueueForTask(row.taskId);
+  }
+}
+
+export async function syncCustomerCancelledOpsCase(taskId: string, customerId: string, reason: string) {
+  const task = await prisma.bigieTask.findUnique({
+    where: { id: taskId },
+    include: { opsCase: true }
+  });
+  if (!task || task.status !== "CANCELLED") return task?.opsCase ?? null;
+  const opsCase =
+    task.opsCase ??
+    (await prisma.bigieDeliveryOpsCase.create({
+      data: {
+        taskId,
+        queue: "CANCELLED",
+        customerMessage: "This delivery request was cancelled."
+      }
+    }));
+  const alreadyCancelled = Boolean(task.opsCase) && opsCase.queue === "CANCELLED";
+  const updated = await prisma.bigieDeliveryOpsCase.update({
+    where: { id: opsCase.id },
+    data: {
+      queue: "CANCELLED",
+      customerMessage: "This delivery request was cancelled."
+    }
+  });
+  if (!alreadyCancelled) {
+    await prisma.bigieDeliveryOpsAudit.create({
+      data: {
+        caseId: updated.id,
+        adminId: customerId,
+        action: "CUSTOMER_CANCEL",
+        detail: { reason: reason.trim().slice(0, 500) }
+      }
+    });
+    const helperIds = Array.from(
+      new Set([task.acceptedHelperId, opsCase.assignedHelperId].filter((value): value is string => Boolean(value)))
+    );
+    if (helperIds.length) {
+      const notify = await import("../notifications/participant-notify.js");
+      for (const helperId of helperIds) {
+        await notify.noticeDeliveryStatus(prisma, {
+          recipientUserId: helperId,
+          taskId,
+          eventKey:
+            helperId === task.acceptedHelperId
+              ? `bigie.delivery.cancelled.${taskId}`
+              : `bigie.delivery.cancelled.${taskId}.${helperId}`
+        });
+      }
+    }
+  }
+  return updated;
+}
+
 export async function listDeliveryOps(queue?: string) {
+  await reconcileCancelledOpsCases();
   const where = queue && QUEUES.includes(queue as DeliveryOpsQueue) ? { queue } : {};
   const cases = await prisma.bigieDeliveryOpsCase.findMany({
     where,
@@ -116,6 +179,7 @@ export async function listDeliveryOps(queue?: string) {
 }
 
 export async function getDeliveryOpsCase(taskId: string) {
+  await syncOpsQueueForTask(taskId);
   const opsCase = await prisma.bigieDeliveryOpsCase.findUnique({
     where: { taskId },
     include: {
@@ -130,6 +194,11 @@ export async function getDeliveryOpsCase(taskId: string) {
 }
 
 export async function takeOpsResponsibility(adminId: string, taskId: string) {
+  const task = await prisma.bigieTask.findUnique({ where: { id: taskId }, select: { status: true } });
+  if (task?.status === "CANCELLED") {
+    await syncOpsQueueForTask(taskId);
+    throw new AppError("This request is already cancelled.", 409, "INVALID_STATUS_TRANSITION");
+  }
   const opsCase = (await prisma.bigieDeliveryOpsCase.findUnique({ where: { taskId } })) ?? (await ensureUnmatchedOpsCase(taskId));
   const updated = await prisma.bigieDeliveryOpsCase.update({
     where: { id: opsCase.id },

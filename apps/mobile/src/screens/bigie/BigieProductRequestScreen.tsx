@@ -100,7 +100,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [addressTarget, setAddressTarget] = useState<AddressTarget | null>(null);
 
   useEffect(() => {
-    if (!route.params?.tripId) return;
+    if (!route.params?.originCountry && !route.params?.destinationCountry && !route.params?.originCity && !route.params?.destinationCity) {
+      return;
+    }
     setPickup((current) => ({
       ...current,
       country: route.params?.originCountry ?? current.country,
@@ -113,7 +115,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       city: route.params?.destinationCity ?? current.city,
       area: route.params?.destinationCity ?? current.area
     }));
-  }, [route.params?.destinationCity, route.params?.destinationCountry, route.params?.originCity, route.params?.originCountry, route.params?.tripId]);
+  }, [route.params?.destinationCity, route.params?.destinationCountry, route.params?.originCity, route.params?.originCountry]);
 
   useEffect(() => {
     setScope(requestedScope);
