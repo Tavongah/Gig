@@ -63,10 +63,10 @@ export function GuestAppNavigator() {
       />
       <Stack.Screen name="CrossBorderPay" component={CrossBorderPayScreen} options={{ title: "Quotation" }} />
       <Stack.Screen name="CrossBorderTrack" component={CrossBorderTrackScreen} options={{ title: "Tracking" }} />
-      <Stack.Screen name="BigieProductRequest" component={BigieProductRequestScreen} options={{ title: "Request a delivery" }} />
+      <Stack.Screen name="BigieProductRequest" component={BigieProductRequestScreen} options={{ title: "Send a package" }} />
       <Stack.Screen name="BigieChat" component={BigieChatScreen} options={{ title: "Bigie" }} />
       <Stack.Screen name="BigieRequests" component={BigieRequestsScreen} options={{ title: "My deliveries" }} />
-      <Stack.Screen name="BigieTrips" component={BigieTripsScreen} options={{ title: "Private journey" }} />
+      <Stack.Screen name="BigieTrips" component={BigieTripsScreen} options={{ title: "Post a trip" }} />
       <Stack.Screen name="BigieBuy" component={BigieBuyScreen} options={{ title: "My deliveries" }} />
     </Stack.Navigator>
   );

@@ -517,19 +517,28 @@ export function BigieChatScreen({ navigation, route }: Props) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text className="text-3xl font-black text-ink">Bigie</Text>
-        <Text className="text-base leading-6 text-muted">
-          {international
-            ? "Request an international delivery, or open deliveries you already started."
-            : "Request a delivery, then follow it here."}
-        </Text>
         <AppButton
-          label="Request a delivery"
+          label="Send a package"
           onPress={() => navigation.navigate("BigieProductRequest", { scope: international ? "international" : "local" })}
+        />
+        <AppButton
+          label="Post a trip"
+          variant="secondary"
+          onPress={() =>
+            session
+              ? navigation.navigate("BigieTrips", { mode: "publish", scope: international ? "international" : "local" })
+              : sendGuestToCustomerSignIn(navigation)
+          }
         />
         <AppButton
           label="My deliveries"
           variant="secondary"
           onPress={() => (session ? navigation.navigate("BigieRequests") : sendGuestToCustomerSignIn(navigation))}
+        />
+        <AppButton
+          label="Go online"
+          variant="secondary"
+          onPress={() => (session ? navigation.navigate("BigieHelper") : sendGuestToCustomerSignIn(navigation))}
         />
       </ScrollView>
     );

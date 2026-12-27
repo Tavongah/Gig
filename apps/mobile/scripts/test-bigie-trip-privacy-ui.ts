@@ -24,6 +24,8 @@ assert.ok(trips.includes('mode === "mine"'));
 assert.equal(chat.includes("Publish a Trip"), false);
 assert.equal(chat.includes("My Trips"), false);
 assert.equal(chat.includes("Find a Trip"), false);
+assert.ok(chat.includes("Post a trip"));
+assert.ok(chat.includes("Send a package"));
 assert.equal(home.includes("BigieTrips"), false);
 assert.equal(header.includes("BigieTrips"), false);
 assert.ok(request.includes("Step {step} of 2"));

@@ -26,31 +26,6 @@ import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
 import type { GeoPointInput } from "@gigflow/shared";
 
-const COUNTRY_CHOICES: Array<{ code: string; name: string }> = [
-  { code: "ZW", name: "Zimbabwe" },
-  { code: "ZA", name: "South Africa" },
-  { code: "BW", name: "Botswana" },
-  { code: "ZM", name: "Zambia" },
-  { code: "MZ", name: "Mozambique" },
-  { code: "MW", name: "Malawi" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "US", name: "United States" },
-  { code: "AU", name: "Australia" },
-  { code: "CA", name: "Canada" },
-  { code: "AE", name: "United Arab Emirates" },
-  { code: "CN", name: "China" },
-  { code: "NG", name: "Nigeria" },
-  { code: "KE", name: "Kenya" },
-  { code: "IN", name: "India" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "NL", name: "Netherlands" },
-  { code: "IE", name: "Ireland" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "QA", name: "Qatar" },
-  { code: "SA", name: "Saudi Arabia" }
-];
-
 type Props = NativeStackScreenProps<RootStackParamList, "BigieProductRequest">;
 type Kind = "PRODUCT_COLLECTION" | "CUSTOM_PRODUCT_REQUEST" | "BUY_AND_DELIVER";
 type PlaceKind = "HOME" | "MEETING_POINT";
@@ -419,10 +394,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
               {scope === "international" ? (
                 <>
-                  <CountryPick label="Pickup country" value={pickup.country} onChange={(country) => setPickup((current) => ({ ...current, country }))} />
-                  <Field label="Pickup country code" value={pickup.country} onChangeText={(value) => setPickup((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="ZW" autoCapitalize="characters" />
-                  <CountryPick label="Delivery country" value={drop.country} onChange={(country) => setDrop((current) => ({ ...current, country }))} />
-                  <Field label="Delivery country code" value={drop.country} onChangeText={(value) => setDrop((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="GB" autoCapitalize="characters" />
+                  <Field label="Pickup country" value={pickup.country} onChangeText={(value) => setPickup((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="ZW" autoCapitalize="characters" />
+                  <Field label="Delivery country" value={drop.country} onChangeText={(value) => setDrop((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="GB" autoCapitalize="characters" />
                   {corridorMessage ? (
                     <View className="gap-2 rounded-2xl border border-border bg-white p-4">
                       <Text className="text-base text-ink">{corridorMessage}</Text>
@@ -787,30 +760,6 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
     >
       <Text className="text-base font-semibold" style={{ color: selected ? "#FFFFFF" : DUTS.ink }}>{label}</Text>
     </Pressable>
-  );
-}
-
-function CountryPick({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <View className="gap-2">
-      <Text className="text-sm font-semibold text-ink">{label}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {COUNTRY_CHOICES.map((country) => (
-          <Pressable
-            key={country.code}
-            accessibilityRole="button"
-            accessibilityLabel={country.name}
-            onPress={() => onChange(country.code)}
-            className="rounded-full border px-3 py-2"
-            style={{ borderColor: value === country.code ? DUTS.purple : DUTS.border, backgroundColor: value === country.code ? DUTS.purple : DUTS.card }}
-          >
-            <Text className="text-sm" style={{ color: value === country.code ? "#FFFFFF" : DUTS.ink }}>
-              {country.name}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   );
 }
 

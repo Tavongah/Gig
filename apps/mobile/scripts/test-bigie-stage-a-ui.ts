@@ -41,8 +41,10 @@ assert.ok(script.includes('QUEUE: "Wait in a queue"'));
 assert.ok(script.includes('WALKING_ERRAND: "A walking errand"'));
 assert.ok(script.includes('SMALL_TASK: "A small defined task"'));
 
-assert.ok(chat.includes("Request a delivery"), "customer page offers a delivery request");
+assert.ok(chat.includes("Send a package"), "customer page offers sending a package");
+assert.ok(chat.includes("Post a trip"), "customer page offers posting a trip");
 assert.ok(chat.includes("My deliveries"), "customer page offers my deliveries");
+assert.ok(chat.includes("Go online"), "customer page keeps Go online reachable");
 assert.equal(chat.includes("Publish a Trip"), false);
 assert.equal(chat.includes("Buy & Deliver"), false);
 assert.equal(chat.includes("Start over"), false);

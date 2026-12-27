@@ -328,7 +328,10 @@ export function HelperApplyScreen({ navigation }: Props) {
           </DutsCard>
         ) : null}
         {profile?.status === "APPROVED" ? (
-          <AppButton label="Helper Jobs" onPress={() => navigation.navigate("HelperJobs")} variant="secondary" />
+          <>
+            <AppButton label="Post a trip" onPress={() => navigation.navigate("BigieTrips", { mode: "publish", scope: "international" })} />
+            <AppButton label="Helper Jobs" onPress={() => navigation.navigate("HelperJobs")} variant="secondary" />
+          </>
         ) : null}
       </View>
     </Screen>

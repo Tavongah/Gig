@@ -20,8 +20,10 @@ const deliveries = read("src/screens/bigie/helper/BigieHelperDeliveriesScreen.ts
 const trips = read("src/screens/bigie/BigieTripsScreen.tsx");
 const tabs = read("src/navigation/BigieHelperTabs.tsx");
 
-assert.ok(chat.includes("Request a delivery"));
+assert.ok(chat.includes("Send a package"));
+assert.ok(chat.includes("Post a trip"));
 assert.ok(chat.includes("My deliveries"));
+assert.ok(chat.includes("Go online"));
 assert.equal(chat.includes("Send & Deliver"), false);
 assert.equal(chat.includes("Hey hey"), false);
 assert.equal(chat.includes("Buy & Deliver"), false);
@@ -38,7 +40,9 @@ assert.ok(request.includes("Local"));
 assert.ok(request.includes("International"));
 assert.ok(request.includes("Pickup location"));
 assert.ok(request.includes("Delivery location"));
-assert.ok(request.includes("South Africa"));
+assert.ok(request.includes('label="Pickup country"'));
+assert.ok(request.includes('label="Delivery country"'));
+assert.equal(request.includes("South Africa"), false);
 assert.equal(request.includes('placeholder="ZA"'), false);
 assert.ok(request.includes('label="Sign in"'));
 assert.ok(request.includes("What are you sending?"));
@@ -69,6 +73,7 @@ assert.ok(helperHome.includes("BigieRequestCard"));
 assert.ok(deliveries.includes("Register this journey"));
 assert.equal(deliveries.includes("Publish a Trip"), false);
 assert.ok(helperAccount.includes("Private journeys"));
-assert.ok(trips.includes("approved Bigie account"));
+assert.ok(trips.includes("Identity verification is required before you can post a trip."));
+assert.ok(trips.includes("Continue verification"));
 
 console.log(JSON.stringify({ ok: true }));

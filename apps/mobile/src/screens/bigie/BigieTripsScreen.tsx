@@ -40,7 +40,7 @@ function tripStatusLabel(status: string) {
   return "On record";
 }
 
-export function BigieTripsScreen({ route }: Props) {
+export function BigieTripsScreen({ navigation, route }: Props) {
   const session = useSessionStore((state) => state.session);
   const mode = route.params?.mode ?? "find";
   const international = route.params?.scope === "international";
@@ -153,17 +153,28 @@ export function BigieTripsScreen({ route }: Props) {
   if (approved !== true) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-        <Text className="text-2xl font-bold text-ink">Private journey</Text>
+        <Text className="text-2xl font-bold text-ink">Post a trip</Text>
         <Text className="text-base leading-6 text-ink">
-          {approved == null ? "Checking your Bigie account." : "Private journeys belong to an approved Bigie account. Customers request a delivery instead."}
+          {approved == null ? "Checking your account." : "Identity verification is required before you can post a trip."}
         </Text>
+        {approved === false ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Continue verification"
+            onPress={() => navigation.navigate(session ? "HelperApply" : "BigieChat")}
+            className="min-h-[48px] items-center justify-center rounded-2xl"
+            style={{ backgroundColor: DUTS.purple }}
+          >
+            <Text className="text-base font-bold text-white">Continue verification</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     );
   }
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Register this journey" : mode === "mine" ? "My journeys" : "Private journey"}</Text>
+      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Post a trip" : mode === "mine" ? "My trips" : "Private journey"}</Text>
       {mode === "find" ? (
         <Text className="text-base leading-6 text-ink">
           Registered journeys stay on the Bigie's account. This screen does not list another person's journey.
@@ -171,7 +182,7 @@ export function BigieTripsScreen({ route }: Props) {
       ) : (
         <View className="gap-2">
           {international ? (
-            <Text className="text-sm leading-5 text-muted">Register a private journey into or out of Zimbabwe. Customers cannot browse this journey. They post a request, and you can offer if the route matches. No payment is taken here.</Text>
+            <Text className="text-sm leading-5 text-muted">One end of an international trip must be Zimbabwe. Customers send a package request, and you can offer if the route matches.</Text>
           ) : null}
           <TextInput value={originCountry} onChangeText={setOriginCountry} accessibilityLabel="Origin country" autoCapitalize="characters" placeholder="Origin country" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
           <TextInput value={originCity} onChangeText={setOriginCity} accessibilityLabel="Origin city" placeholder="Origin city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
