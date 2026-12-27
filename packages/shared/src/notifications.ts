@@ -43,6 +43,9 @@ export const NOTIFICATION_DELIVERY_STATUS_COPY =
 export const NOTIFICATION_ORDER_STATUS_COPY =
   "An order status changed. Open DUTS for the update. This alert has no address.";
 
+export const NOTIFICATION_APPLICATION_SUBMITTED_COPY =
+  "Your Bigie application was received. Open DUTS to see the status. This alert has no document details.";
+
 export const NOTIFICATION_APPLICATION_APPROVED_COPY = "Your Bigie application was approved. Open DUTS to continue.";
 
 export const NOTIFICATION_APPLICATION_CORRECTIONS_COPY =

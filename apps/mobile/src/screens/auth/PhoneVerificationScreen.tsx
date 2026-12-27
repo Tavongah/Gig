@@ -38,7 +38,7 @@ export function PhoneVerificationScreen() {
         <AuthProgressHeader currentStep="phone" />
         <DutsCard className="gap-4 p-5">
           <Text className="text-2xl font-black text-ink">Verify your phone</Text>
-          <Text className="text-sm text-muted">Enter your phone number and the 6-digit code we send you.</Text>
+          <Text className="text-sm text-muted">Enter your phone number with the country code, for example +44, +27, +1 or +263.</Text>
           <TextInput
             className="rounded-2xl border border-border bg-surface px-4 py-4 text-ink"
             value={phoneNumber}

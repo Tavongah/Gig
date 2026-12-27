@@ -8,7 +8,7 @@ import {
   identifierSearch,
   parseAdminLimitOrLegacy
 } from "./admin-list.js";
-import { assertBigieWorkEligible, assertIdentityReady, presentIdentityForAdmin, releasePublicProfilePhoto, workEligible } from "./identity.service.js";
+import { assertBigieWorkEligible, assertIdentityReady, identityDocumentsComplete, presentIdentityForAdmin, releasePublicProfilePhoto, workEligible } from "./identity.service.js";
 import { openProviderSuspendedReviews } from "./support-review.service.js";
 
 const ownProfileSelect = {
@@ -87,6 +87,11 @@ const adminProfileSelect = {
       createdAt: true,
       reviewedAt: true
     }
+  },
+  identityDocuments: {
+    where: { deletedAt: null, kind: { not: "PUBLIC_PROFILE_PHOTO" } },
+    orderBy: { createdAt: "desc" as const },
+    select: { id: true, kind: true, reviewStatus: true, contentType: true, byteSize: true }
   }
 } satisfies Prisma.HelperProfileSelect;
 
@@ -115,6 +120,7 @@ function presentAdminHelper(row: {
     createdAt: Date;
     reviewedAt: Date | null;
   }>;
+  identityDocuments?: Array<{ id: string; kind: string; reviewStatus: string; contentType: string; byteSize: number }>;
 }) {
   return {
     id: row.id,
@@ -143,7 +149,7 @@ function presentAdminHelper(row: {
         internationalEligibleAt: row.internationalEligibleAt,
         publicProfilePhotoKey: null
       },
-      []
+      row.identityDocuments ?? []
     ),
     user: { fullName: row.user.fullName },
     transports: (row.transports ?? []).map((transport) => ({
@@ -232,6 +238,7 @@ export async function getMyHelperProfile(userId: string) {
     publicProfilePhotoKey: undefined,
     workEligible: workEligible(profile),
     documentUploadsEnabled: bigieDocumentUploadsEnabled(process.env),
+    identityDocumentsComplete: identityDocumentsComplete(profile, profile.identityDocuments),
     identityDocuments: profile.identityDocuments
   };
 }
@@ -330,13 +337,7 @@ export async function getHelper(profileId: string) {
     select: adminProfileSelect
   });
   if (!profile) throw new AppError("Helper application not found.", 404, "HELPER_NOT_FOUND");
-  const documents = await prisma.bigieIdentityDocument.findMany({
-    where: { helperProfileId: profileId, deletedAt: null, kind: { not: "PUBLIC_PROFILE_PHOTO" } },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, kind: true, reviewStatus: true, contentType: true, byteSize: true }
-  });
-  const presented = presentAdminHelper(profile);
-  return { ...presented, identity: { ...presented.identity, documents } };
+  return presentAdminHelper(profile);
 }
 
 export async function listHelperAudit(profileId: string) {

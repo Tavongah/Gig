@@ -113,6 +113,10 @@ export const BIGIE_IDENTITY_PRIVACY_NOTICE =
   "DUTS collects your legal name, date of birth, country of residence, identification type, issuing country, document expiry, identification photographs, and a clear selfie so an authorized administrator can manually confirm that you are at least 18 and are the person on the document, and to reduce impersonation and fraud. International delivery also requires a valid passport. The files are encrypted, scanned for malware, and stored in a private DigitalOcean Spaces bucket in the United States, with a separate private backup bucket, separate from marketplace images. Access is limited to the verification review and is recorded. Other customers, shops, and Bigies do not receive the document. The operating retention period is 365 days from upload, after which the encrypted file is deleted from primary and backup storage. That period is an operating rule. You may decline this transfer. If you decline, DUTS cannot complete identity verification or approve delivery work. DUTS does not use facial recognition, biometric liveness checks, automated document authentication, or a paid identity service. Manual review does not guarantee that a document is authentic. A verified Bigie label means DUTS reviewed the required identity information. It is not a criminal background check or a government certification. Identity document collection is not open yet. Privacy requests go to info@duts.tech.";
 export const BIGIE_APPLICATION_REVIEW_COPY =
   "Your application is under review. We will notify you once your account is approved.";
+export const BIGIE_APPLICATION_RECEIVED_COPY =
+  "Your application is saved. Upload identification when collection opens. DUTS will not approve delivery work until identity verification is complete.";
+export const BIGIE_APPLICATION_DOCUMENTS_NEEDED_COPY =
+  "Upload your identification and a clear selfie to complete this application. Approval is still required before any delivery.";
 export const BIGIE_VERIFIED_LABEL = "Verified Bigie";
 
 export const bigieIdentityDraftSchema = z

@@ -101,7 +101,7 @@ export async function shoppingAccessFor(userId: string, db: Db = prisma) {
       identifiedOutside: true,
       bigiePrimary: true,
       browsingCountry: explicit,
-      message: "Shopping is not available outside Zimbabwe. You can still send a Zimbabwe delivery request."
+      message: "Shopping is not available outside Zimbabwe. You can still send a delivery request."
     };
   }
   return {
@@ -112,7 +112,7 @@ export async function shoppingAccessFor(userId: string, db: Db = prisma) {
     bigiePrimary: gpsOutside,
     browsingCountry: null,
     message: gpsOutside
-      ? "Your saved location is outside Zimbabwe. Shopping stays closed. You can still send a Zimbabwe delivery request."
+      ? "Your saved location is outside Zimbabwe. Shopping stays closed. You can still send a delivery request."
       : "Confirm Zimbabwe before shopping. An unset country does not open the marketplace."
   };
 }

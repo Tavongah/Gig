@@ -59,6 +59,7 @@ type HelperRow = {
     idExpired: boolean;
     identityVerifiedAt: string | null;
     internationalEligibleAt: string | null;
+    documentsComplete?: boolean;
     documents: Array<{ id: string; kind: string; reviewStatus: string; contentType: string; byteSize: number }>;
   };
 };
@@ -233,7 +234,10 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                     </button>
                     <div className="muted">{row.id.slice(0, 8)}</div>
                   </td>
-                  <td>{statusWords(row.status)}</td>
+                  <td>
+                    {statusWords(row.status)}
+                    {row.status === "PENDING" && row.identity?.documentsComplete !== true ? " · documents required" : ""}
+                  </td>
                   <td>{row.transports.map((item) => item.method).join(", ") || "—"}</td>
                 </tr>
               ))}
@@ -276,6 +280,7 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                   <p>Expires: {detail.profile.identity.idExpiresOn ?? "Missing"} {detail.profile.identity.idExpired ? "(expired)" : ""}</p>
                   <p>Verified: {detail.profile.identity.identityVerifiedAt ? new Date(detail.profile.identity.identityVerifiedAt).toLocaleString() : "Not verified"}</p>
                   <p>International: {detail.profile.identity.internationalEligibleAt ? new Date(detail.profile.identity.internationalEligibleAt).toLocaleString() : "Not approved"}</p>
+                  <p>Documents: {detail.profile.identity.documentsComplete ? "Received" : "Waiting for upload"}</p>
                   <p>Reviewed: {detail.profile.reviewedAt ? new Date(detail.profile.reviewedAt).toLocaleString() : "Not reviewed"}</p>
                   <ul>
                     {detail.profile.identity.documents.map((document) => (
@@ -324,7 +329,7 @@ export function BigieHelperApplicationsPanel({ apiRequest }: { apiRequest: ApiRe
                 <button
                   type="button"
                   data-testid="bigie-helper-approve"
-                  disabled={writeMutation.isPending || detail.profile.status !== "PENDING"}
+                  disabled={writeMutation.isPending || detail.profile.status !== "PENDING" || detail.profile.identity?.documentsComplete !== true}
                   onClick={() =>
                     writeMutation.mutate({
                       path: `/admin/bigie/helpers/${detail.profile.id}/approve`,

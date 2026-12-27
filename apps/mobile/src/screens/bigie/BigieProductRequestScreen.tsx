@@ -77,8 +77,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [note, setNote] = useState("");
   const [showNote, setShowNote] = useState(false);
   const [showWeight, setShowWeight] = useState(false);
-  const [pickup, setPickup] = useState<PlaceDraft>(emptyPlace("ZW"));
-  const [drop, setDrop] = useState<PlaceDraft>(emptyPlace("ZW"));
+  const [pickup, setPickup] = useState<PlaceDraft>(emptyPlace(requestedScope === "international" ? "" : "ZW"));
+  const [drop, setDrop] = useState<PlaceDraft>(emptyPlace(requestedScope === "international" ? "" : "ZW"));
   const [timing, setTiming] = useState<Timing>("now");
   const [preferredDate, setPreferredDate] = useState("");
   const [preferredClock, setPreferredClock] = useState("");
@@ -173,7 +173,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           intake
             ? fulfilment
               ? null
-              : "This request will stay active. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
+              : "Submit your request and we'll help arrange your delivery. Availability and the final delivery price must be confirmed. You will not be charged until then."
             : routeCheck.message?.trim() || "This country pair is not approved for delivery requests yet."
         );
       })
@@ -337,7 +337,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           <Text className="text-2xl font-black text-ink">Request sent</Text>
           <Text className="text-base leading-6 text-ink">
             {done.awaiting
-              ? "Your request is saved. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
+              ? "Your request is saved. We'll help arrange your delivery. Availability and the final delivery price must be confirmed. You will not be charged until then."
               : "Delivery people can accept your delivery fee or offer another amount. You choose before anyone is assigned."}
           </Text>
           {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
@@ -394,8 +394,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                         setDrop((current) => ({ ...current, country: "ZW" }));
                         setCorridorOpen(true);
                         setCorridorMessage(null);
-                      } else {
-                        setPickup((current) => ({ ...current, country: current.country.trim() || "ZW" }));
+                      } else if (pickup.country === "ZW" && drop.country === "ZW") {
+                        setPickup((current) => ({ ...current, country: "" }));
+                        setDrop((current) => ({ ...current, country: "" }));
                       }
                     }}
                     className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
@@ -606,7 +607,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
             />
           ) : (
             <AppButton
-              label={!session ? "Sign in to send request" : busy ? "Sending…" : "Request delivery"}
+              label={!session ? "Sign in to send request" : busy ? "Sending…" : scope === "international" ? "Submit request" : "Request delivery"}
               disabled={session ? busy || buyBlocked || feeCents == null || (scope === "international" && !intakeOpen) : false}
               onPress={() => void submit()}
             />

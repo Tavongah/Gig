@@ -10,6 +10,7 @@ import {
   NOTIFICATION_CUSTODY_REPORTED_HANDOVER_COPY,
   NOTIFICATION_CUSTODY_UNCERTAIN_COPY,
   NOTIFICATION_DOCUMENT_CHECK_COPY,
+  NOTIFICATION_APPLICATION_SUBMITTED_COPY,
   NOTIFICATION_APPLICATION_APPROVED_COPY,
   NOTIFICATION_APPLICATION_CORRECTIONS_COPY,
   NOTIFICATION_APPLICATION_REJECTED_COPY,
@@ -197,10 +198,11 @@ export async function noticeHelperDecision(
   input: {
     helperUserId: string;
     profileId: string;
-    decision: "approved" | "corrections" | "rejected" | "suspended" | "revoked" | "international";
+    decision: "submitted" | "approved" | "corrections" | "rejected" | "suspended" | "revoked" | "international";
   }
 ) {
   const copy = {
+    submitted: { type: "BIGIE_APPLICATION_SUBMITTED", title: "Application received", body: NOTIFICATION_APPLICATION_SUBMITTED_COPY },
     approved: { type: "BIGIE_APPLICATION_APPROVED", title: "Application approved", body: NOTIFICATION_APPLICATION_APPROVED_COPY },
     corrections: { type: "BIGIE_APPLICATION_CORRECTIONS", title: "Corrections needed", body: NOTIFICATION_APPLICATION_CORRECTIONS_COPY },
     rejected: { type: "BIGIE_APPLICATION_REJECTED", title: "Application not approved", body: NOTIFICATION_APPLICATION_REJECTED_COPY },

@@ -67,6 +67,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState<boolean | null>(null);
   const [helperStatus, setHelperStatus] = useState<string | null>(null);
+  const [documentsComplete, setDocumentsComplete] = useState(true);
   const [searched, setSearched] = useState(false);
 
   useEffect(() => {
@@ -84,6 +85,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
     void api.bigieHelperMe(session.token).then((helper) => {
       setApproved(helper.profile?.status === "APPROVED");
       setHelperStatus(helper.profile?.status ?? null);
+      setDocumentsComplete(helper.profile?.identityDocumentsComplete === true);
     }).catch(() => {
       setApproved(false);
       setHelperStatus(null);
@@ -197,7 +199,9 @@ export function BigieTripsScreen({ navigation, route }: Props) {
           {approved == null
             ? "Checking your account."
             : helperStatus === "PENDING"
-              ? "Your application is under review. We will notify you once your account is approved."
+              ? documentsComplete
+                ? "Your application is awaiting admin review. We will notify you once your account is approved."
+                : "Your application is saved. Identification is still required before DUTS can approve delivery work."
               : helperStatus === "CORRECTIONS_REQUIRED"
                 ? "Your application needs corrections before you can post a trip."
                 : helperStatus === "REJECTED"

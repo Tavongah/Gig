@@ -78,7 +78,7 @@ export function documentExpired(expiresOn: Date | null | undefined, now = new Da
   return expiresOn.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 }
 
-export function needsDocumentBack(type: BigieIdDocumentType | null | undefined): boolean {
+export function needsDocumentBack(type: BigieIdDocumentType | string | null | undefined): boolean {
   return type === "NATIONAL_ID" || type === "DRIVER_LICENSE";
 }
 
@@ -155,7 +155,7 @@ function latest(docs: Array<{ kind: BigieIdentityDocumentKind; reviewStatus: str
   return docs.find((doc) => doc.kind === kind && doc.reviewStatus !== "REJECTED");
 }
 
-export function missingIdentity(profile: IdentityProfile, docs: Array<{ kind: BigieIdentityDocumentKind; reviewStatus: string }>): string[] {
+export function missingIdentityDetails(profile: IdentityProfile): string[] {
   const missing: string[] = [];
   if (!profile.legalName || profile.legalName.trim().length < 2) missing.push("legalName");
   if (!profile.dateOfBirth) missing.push("dateOfBirth");
@@ -167,11 +167,31 @@ export function missingIdentity(profile: IdentityProfile, docs: Array<{ kind: Bi
   else if (documentExpired(profile.idExpiresOn)) missing.push("idExpired");
   if (!profile.accuracyConfirmedAt) missing.push("accuracyConfirmed");
   if (!profile.privacyAcknowledgedAt) missing.push("privacyAcknowledged");
+  return missing;
+}
+
+export function identityDocumentsComplete(
+  profile: { idDocumentType: BigieIdDocumentType | string | null },
+  docs: Array<{ kind: BigieIdentityDocumentKind | string; reviewStatus: string }>
+): boolean {
+  const usable = docs.filter((doc) => doc.reviewStatus !== "REJECTED");
+  if (!usable.some((doc) => doc.kind === "IDENTITY_FRONT")) return false;
+  if (needsDocumentBack(profile.idDocumentType) && !usable.some((doc) => doc.kind === "IDENTITY_BACK")) return false;
+  if (!usable.some((doc) => doc.kind === "PROFILE_PHOTO")) return false;
+  return true;
+}
+
+export function missingIdentity(profile: IdentityProfile, docs: Array<{ kind: BigieIdentityDocumentKind; reviewStatus: string }>): string[] {
+  const missing = missingIdentityDetails(profile);
   const usable = docs.filter((doc) => doc.reviewStatus !== "REJECTED");
   if (!usable.some((doc) => doc.kind === "IDENTITY_FRONT")) missing.push("identityFront");
   if (needsDocumentBack(profile.idDocumentType) && !usable.some((doc) => doc.kind === "IDENTITY_BACK")) missing.push("identityBack");
   if (!usable.some((doc) => doc.kind === "PROFILE_PHOTO")) missing.push("profilePhoto");
   return missing;
+}
+
+function documentsRequiredToSubmit(): boolean {
+  return bigieDocumentUploadsEnabled(process.env);
 }
 
 export async function saveIdentityDraft(
@@ -233,7 +253,9 @@ export async function uploadIdentityDocument(
   const profile = await prisma.helperProfile.findUnique({ where: { userId } });
   if (!profile) throw new AppError("Start a Bigie application first.", 404, "HELPER_NOT_FOUND");
   const passportAddon = input.kind === "PASSPORT_PAGE" && profile.status === "APPROVED";
-  if (!editable(profile.status) && !passportAddon) {
+  const pendingDocs = await currentDocuments(profile.id);
+  const pendingIncomplete = profile.status === "PENDING" && !identityDocumentsComplete(profile, pendingDocs);
+  if (!editable(profile.status) && !passportAddon && !pendingIncomplete) {
     throw new AppError("This application is with DUTS and cannot be edited.", 409, "APPLICATION_LOCKED");
   }
   if (!profile.privacyAcknowledgedAt) {
@@ -302,15 +324,21 @@ export async function assertIdentityReady(profileId: string) {
 export async function submitIdentityApplication(userId: string) {
   const profile = await prisma.helperProfile.findUnique({ where: { userId } });
   if (!profile) throw new AppError("Start a Bigie application first.", 404, "HELPER_NOT_FOUND");
-  if (profile.status === "PENDING") {
-    await assertIdentityReady(profile.id);
-    return profile;
-  }
   if (profile.status === "APPROVED" || profile.status === "SUSPENDED") {
     throw new AppError("This application cannot be submitted.", 409, "APPLICATION_LOCKED");
   }
-  await assertIdentityReady(profile.id);
-  return prisma.helperProfile.update({
+  const docs = await currentDocuments(profile.id);
+  const missingDetails = missingIdentityDetails(profile);
+  if (missingDetails.length) {
+    throw new AppError("The application is missing required identity information.", 409, "IDENTITY_INCOMPLETE");
+  }
+  if (documentsRequiredToSubmit()) {
+    await assertIdentityReady(profile.id);
+  }
+  if (profile.status === "PENDING") {
+    return profile;
+  }
+  const saved = await prisma.helperProfile.update({
     where: { id: profile.id },
     data: {
       status: "PENDING",
@@ -322,6 +350,25 @@ export async function submitIdentityApplication(userId: string) {
       rejectionReason: null
     }
   });
+  await prisma.auditLog.create({
+    data: {
+      actorId: userId,
+      action: "bigie.helper.submit",
+      entity: "HelperProfile",
+      entityId: profile.id,
+      metadata: {
+        from: profile.status,
+        to: "PENDING",
+        documentsComplete: identityDocumentsComplete(profile, docs)
+      }
+    }
+  });
+  await (await import("../notifications/participant-notify.js")).noticeHelperDecision(prisma, {
+    helperUserId: userId,
+    profileId: profile.id,
+    decision: "submitted"
+  });
+  return saved;
 }
 
 export async function releasePublicProfilePhoto(
@@ -506,6 +553,7 @@ export function presentIdentityForAdmin(profile: IdentityProfile, docs: Array<{ 
     idExpired: documentExpired(profile.idExpiresOn),
     identityVerifiedAt: profile.identityVerifiedAt?.toISOString() ?? null,
     internationalEligibleAt: profile.internationalEligibleAt?.toISOString() ?? null,
+    documentsComplete: identityDocumentsComplete(profile, docs),
     documents: docs
       .filter((doc) => doc.kind !== "PUBLIC_PROFILE_PHOTO")
       .map((doc) => ({ id: doc.id, kind: doc.kind, reviewStatus: doc.reviewStatus, contentType: doc.contentType, byteSize: doc.byteSize }))

@@ -2376,6 +2376,8 @@ export interface HelperProfileDto {
   rejectionReason: string | null;
   workEligible?: boolean;
   documentUploadsEnabled?: boolean;
+  identityDocumentsComplete?: boolean;
+  identityDocuments?: Array<{ id: string; kind: string; reviewStatus: string }>;
   privacyAcknowledgedAt?: string | null;
   legalName?: string | null;
   dateOfBirth?: string | null;

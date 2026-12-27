@@ -60,7 +60,8 @@ async function main() {
     `bigie-manual-${stamp}-local@example.test`,
     `bigie-manual-${stamp}-admin@example.test`,
     `bigie-manual-${stamp}-other-admin@example.test`,
-    `bigie-manual-${stamp}-reject@example.test`
+    `bigie-manual-${stamp}-reject@example.test`,
+    `bigie-manual-${stamp}-intl@example.test`
   ];
 
   try {
@@ -93,12 +94,14 @@ async function main() {
     const admin = await person(emails[1]!, "Identity Reviewer", ["ADMIN"]);
     const otherAdmin = await person(emails[2]!, "Other Admin", ["ADMIN"]);
     const rejected = await person(emails[3]!, "Rejected Applicant");
-    process.env.BIGIE_PILOT_USER_IDS = [local, admin, otherAdmin, rejected].map((user) => user.id).join(",");
+    const intlApplicant = await person(emails[4]!, "International Applicant");
+    process.env.BIGIE_PILOT_USER_IDS = [local, admin, otherAdmin, rejected, intlApplicant].map((user) => user.id).join(",");
 
     const localHeader = authHeader(local.id);
     const adminHeader = authHeader(admin.id, ["ADMIN"], "ADMIN");
     const otherAdminHeader = authHeader(otherAdmin.id, ["ADMIN"], "ADMIN");
     const rejectedHeader = authHeader(rejected.id);
+    const internationalHeader = authHeader(intlApplicant.id);
 
     const applied = await call("/v1/bigie/helpers/apply", { method: "POST", headers: localHeader, body: "{}" });
     assert.equal(applied.status, 201);
@@ -315,10 +318,70 @@ async function main() {
       headers: rejectedHeader,
       body: JSON.stringify({ kind: "PROFILE_PHOTO", file: PNG, claimedType: "image/png" })
     });
-    process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = savedUploads;
     assert.equal(closed.status, 403);
     assert.equal(closed.body?.code, "DOCUMENT_UPLOADS_DISABLED");
     check("document collection stays closed when uploads are disabled");
+
+    const intlApply = await call("/v1/bigie/helpers/apply", { method: "POST", headers: internationalHeader, body: "{}" });
+    assert.equal(intlApply.status, 201);
+    const intlDraft = await call("/v1/bigie/helpers/application", {
+      method: "PATCH",
+      headers: internationalHeader,
+      body: JSON.stringify({
+        legalName: "International Applicant",
+        dateOfBirth: "1990-05-06",
+        idDocumentType: "PASSPORT",
+        idIssuingCountry: "GB",
+        residenceCountry: "GB",
+        idExpiresOn: "2031-05-06",
+        accuracyConfirmed: true,
+        privacyAcknowledged: true,
+        privacyNoticeVersion: "identity-us-transfer-v2"
+      })
+    });
+    assert.equal(intlDraft.status, 200, JSON.stringify(intlDraft.body));
+    const intlSubmit = await call("/v1/bigie/helpers/application/submit", { method: "POST", headers: internationalHeader, body: "{}" });
+    assert.equal(intlSubmit.status, 200, JSON.stringify(intlSubmit.body));
+    assert.equal((intlSubmit.body?.profile as Json).status, "PENDING");
+    const intlMe = await call("/v1/bigie/helpers/me", { headers: internationalHeader });
+    assert.equal((intlMe.body?.profile as Json).status, "PENDING");
+    assert.equal((intlMe.body?.profile as Json).identityDocumentsComplete, false);
+    const pendingList = await call("/v1/admin/bigie/helpers?status=PENDING", { headers: adminHeader });
+    const pendingHelpers = (pendingList.body?.helpers as Array<Json>) ?? [];
+    const intlListed = pendingHelpers.find((row) => row.userId === intlApplicant.id);
+    assert.ok(intlListed, "submitted application without documents appears in the pending queue");
+    assert.equal((intlListed?.identity as Json | undefined)?.documentsComplete, false);
+    const intlProfile = await prisma.helperProfile.findUniqueOrThrow({ where: { userId: intlApplicant.id } });
+    const blockedApprove = await call(`/v1/admin/bigie/helpers/${intlProfile.id}/approve`, {
+      method: "POST",
+      headers: adminHeader,
+      body: "{}"
+    });
+    assert.equal(blockedApprove.status, 409);
+    assert.equal(blockedApprove.body?.code, "IDENTITY_INCOMPLETE");
+    const stillCustomer = await prisma.user.findUniqueOrThrow({ where: { id: intlApplicant.id } });
+    assert.deepEqual(stillCustomer.roles, ["CLIENT"]);
+    check("basic international applications can be submitted while uploads stay closed, and approval stays blocked");
+
+    process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = "true";
+    const resumedFront = await call("/v1/bigie/helpers/identity-documents", {
+      method: "POST",
+      headers: internationalHeader,
+      body: JSON.stringify({ kind: "IDENTITY_FRONT", file: PNG, claimedType: "image/png" })
+    });
+    assert.equal(resumedFront.status, 201, JSON.stringify(resumedFront.body));
+    const resumedPhoto = await call("/v1/bigie/helpers/identity-documents", {
+      method: "POST",
+      headers: internationalHeader,
+      body: JSON.stringify({ kind: "PROFILE_PHOTO", file: PNG, claimedType: "image/png" })
+    });
+    assert.equal(resumedPhoto.status, 201, JSON.stringify(resumedPhoto.body));
+    const resumedMe = await call("/v1/bigie/helpers/me", { headers: internationalHeader });
+    assert.equal((resumedMe.body?.profile as Json).identityDocumentsComplete, true);
+    const resumedDetail = await call(`/v1/admin/bigie/helpers/${intlProfile.id}`, { headers: adminHeader });
+    assert.equal(((resumedDetail.body?.profile as Json).identity as Json).documentsComplete, true);
+    check("a pending applicant can resume and upload identification after collection reopens");
+    process.env.BIGIE_DOCUMENT_UPLOADS_ENABLED = savedUploads;
 
     console.log(JSON.stringify({ ok: true, passed }));
   } finally {

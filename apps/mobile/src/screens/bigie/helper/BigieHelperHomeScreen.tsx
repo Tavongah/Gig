@@ -40,6 +40,8 @@ export function BigieHelperHomeScreen() {
     queryFn: () => api.bigieCashEarnings(session!.token)
   });
   const approved = helper.data?.profile?.status === "APPROVED" && helper.data.profile.workEligible !== false;
+  const helperStatus = helper.data?.profile?.status ?? null;
+  const documentsComplete = helper.data?.profile?.identityDocumentsComplete === true;
   const search = useBigieLocalSearch(session?.token, session?.user.id, Boolean(approved));
   const hiddenIds = useHiddenBigieRequests((state) => state.ids);
   const hydrateHidden = useHiddenBigieRequests((state) => state.hydrate);
@@ -95,6 +97,37 @@ export function BigieHelperHomeScreen() {
           <Text className="text-base text-muted">{search.mode === "along" ? "Along my way" : "Any direction"}</Text>
         </View>
 
+        {!approved ? (
+          <DutsCard className="gap-3 p-5">
+            <Text className="text-lg font-black text-ink">
+              {helperStatus === "PENDING"
+                ? documentsComplete
+                  ? "Awaiting admin review"
+                  : "Documents required"
+                : helperStatus === "CORRECTIONS_REQUIRED"
+                  ? "Corrections required"
+                  : helperStatus === "REJECTED"
+                    ? "Application not approved"
+                    : helperStatus === "SUSPENDED"
+                      ? "Helper profile suspended"
+                      : helperStatus === "DRAFT"
+                        ? "Application started"
+                        : "Verification required"}
+            </Text>
+            <Text className="text-sm leading-5 text-ink">
+              {helperStatus === "PENDING"
+                ? documentsComplete
+                  ? "Your application is awaiting admin review. You cannot go online until DUTS approves it."
+                  : "Your application is saved. Identification is still required before DUTS can approve delivery work."
+                : helperStatus === "SUSPENDED"
+                  ? "This helper profile is suspended. Shopping stays available."
+                  : "Complete verification before going online. Shopping stays available."}
+            </Text>
+            {helperStatus !== "SUSPENDED" ? (
+              <AppButton label="Continue verification" onPress={() => navigation.navigate("HelperApply")} />
+            ) : null}
+          </DutsCard>
+        ) : null}
         <DutsCard className="gap-4 p-5">
           <View className="gap-1">
             <Text className="text-sm font-bold text-muted">This phone</Text>
