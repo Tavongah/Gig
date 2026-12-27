@@ -48,6 +48,7 @@ import { financeRouter } from "./finance.routes.js";
 import { quoteOffers } from "./finance.service.js";
 import { confirmBigieCash, declareCustomerCash, disputeCash, readCashForActor } from "./cash-delivery.service.js";
 import { tripRouter } from "./trip.routes.js";
+import { launchRouter } from "./launch.routes.js";
 
 export const bigieRouter = Router();
 
@@ -65,6 +66,7 @@ bigieRouter.use((_req, res, next) => {
 });
 
 bigieRouter.use("/trips", tripRouter);
+bigieRouter.use("/launch", launchRouter);
 bigieRouter.use("/readiness", readinessRouter);
 bigieRouter.use("/finance", financeRouter);
 bigieRouter.use("/purchases", purchaseRouter);
@@ -330,7 +332,7 @@ bigieRouter.get("/tasks/:id/cash", ...requireCustomer, async (req, res, next) =>
   }
 });
 
-const checkoutPurposeSchema = z.object({ purpose: z.enum(["DELIVERY_FEE", "PRODUCT_BUDGET"]) }).strict();
+const checkoutPurposeSchema = z.object({ purpose: z.enum(["DELIVERY_FEE", "PRODUCT_BUDGET"]), currency: z.string().trim().length(3).optional() }).strict();
 
 bigieRouter.post("/tasks/:id/checkout", ...requireCustomer, validateBody(checkoutPurposeSchema), async (req, res, next) => {
   try {
@@ -338,7 +340,7 @@ bigieRouter.post("/tasks/:id/checkout", ...requireCustomer, validateBody(checkou
       res.status(409).json({ error: "International card payment is not turned on.", code: "CHECKOUT_UNAVAILABLE" });
       return;
     }
-    res.json(await createInternationalCheckout(req.auth!.userId, paramId(req.params.id), req.body.purpose, getStripe()));
+    res.json(await createInternationalCheckout(req.auth!.userId, paramId(req.params.id), req.body.purpose, getStripe(), req.body.currency));
   } catch (error) {
     next(error);
   }

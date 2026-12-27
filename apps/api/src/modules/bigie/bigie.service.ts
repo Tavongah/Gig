@@ -144,6 +144,9 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     deliveryConfirmedAt: task.deliveryConfirmedAt?.toISOString() ?? null,
     idempotencyKey: task.idempotencyKey,
     confirmedPriceCents: task.confirmedPriceCents ?? null,
+    publishedTripId: task.publishedTripId ?? null,
+    paymentCurrency: task.paymentCurrency ?? null,
+    earningsCurrency: task.earningsCurrency ?? null,
     acceptedOfferId: task.acceptedOfferId ?? null,
     offerCount: task._count?.offers ?? task.offers?.length ?? 0,
     confirmedAt: task.confirmedAt?.toISOString() ?? null,
@@ -433,6 +436,18 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     }
     if (patch.location !== undefined) Object.assign(data, placeColumns("location", patch.location));
     if (patch.destination !== undefined) Object.assign(data, placeColumns("destination", patch.destination));
+    if (patch.publishedTripId !== undefined) {
+      if (patch.publishedTripId) {
+        const trip = await tx.bigiePublishedTrip.findUnique({ where: { id: patch.publishedTripId } });
+        if (!trip || trip.status !== "PUBLISHED") {
+          throw new AppError("That published trip is not available.", 409, "TRIP_NOT_AVAILABLE");
+        }
+        data.publishedTripId = trip.id;
+      } else {
+        data.publishedTripId = null;
+      }
+    }
+    if (patch.paymentCurrency !== undefined) data.paymentCurrency = patch.paymentCurrency.trim().toUpperCase();
 
     if (Object.keys(data).length > 0) {
       await tx.bigieTask.update({ where: { id: task.id }, data });
@@ -550,7 +565,6 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       if (!task.weightBand || task.sizeDeclared !== true) throw new AppError("Enter the weight and carrying size.", 400, "SIZE_REQUIRED");
       if (!task.description?.trim()) throw new AppError("Describe the parcel contents.", 400, "CONTENTS_REQUIRED");
       await assertZimbabweLinkedInternational(task.locationCountry ?? "", task.destinationCountry ?? "");
-      await assertLocalDeliveryAvailable("ZW", tx);
     } else {
       await assertLocalDeliveryAvailable(scope.country, tx);
     }
@@ -575,6 +589,7 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     const location = placeFrom(task, "location");
     const destination = placeFrom(task, "destination");
     const serviceability = classifyServiceability(location, destination);
+    let unmatched = awaitingAvailability;
     if (serviceability !== "MANUAL" && !awaitingAvailability) {
       const coverage = await fulfillmentBlock(
         {
@@ -589,8 +604,10 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         },
         tx
       );
-      if (coverage) {
-        throw new AppError(coverage, 409, coverage === NO_BIGIE_AVAILABLE_COPY ? "NO_BIGIE_AVAILABLE" : "LOCATION_CONFIRM_REQUIRED");
+      if (coverage === NO_BIGIE_AVAILABLE_COPY) {
+        unmatched = true;
+      } else if (coverage) {
+        throw new AppError(coverage, 409, "LOCATION_CONFIRM_REQUIRED");
       }
     }
     const pins = issueBigiePins(task.id);
@@ -638,8 +655,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         taskId: task.id,
         step: "summary",
         speaker: "SCRIPT",
-        body: awaitingAvailability
-          ? "Your international request is saved. This route is awaiting availability and confirmation. DUTS will not collect payment or assign a Bigie until the route is confirmed."
+        body: unmatched
+          ? "Your request is saved. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
           : BIGIE_CONFIRMED_COPY,
         optionKey: "confirm"
       }
@@ -649,14 +666,21 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
       where: { id: task.id, customerId },
       include: taskInclude
     });
-    if (!awaitingAvailability) {
+    if (!unmatched) {
       const { enqueueEligibleDeliveryRequest } = await import("./bigie-request-notify.js");
       await enqueueEligibleDeliveryRequest(tx, updated);
     }
     return {
       task: presentBigieTask(updated, true),
-      secrets: awaitingAvailability ? null : { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin }
+      secrets: unmatched ? null : { pickupPin: pins.pickupPin, deliveryPin: pins.deliveryPin },
+      unmatched
     };
+  }).then(async (result) => {
+    if (result.unmatched) {
+      const { ensureUnmatchedOpsCase } = await import("./delivery-ops.service.js");
+      await ensureUnmatchedOpsCase(result.task.id);
+    }
+    return { task: result.task, secrets: result.secrets };
   });
 }
 

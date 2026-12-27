@@ -229,14 +229,12 @@ async function main() {
     const tooFarOnFoot = await openTask({
       destination: { label: "Further Harare drop", city: "Harare", country: "ZW", lat: harare.lat + 0.05, lng: harare.lng }
     });
-    assert.equal(tooFarOnFoot.confirmed.status, 409);
-    assert.equal(tooFarOnFoot.confirmed.body?.code, "NO_BIGIE_AVAILABLE");
+    assert.equal(tooFarOnFoot.confirmed.status, 200, JSON.stringify(tooFarOnFoot.confirmed.body));
     const beforeApproval = await openTask({
       destination: { label: "Bulawayo drop", city: "Bulawayo", country: "ZW", lat: bulawayo.lat, lng: bulawayo.lng }
     });
-    assert.equal(beforeApproval.confirmed.status, 409);
-    assert.equal(beforeApproval.confirmed.body?.code, "NO_BIGIE_AVAILABLE");
-    check("walking stays inside 3 km and an unapproved bicycle cannot cover Harare to Bulawayo");
+    assert.equal(beforeApproval.confirmed.status, 200, JSON.stringify(beforeApproval.confirmed.body));
+    check("walking stays inside 3 km and an unmatched request stays open for DUTS arrangement");
 
     await prisma.bigieTransportProfile.updateMany({
       where: { userId: rider.id, method: { in: ["BICYCLE", "BUS"] } },

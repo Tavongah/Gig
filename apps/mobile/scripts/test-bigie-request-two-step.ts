@@ -69,7 +69,7 @@ assert.ok(request.includes("draftKey.current"));
 assert.ok(request.includes("placeholderTextColor={DUTS.placeholder}"));
 assert.ok(request.includes("buyAndDeliverRequests"));
 assert.ok(request.includes("requestIntakeAvailable"));
-assert.ok(request.includes("International delivery needs Zimbabwe at one end."));
+assert.ok(request.includes("This country pair is not approved for delivery requests yet."));
 assert.ok(request.includes('emptyPlace("ZW")'));
 assert.equal(request.includes('country: ""'), false);
 assert.equal(request.includes("Should the Bigie buy the items?"), false);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { parseBigieUsdToCents } from "@gigflow/shared";
-import { ComingSoonCard } from "../../components/bigie/ComingSoonCard";
+import { CountryCityFields } from "../../components/bigie/CountryCityFields";
 import { api, type BigieTripDto } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
@@ -56,6 +56,10 @@ export function BigieTripsScreen({ navigation, route }: Props) {
   const [collectionConditions, setCollectionConditions] = useState("");
   const [pricingModel, setPricingModel] = useState<"PER_KG" | "PER_PARCEL">("PER_KG");
   const [transportMethod, setTransportMethod] = useState("");
+  const [departureDate, setDepartureDate] = useState("");
+  const [departureTime, setDepartureTime] = useState("09:00");
+  const [arrivalDate, setArrivalDate] = useState("");
+  const [arrivalTime, setArrivalTime] = useState("18:00");
   const [trips, setTrips] = useState<BigieTripDto[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,6 +75,11 @@ export function BigieTripsScreen({ navigation, route }: Props) {
     }).catch(() => setApproved(false));
   }, [session]);
 
+  useEffect(() => {
+    if (!session || mode !== "mine") return;
+    void load();
+  }, [session, mode]);
+
   async function publish() {
     if (!session) return;
     const originCode = originCountry.trim().toUpperCase();
@@ -80,7 +89,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
       return;
     }
     if (international && originCode === destinationCode) {
-      setMessage("An international journey needs two different countries, and one of them must be Zimbabwe.");
+      setMessage("An international journey needs two different countries.");
       return;
     }
     const cents = parseBigieUsdToCents(price);
@@ -91,6 +100,12 @@ export function BigieTripsScreen({ navigation, route }: Props) {
     }
     if (!transportMethod) {
       setMessage("Choose how you are travelling.");
+      return;
+    }
+    const departureAt = departureDate.trim() ? new Date(`${departureDate.trim()}T${departureTime.trim() || "09:00"}:00`).toISOString() : hoursFromNow(26);
+    const arrivalAt = arrivalDate.trim() ? new Date(`${arrivalDate.trim()}T${arrivalTime.trim() || "18:00"}:00`).toISOString() : hoursFromNow(36);
+    if (Number.isNaN(Date.parse(departureAt)) || Number.isNaN(Date.parse(arrivalAt))) {
+      setMessage("Enter the departure and arrival date and time.");
       return;
     }
     setBusy(true);
@@ -108,8 +123,8 @@ export function BigieTripsScreen({ navigation, route }: Props) {
         destinationCity: destinationCity.trim(),
         originTimezone: originCode === "ZW" ? "Africa/Harare" : "UTC",
         destinationTimezone: destinationCode === "ZW" ? "Africa/Harare" : "UTC",
-        departureAt: hoursFromNow(26),
-        arrivalAt: hoursFromNow(36),
+        departureAt,
+        arrivalAt,
         transportMethod,
         weightCapacityGrams: Math.max(grams, 1000),
         maxParcelSize: "MEDIUM",
@@ -142,6 +157,14 @@ export function BigieTripsScreen({ navigation, route }: Props) {
       if (mode === "mine") {
         const mine = await api.bigieMyTrips(session.token);
         setTrips(mine.trips);
+      } else if (mode === "find") {
+        const found = await api.bigieSearchTrips(session.token, {
+          originCountry: originCountry.trim().toUpperCase(),
+          originCity: originCity.trim(),
+          destinationCountry: destinationCountry.trim().toUpperCase(),
+          destinationCity: destinationCity.trim()
+        });
+        setTrips(found.trips);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Trips could not be loaded.");
@@ -150,7 +173,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
     }
   }
 
-  if (approved !== true) {
+  if (approved !== true && mode === "publish") {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text className="text-2xl font-bold text-ink">Post a trip</Text>
@@ -174,22 +197,40 @@ export function BigieTripsScreen({ navigation, route }: Props) {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
-      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Post a trip" : mode === "mine" ? "My trips" : "Private journey"}</Text>
+      <Text className="text-2xl font-bold text-ink">{mode === "publish" ? "Post a trip" : mode === "mine" ? "My trips" : "Find a trip"}</Text>
+      {mode === "mine" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Find trips"
+          onPress={() => navigation.navigate("BigieTrips", { mode: "find" })}
+          className="min-h-[48px] items-center justify-center rounded-2xl"
+          style={{ backgroundColor: DUTS.purple }}
+        >
+          <Text className="text-base font-bold text-white">Find trips</Text>
+        </Pressable>
+      ) : null}
       {mode === "find" ? (
-        <Text className="text-base leading-6 text-ink">
-          Registered journeys stay on the Bigie's account. This screen does not list another person's journey.
-        </Text>
-      ) : (
+        <View className="gap-2">
+          <Text className="text-base leading-6 text-ink">Find a published trip, then send a package request for that route.</Text>
+          <CountryCityFields countryLabel="Origin country" cityLabel="Origin city" country={originCountry} city={originCity} onCountry={setOriginCountry} onCity={setOriginCity} />
+          <CountryCityFields countryLabel="Destination country" cityLabel="Destination city" country={destinationCountry} city={destinationCity} onCountry={setDestinationCountry} onCity={setDestinationCity} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Show trips" disabled={busy || !session} onPress={() => void load()} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
+            <Text className="text-base font-bold text-white">{busy ? "Working…" : "Show trips"}</Text>
+          </Pressable>
+        </View>
+      ) : mode === "publish" ? (
         <View className="gap-2">
           {international ? (
-            <Text className="text-sm leading-5 text-muted">One end of an international trip must be Zimbabwe. Customers send a package request, and you can offer if the route matches.</Text>
+            <Text className="text-sm leading-5 text-muted">Publish a trip between approved countries. Customers can find this trip and send a package request. Publishing does not charge anyone.</Text>
           ) : null}
-          <TextInput value={originCountry} onChangeText={setOriginCountry} accessibilityLabel="Origin country" autoCapitalize="characters" placeholder="Origin country" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
-          <TextInput value={originCity} onChangeText={setOriginCity} accessibilityLabel="Origin city" placeholder="Origin city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
-          <TextInput value={destinationCountry} onChangeText={setDestinationCountry} accessibilityLabel="Destination country" autoCapitalize="characters" placeholder="Destination country" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
-          <TextInput value={destinationCity} onChangeText={setDestinationCity} accessibilityLabel="Destination city" placeholder="Destination city" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+          <CountryCityFields countryLabel="Origin country" cityLabel="Origin city" country={originCountry} city={originCity} onCountry={setOriginCountry} onCity={setOriginCity} />
+          <CountryCityFields countryLabel="Destination country" cityLabel="Destination city" country={destinationCountry} city={destinationCity} onCountry={setDestinationCountry} onCity={setDestinationCity} />
           {mode === "publish" ? (
             <>
+              <TextInput value={departureDate} onChangeText={setDepartureDate} accessibilityLabel="Departure date" placeholder="Departure date YYYY-MM-DD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={departureTime} onChangeText={setDepartureTime} accessibilityLabel="Departure time" placeholder="Departure time HH:MM" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={arrivalDate} onChangeText={setArrivalDate} accessibilityLabel="Arrival date" placeholder="Arrival date YYYY-MM-DD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              <TextInput value={arrivalTime} onChangeText={setArrivalTime} accessibilityLabel="Arrival time" placeholder="Arrival time HH:MM" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={viaCountry} onChangeText={setViaCountry} accessibilityLabel="Intermediate country" autoCapitalize="characters" placeholder="Intermediate country, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
@@ -213,19 +254,12 @@ export function BigieTripsScreen({ navigation, route }: Props) {
               </View>
             </>
           ) : null}
-          {mode !== "publish" ? (
-            <ComingSoonCard
-              title="Paying for a trip"
-              detail="You can look at trips. Booking payment is not open, so this screen does not reserve a parcel or take money."
-            />
-          ) : (
-            <Text className="text-sm leading-6 text-muted">Your per-kilogram or per-parcel price is what travellers offer. Publishing does not charge anyone.</Text>
-          )}
-          <Pressable accessibilityRole="button" accessibilityLabel={mode === "publish" ? "Publish trip" : "Show trips"} disabled={busy || !session} onPress={() => void (mode === "publish" ? publish() : load())} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
-            <Text className="text-base font-bold text-white">{busy ? "Working…" : mode === "publish" ? (approved ? "Save journey" : "Save journey interest") : "Show journeys"}</Text>
+          <Text className="text-sm leading-6 text-muted">Your per-kilogram or per-parcel price is what travellers offer. Publishing does not charge anyone.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Publish trip" disabled={busy || !session} onPress={() => void publish()} className="min-h-[48px] items-center justify-center rounded-2xl" style={{ backgroundColor: DUTS.purple }}>
+            <Text className="text-base font-bold text-white">{busy ? "Working…" : approved ? "Save journey" : "Save journey interest"}</Text>
           </Pressable>
         </View>
-      )}
+      ) : null}
       {message ? <Text className="text-sm leading-5 text-muted">{message}</Text> : null}
       {trips.map((trip) => (
         <View key={trip.id} className="rounded-2xl border border-border bg-white p-4">
@@ -236,6 +270,26 @@ export function BigieTripsScreen({ navigation, route }: Props) {
           <Text className="text-sm leading-5 text-muted">{trip.remainingWeightGrams} g left · {tripStatusLabel(trip.status)}</Text>
           {trip.description ? <Text className="text-sm leading-5 text-ink">{trip.description}</Text> : null}
           {trip.collectionConditions ? <Text className="text-sm leading-5 text-muted">{trip.collectionConditions}</Text> : null}
+          {mode === "find" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send a package on this trip"
+              onPress={() =>
+                navigation.navigate("BigieProductRequest", {
+                  scope: trip.originCountryCode !== trip.destinationCountryCode ? "international" : "local",
+                  tripId: trip.id,
+                  originCountry: trip.originCountryCode,
+                  originCity: trip.originCity,
+                  destinationCountry: trip.destinationCountryCode,
+                  destinationCity: trip.destinationCity
+                })
+              }
+              className="mt-2 min-h-[44px] items-center justify-center rounded-2xl"
+              style={{ backgroundColor: DUTS.purple }}
+            >
+              <Text className="text-base font-bold text-white">Send a package</Text>
+            </Pressable>
+          ) : null}
           {mode === "mine" && trip.traveller?.displayName ? <Text className="text-sm leading-5 text-muted">{trip.traveller.displayName}</Text> : null}
           {trip.bookings?.map((booking) => (
             <Text key={booking.id} className="text-sm leading-5 text-muted">

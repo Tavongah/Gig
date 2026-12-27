@@ -144,13 +144,24 @@ async function main() {
     });
     await assert.rejects(
       () => checkout.createInternationalCheckout(customer.id, task.id, "DELIVERY_FEE", stripe.client),
-      (error: unknown) => error instanceof Error && "code" in error && error.code === "CORRIDOR_NOT_APPROVED"
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "PAID_FULFILLMENT_NOT_READY"
     );
     check("an unapproved corridor cannot be paid");
 
     await prisma.internationalRoute.deleteMany({ where: { originCountry: "ZW", destinationCountry: "GB" } });
     await prisma.internationalRoute.create({
-      data: { originCountry: "ZW", destinationCountry: "GB", activated: true, operational: true, currencies: ["USD"] }
+      data: {
+        originCountry: "ZW",
+        destinationCountry: "GB",
+        activated: true,
+        operational: true,
+        currencies: ["USD"],
+        customsReady: true,
+        fundingProviderReady: true,
+        payoutProviderReady: true,
+        parcelPolicyReady: true,
+        supportReady: true
+      }
     });
     process.env.BIGIE_INTERNATIONAL_CHECKOUT = "";
     await assert.rejects(

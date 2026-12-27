@@ -26,6 +26,7 @@ import {
   listOwnTrips,
   publishTrip,
   replayOwnTripBooking,
+  searchTrips,
   tripSettlementFixtureAllowed,
   updateTrip
 } from "./trip.service.js";
@@ -40,8 +41,20 @@ function param(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
-tripRouter.get("/search", ...requireCustomer, (_req, res) => {
-  res.status(404).json({ error: "Trip not found.", code: "NOT_FOUND" });
+tripRouter.get("/search", ...requireCustomer, async (req, res, next) => {
+  try {
+    res.json(
+      await searchTrips({
+        originCountry: String(req.query.originCountry ?? ""),
+        originCity: String(req.query.originCity ?? ""),
+        destinationCountry: String(req.query.destinationCountry ?? ""),
+        destinationCity: String(req.query.destinationCity ?? ""),
+        weightGrams: req.query.weightGrams ? Number(req.query.weightGrams) : undefined
+      })
+    );
+  } catch (error) {
+    next(error);
+  }
 });
 
 tripRouter.get("/mine", ...requireCustomer, async (req, res, next) => {

@@ -37,9 +37,13 @@ export {
   INTERNATIONAL_BOOKING_AVAILABLE,
   classifyBigieCountries,
   zimbabweLinkedRoute,
+  internationalCountryPair,
   isIsoCountryCode,
   normalizeCountryCode,
   normalizeCurrencyCode,
+  countryDisplayName,
+  listSearchableCountries,
+  BIGIE_COUNTRY_NAMES,
   type BigieDeliveryScope,
   type BigieScopeDecision
 } from "./country.js";
@@ -811,6 +815,24 @@ export {
   type BigieCommissionQuoteInput,
   type CommissionCalculation
 } from "./bigie-finance.js";
+
+export {
+  INTERNATIONAL_COMMISSION_BPS,
+  INTERNATIONAL_COMMISSION_MINIMUM_USD_MINOR,
+  INTERNATIONAL_PLATFORM_FEE_BPS,
+  INTERNATIONAL_PLATFORM_FEE_FIXED_USD_MINOR,
+  INTERNATIONAL_MIN_WITHDRAWAL_USD_MINOR,
+  INTERNATIONAL_QUOTE_TTL_MS,
+  INTERNATIONAL_FX_CACHE_TTL_MS,
+  STRIPE_PRESENTMENT_CURRENCIES,
+  stripePresentmentSupported,
+  convertMinorAmount,
+  quoteInternationalCustomerOffer,
+  quoteInternationalProviderEarnings,
+  quoteWithdrawal,
+  dutsManagedCustomerTotal,
+  type InternationalFinanceQuote
+} from "./bigie-international-finance.js";
 
 export {
   CART_IDENTITY_NULL,

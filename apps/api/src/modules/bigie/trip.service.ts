@@ -245,8 +245,12 @@ function validateJourney(input: BigieTripDraftInput): Journey {
 }
 
 async function assertCurrency(country: string, currency: string, destination = country) {
-  if (zimbabweLinkedRoute(country, destination)) {
-    if (currency !== "USD") throw new AppError("Zimbabwe international delivery uses US dollars.", 422, "CURRENCY_UNAVAILABLE");
+  if (country !== destination) {
+    const market = await prisma.countryMarket.findUnique({ where: { code: country } });
+    const allowed = new Set(["USD", ...(market?.currencies ?? []).map((item) => item.toUpperCase())]);
+    if (!allowed.has(currency.toUpperCase())) {
+      throw new AppError("That currency is not available for this country.", 422, "CURRENCY_UNAVAILABLE");
+    }
     return;
   }
   await assertLocalDeliveryAvailable(country);
@@ -621,7 +625,8 @@ export async function publishTrip(travellerId: string, tripId: string) {
   if (!existing || existing.travellerId !== travellerId) throw new AppError("Trip not found.", 404, "NOT_FOUND");
   if (existing.scope !== "INTERNATIONAL") assertInternationalClosed(existing);
   if (existing.originCountryCode !== existing.destinationCountryCode) {
-    await assertApprovedInternationalCorridor(existing.originCountryCode, existing.destinationCountryCode);
+    const { assertInternationalRegistrationAllowed } = await import("../country/country.service.js");
+    await assertInternationalRegistrationAllowed(existing.originCountryCode, existing.destinationCountryCode);
     const { assertInternationalWork } = await import("./identity.service.js");
     await assertInternationalWork(travellerId, existing);
   }
@@ -800,7 +805,42 @@ export async function searchTrips(input: TripSearchInput) {
     throw new AppError("Choose an origin and destination.", 422, "COUNTRY_REQUIRED");
   }
   if (origin !== destination) {
-    return { scope: "INTERNATIONAL" as const, bookingAvailable: false, internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE, trips: [] };
+    const { internationalRegistrationAllowed } = await import("../country/country.service.js");
+    if (!(await internationalRegistrationAllowed(origin, destination))) {
+      return { scope: "INTERNATIONAL" as const, bookingAvailable: false, internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE, trips: [] };
+    }
+    const trips = await prisma.bigiePublishedTrip.findMany({
+      where: {
+        status: "PUBLISHED",
+        scope: "INTERNATIONAL",
+        originCountryCode: origin,
+        destinationCountryCode: destination,
+        departureAt: {
+          gt: new Date(),
+          ...(input.from ? { gte: input.from } : {}),
+          ...(input.to ? { lte: input.to } : {})
+        }
+      },
+      include: tripInclude,
+      orderBy: { departureAt: "asc" },
+      take: 50
+    });
+    const quantity = input.parcelQuantity ?? 1;
+    const visible = trips.filter((trip) => {
+      if (!covers(trip.stops, origin, input.originCity, destination, input.destinationCity)) return false;
+      if (input.transportMethod && trip.transportMethod !== input.transportMethod) return false;
+      if (input.parcelSize && SIZE_RANK[input.parcelSize] > SIZE_RANK[trip.maxParcelSize]) return false;
+      const left = remainingOf(trip);
+      if (input.weightGrams != null && left.remainingWeightGrams < input.weightGrams) return false;
+      if (left.remainingParcels != null && left.remainingParcels < quantity) return false;
+      return true;
+    });
+    return {
+      scope: "INTERNATIONAL" as const,
+      bookingAvailable: false,
+      internationalBookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
+      trips: visible.map(presentPublic)
+    };
   }
   const market = await prisma.countryMarket.findUnique({ where: { code: origin } });
   if (!market?.operational || !market.localBigieEnabled) {

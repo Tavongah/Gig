@@ -673,6 +673,28 @@ export async function configureRealtime(io: Server): Promise<void> {
         }
       }
     });
+
+    socket.on("bigie:message", async (payload: unknown, ack?: (result: unknown) => void) => {
+      try {
+        if (!(await assertSocketStillLive(socket))) {
+          ack?.({ ok: false, error: "AUTH_REQUIRED" });
+          return;
+        }
+        const parsed = z.object({ taskId: z.string().uuid(), body: z.string().trim().min(1).max(2000) }).safeParse(payload);
+        if (!parsed.success) {
+          ack?.({ ok: false, error: "INVALID_PAYLOAD" });
+          return;
+        }
+        const { sendDeliveryMessage } = await import("../bigie/delivery-messaging.service.js");
+        const admin = Array.isArray(socket.data.roles) && (socket.data.roles as UserRole[]).includes(UserRole.ADMIN);
+        const result = await sendDeliveryMessage(socket.data.userId, parsed.data.taskId, parsed.data.body, admin);
+        io.to(`user:${socket.data.userId}`).emit("bigie:message", result.message);
+        ack?.({ ok: true, message: result.message });
+      } catch (error) {
+        const code = error instanceof AppError ? error.code ?? error.message : "SEND_FAILED";
+        ack?.({ ok: false, error: code });
+      }
+    });
   });
 
   const pubClient = redis.duplicate();

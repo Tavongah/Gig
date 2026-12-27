@@ -4,11 +4,12 @@
  * Local, city-to-city, and international use this one task, offer, matching,
  * commission, and delivery lifecycle. Pickup and handover may each be a home
  * or a meeting point once both parties confirm it. A price or location change
- * needs the same mutual agreement. Any ISO country paired with Zimbabwe can
- * be represented. A request is available only when an administrator has
- * approved that directional corridor. Other country pairs stay closed.
- * INTERNATIONAL_BOOKING_AVAILABLE stays false and controls card booking,
- * not manual delivery requests.
+ * needs the same mutual agreement. Any two different ISO countries can be
+ * represented. Registration and demand intake stay separate from paid booking.
+ * A paid route opens only when an administrator has approved that directional
+ * corridor and its readiness flags. Other country pairs stay closed until then.
+ * INTERNATIONAL_BOOKING_AVAILABLE stays false and controls card booking of a
+ * published trip, not manual delivery requests.
  */
 
 export const INTERNATIONAL_BOOKING_AVAILABLE = false;
@@ -16,6 +17,11 @@ export const INTERNATIONAL_BOOKING_AVAILABLE = false;
 /** One end is Zimbabwe. The other end is any different ISO country. */
 export function zimbabweLinkedRoute(pickup: string, destination: string): boolean {
   return pickup !== destination && (pickup === "ZW" || destination === "ZW");
+}
+
+/** Any two different ISO countries. Approval lives in market and route settings. */
+export function internationalCountryPair(pickup: string, destination: string): boolean {
+  return Boolean(pickup && destination && pickup !== destination);
 }
 
 const ISO_COUNTRIES = new Set(
@@ -29,6 +35,49 @@ const ISO_CURRENCIES = new Set(
     " "
   )
 );
+
+export const BIGIE_COUNTRY_NAMES: Record<string, string> = {
+  ZW: "Zimbabwe",
+  ZA: "South Africa",
+  BW: "Botswana",
+  ZM: "Zambia",
+  MZ: "Mozambique",
+  MW: "Malawi",
+  GB: "United Kingdom",
+  US: "United States",
+  AU: "Australia",
+  CA: "Canada",
+  AE: "United Arab Emirates",
+  CN: "China",
+  NG: "Nigeria",
+  KE: "Kenya",
+  IN: "India",
+  DE: "Germany",
+  FR: "France",
+  NL: "Netherlands",
+  IE: "Ireland",
+  NZ: "New Zealand",
+  QA: "Qatar",
+  SA: "Saudi Arabia"
+};
+
+export function countryDisplayName(code: string): string {
+  const normalized = code.trim().toUpperCase();
+  if (BIGIE_COUNTRY_NAMES[normalized]) return BIGIE_COUNTRY_NAMES[normalized];
+  try {
+    const named = new Intl.DisplayNames(["en"], { type: "region" }).of(normalized);
+    if (named && named !== normalized) return named;
+  } catch {
+    // Older runtimes keep the ISO code when region names are unavailable.
+  }
+  return normalized;
+}
+
+export function listSearchableCountries(): Array<{ code: string; name: string }> {
+  return [...ISO_COUNTRIES]
+    .map((code) => ({ code, name: countryDisplayName(code) }))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.code.localeCompare(right.code));
+}
 
 export function normalizeCountryCode(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -77,14 +126,6 @@ export function classifyBigieCountries(input: {
     };
   }
   if (pickup !== destination) {
-    if (!zimbabweLinkedRoute(pickup, destination)) {
-      return {
-        ok: false,
-        code: "INTERNATIONAL_BOOKING_UNAVAILABLE",
-        scope: "INTERNATIONAL",
-        message: "This country pair is not available yet. This route cannot be booked."
-      };
-    }
     return { ok: true, scope: "INTERNATIONAL", country: pickup, destinationCountry: destination };
   }
   return { ok: true, scope: "LOCAL", country: pickup };

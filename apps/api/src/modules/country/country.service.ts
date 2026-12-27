@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import {
   INTERNATIONAL_BOOKING_AVAILABLE,
   classifyBigieCountries,
+  internationalCountryPair,
   normalizeCountryCode,
   normalizeCurrencyCode,
   zimbabweLinkedRoute
@@ -210,35 +211,101 @@ export async function setBrowsingCountry(userId: string, country: string) {
   return bigieMarketView(userId);
 }
 
-function corridorUsdReady(
-  origin: string,
-  destination: string,
-  route: { activated: boolean; operational: boolean; currencies: string[] } | null
-): boolean {
-  if (!zimbabweLinkedRoute(origin, destination)) return false;
-  if (!route) return true;
+type RouteReadyRow = {
+  activated: boolean;
+  operational: boolean;
+  currencies: string[];
+  customsReady?: boolean;
+  fundingProviderReady?: boolean;
+  payoutProviderReady?: boolean;
+  parcelPolicyReady?: boolean;
+  supportReady?: boolean;
+} | null;
+
+function corridorUsdReady(origin: string, destination: string, route: RouteReadyRow): boolean {
+  if (!internationalCountryPair(origin, destination)) return false;
+  if (!route) return false;
   return Boolean(route.activated && route.operational && route.currencies.some((item) => item.toUpperCase() === "USD"));
 }
 
-/** Manual delivery for one approved Zimbabwe corridor. Card payment is a separate flag. */
+export function paidInternationalRouteReady(route: RouteReadyRow): boolean {
+  if (!route) return false;
+  return Boolean(
+    route.activated &&
+      route.operational &&
+      route.customsReady &&
+      route.fundingProviderReady &&
+      route.payoutProviderReady &&
+      route.parcelPolicyReady &&
+      route.supportReady
+  );
+}
+
+async function countryApprovedForInternational(code: string, db: Db): Promise<boolean> {
+  const market = await db.countryMarket.findUnique({ where: { code } });
+  if (market) return true;
+  const route = await db.internationalRoute.findFirst({
+    where: { OR: [{ originCountry: code }, { destinationCountry: code }] },
+    select: { id: true }
+  });
+  return Boolean(route);
+}
+
+export async function internationalRegistrationAllowed(origin: string, destination: string, db: Db = prisma): Promise<boolean> {
+  const pickup = normalizeCountryCode(origin);
+  const dropoff = normalizeCountryCode(destination);
+  if (!pickup || !dropoff || !internationalCountryPair(pickup, dropoff)) return false;
+  if (zimbabweLinkedRoute(pickup, dropoff)) return true;
+  const [originOk, destinationOk] = await Promise.all([
+    countryApprovedForInternational(pickup, db),
+    countryApprovedForInternational(dropoff, db)
+  ]);
+  return originOk && destinationOk;
+}
+
+export async function assertInternationalRegistrationAllowed(origin: string, destination: string, db: Db = prisma): Promise<void> {
+  if (!(await internationalRegistrationAllowed(origin, destination, db))) {
+    throw new AppError("This country pair is not approved for trip registration or delivery requests yet.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  }
+}
+
+/** Matching and fulfilment stay closed until the corridor is operational. Paid checkout needs the readiness flags as well. */
 export async function assertApprovedInternationalCorridor(origin: string, destination: string, db: Db = prisma): Promise<void> {
   const pickup = normalizeCountryCode(origin);
   const dropoff = normalizeCountryCode(destination);
-  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) {
+  if (!pickup || !dropoff || !internationalCountryPair(pickup, dropoff)) {
     throw new AppError("This country pair is not available yet. This route cannot be booked.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
   }
   const route = await db.internationalRoute.findUnique({
     where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
   });
   if (!corridorUsdReady(pickup, dropoff, route)) {
-    throw new AppError("This Zimbabwe route is not approved for booking yet.", 409, "CORRIDOR_NOT_APPROVED");
+    throw new AppError("This route is not approved for booking yet.", 409, "CORRIDOR_NOT_APPROVED");
+  }
+}
+
+export async function assertPaidInternationalFulfillmentReady(origin: string, destination: string, db: Db = prisma): Promise<void> {
+  const pickup = normalizeCountryCode(origin);
+  const dropoff = normalizeCountryCode(destination);
+  if (!pickup || !dropoff || !internationalCountryPair(pickup, dropoff)) {
+    throw new AppError("This country pair is not available yet. This route cannot be booked.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  }
+  const route = await db.internationalRoute.findUnique({
+    where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
+  });
+  if (!paidInternationalRouteReady(route)) {
+    throw new AppError(
+      "This international delivery cannot be charged until customs, payment, payout, parcel, and support readiness are confirmed.",
+      409,
+      "PAID_FULFILLMENT_NOT_READY"
+    );
   }
 }
 
 export async function internationalCorridorOperational(origin: string, destination: string, db: Db = prisma): Promise<boolean> {
   const pickup = normalizeCountryCode(origin);
   const dropoff = normalizeCountryCode(destination);
-  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) return false;
+  if (!pickup || !dropoff || !internationalCountryPair(pickup, dropoff)) return false;
   const route = await db.internationalRoute.findUnique({
     where: { originCountry_destinationCountry: { originCountry: pickup, destinationCountry: dropoff } }
   });
@@ -246,11 +313,7 @@ export async function internationalCorridorOperational(origin: string, destinati
 }
 
 export async function assertZimbabweLinkedInternational(origin: string, destination: string): Promise<void> {
-  const pickup = normalizeCountryCode(origin);
-  const dropoff = normalizeCountryCode(destination);
-  if (!pickup || !dropoff || !zimbabweLinkedRoute(pickup, dropoff)) {
-    throw new AppError("International delivery needs Zimbabwe at one end.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-  }
+  await assertInternationalRegistrationAllowed(origin, destination);
 }
 
 /** Fulfilment stays closed until the corridor is operational and the customer is allowed to proceed. */
@@ -297,25 +360,24 @@ export async function describeInternationalRoute(origin: string, destination: st
     })
   ]);
   const corridorOpen = corridorUsdReady(originCountry, destinationCountry, forward);
+  const intakeOpen = await internationalRegistrationAllowed(originCountry, destinationCountry);
+  const paidReady = paidInternationalRouteReady(forward);
   const customerAllowed = Boolean(customerId && (await internationalRequestAllowedForCustomer(customerId)));
   return {
     originCountry,
     destinationCountry,
     directional: true,
-    activated: forward?.activated ?? corridorOpen,
-    operational: forward?.operational ?? corridorOpen,
-    currencies: forward?.currencies ?? (corridorOpen ? ["USD"] : []),
-    reverseActivated: reverse?.activated ?? corridorUsdReady(destinationCountry, originCountry, reverse),
-    reverseOperational: reverse?.operational ?? corridorUsdReady(destinationCountry, originCountry, reverse),
-    requestIntakeAvailable: zimbabweLinkedRoute(originCountry, destinationCountry),
-    requestAvailable: Boolean(
-      customerAllowed && corridorOpen && zimbabweLinkedRoute(originCountry, destinationCountry)
-    ),
-    awaitingAvailability: Boolean(
-      zimbabweLinkedRoute(originCountry, destinationCountry) && !(customerAllowed && corridorOpen)
-    ),
+    activated: forward?.activated ?? false,
+    operational: forward?.operational ?? false,
+    currencies: forward?.currencies ?? [],
+    reverseActivated: reverse?.activated ?? false,
+    reverseOperational: reverse?.operational ?? false,
+    requestIntakeAvailable: intakeOpen,
+    requestAvailable: Boolean(customerAllowed && corridorOpen && intakeOpen),
+    awaitingAvailability: Boolean(intakeOpen && !(customerAllowed && corridorOpen)),
     bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE,
     liveBookingEnabled: INTERNATIONAL_BOOKING_AVAILABLE,
+    paidBookingAvailable: paidReady,
     configured: Boolean(forward),
     readiness: {
       transportMethods: forward?.transportMethods ?? [],
@@ -327,10 +389,11 @@ export async function describeInternationalRoute(origin: string, destination: st
       supportReady: forward?.supportReady ?? false
     },
     trips: [],
-    message:
-      customerAllowed && corridorOpen
-        ? "You can send this Zimbabwe request now. Eligible Bigies can offer, and payment opens after you accept an offer."
-        : "You can send this Zimbabwe request now. DUTS will confirm availability before any payment or Bigie assignment."
+    message: intakeOpen
+      ? paidReady
+        ? "You can send this request now. Eligible Bigies can offer, and payment opens after you accept an offer and the final price is confirmed."
+        : "You can send this request now. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
+      : "This country pair is not approved for delivery requests yet."
   };
 }
 
@@ -427,7 +490,7 @@ export async function listInternationalRoutes() {
       ...row,
       requestAvailable: Boolean(
         corridorUsdReady(row.originCountry, row.destinationCountry, row) &&
-          zimbabweLinkedRoute(row.originCountry, row.destinationCountry)
+          internationalCountryPair(row.originCountry, row.destinationCountry)
       ),
       bookingAvailable: INTERNATIONAL_BOOKING_AVAILABLE
     }))
@@ -443,8 +506,8 @@ export async function saveInternationalRoute(input: InternationalRouteInput, act
   if (originCountry === destinationCountry) {
     throw new AppError("An international route needs two different countries.", 422, "VALIDATION_ERROR");
   }
-  if (!zimbabweLinkedRoute(originCountry, destinationCountry)) {
-    throw new AppError("Only a route with Zimbabwe at one end can be saved.", 422, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+  if (!internationalCountryPair(originCountry, destinationCountry)) {
+    throw new AppError("An international route needs two different countries.", 422, "INTERNATIONAL_BOOKING_UNAVAILABLE");
   }
   if (input.operational && !input.activated) {
     throw new AppError("A route cannot be operational before it is activated.", 422, "VALIDATION_ERROR");

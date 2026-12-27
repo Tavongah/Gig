@@ -2396,6 +2396,15 @@ model BigieTask {
   cashReceipt          BigieCashReceipt?
   cardCharges          BigieCardCharge[]
   localPayments        BigieLocalPayment[]
+  opsCase              BigieDeliveryOpsCase?
+  messages             BigieDeliveryMessage[]
+  publishedTripId      String?
+  paymentCurrency      String?
+  earningsCurrency     String?
+  lockedFxRate         Decimal?        @db.Decimal(18, 8)
+  lockedFxAt           DateTime?
+  lockedCustomerTotalMinor Int?
+  lockedProviderEarningsMinor Int?
   /// One marketplace order. Null on standalone Bigie requests and on older rows.
   commerceOrderId      String?         @unique
   commerceOrder        CommerceOrder?  @relation("MarketplaceOrderTask", fields: [commerceOrderId], references: [id], onDelete: Cascade)
@@ -3516,5 +3525,150 @@ model BigieCommissionEvidence {
   verified     Boolean  @default(false)
   recordedById String
   createdAt    DateTime @default(now())
+}
+
+/// Cached live exchange rate. Rates are retrieved, never hardcoded.
+model BigieFxRate {
+  id             String   @id @default(uuid())
+  baseCurrency   String
+  quoteCurrency  String
+  rate           Decimal  @db.Decimal(18, 8)
+  source         String
+  retrievedAt    DateTime
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([baseCurrency, quoteCurrency, retrievedAt])
+  @@index([baseCurrency, quoteCurrency, expiresAt])
+}
+
+/// International financial policy. Local commission rows stay separate.
+model BigieInternationalFinancePolicy {
+  id                         String   @id @default(uuid())
+  commissionBps              Int      @default(1500)
+  commissionMinimumUsdMinor  Int      @default(50)
+  platformFeeBps             Int      @default(300)
+  platformFeeFixedUsdMinor   Int      @default(30)
+  withdrawalFeeMinor         Int      @default(0)
+  withdrawalFeeCurrency      String   @default("USD")
+  minimumWithdrawalUsdMinor  Int      @default(1000)
+  contributionMarginBps      Int      @default(1500)
+  minimumContributionUsdMinor Int     @default(50)
+  status                     String   @default("ACTIVE")
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+}
+
+/// Administrative delivery operations for unmatched or DUTS-arranged requests.
+model BigieDeliveryOpsCase {
+  id                      String    @id @default(uuid())
+  taskId                  String    @unique
+  task                    BigieTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  queue                   String    @default("UNMATCHED")
+  ownerAdminId            String?
+  assignedHelperId        String?
+  partnerId               String?
+  partner                 BigieFulfillmentPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  proposedCustomerTotalMinor Int?
+  proposedCurrency        String?
+  customerApprovedAt      DateTime?
+  expectedCostMinor       Int?
+  actualCostMinor         Int?
+  costCurrency            String?
+  customerMessage         String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  notes                   BigieDeliveryOpsNote[]
+  audit                   BigieDeliveryOpsAudit[]
+
+  @@index([queue, updatedAt])
+}
+
+model BigieDeliveryOpsNote {
+  id        String              @id @default(uuid())
+  caseId    String
+  opsCase   BigieDeliveryOpsCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  adminId   String
+  body      String
+  internal  Boolean             @default(true)
+  createdAt DateTime            @default(now())
+
+  @@index([caseId, createdAt])
+}
+
+model BigieDeliveryOpsAudit {
+  id        String              @id @default(uuid())
+  caseId    String
+  opsCase   BigieDeliveryOpsCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  adminId   String
+  action    String
+  detail    Json?
+  createdAt DateTime            @default(now())
+
+  @@index([caseId, createdAt])
+}
+
+model BigieFulfillmentPartner {
+  id                   String   @id @default(uuid())
+  name                 String
+  countryCode          String
+  approved             Boolean  @default(false)
+  confirmationMethod   String
+  contactChannel       String?
+  createdById          String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  cases                BigieDeliveryOpsCase[]
+}
+
+/// Built-in Bigie delivery messages. Private chat stays locked until payment.
+model BigieDeliveryMessage {
+  id          String    @id @default(uuid())
+  taskId      String
+  task        BigieTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  senderId    String
+  body        String
+  support     Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model BigiePayoutMethod {
+  id              String   @id @default(uuid())
+  helperId        String
+  kind            String
+  countryCode     String
+  currency        String
+  accountName     String
+  institution     String?
+  accountLast4    String?
+  mobileMoneyNumber String?
+  verified        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([helperId, createdAt])
+}
+
+model BigieWithdrawalRequest {
+  id                 String    @id @default(uuid())
+  helperId           String
+  payoutMethodId     String
+  amountMinor        Int
+  feeMinor           Int
+  netMinor           Int
+  currency           String
+  status             String    @default("REQUESTED")
+  paymentReference   String?
+  reviewedById       String?
+  reviewedAt         DateTime?
+  processedAt        DateTime?
+  failureReason      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([helperId, status])
+  @@index([status, createdAt])
 }
 

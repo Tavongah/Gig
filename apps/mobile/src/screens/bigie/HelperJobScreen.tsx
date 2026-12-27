@@ -41,6 +41,7 @@ function detailMethods(value: string[] | undefined): BigieTransportMethod[] {
 
 export function HelperJobScreen({ navigation, route }: Props) {
   const session = useSessionStore((state) => state.session);
+  const [earningsCurrency, setEarningsCurrency] = useState("USD");
   const { ready, enabled } = useBigieFlag();
   const [price, setPrice] = useState("");
   const [method, setMethod] = useState<BigieTransportMethod | null>(null);
@@ -54,6 +55,8 @@ export function HelperJobScreen({ navigation, route }: Props) {
   const [coverConfirmed, setCoverConfirmed] = useState(false);
   const [arrangementsAccepted, setArrangementsAccepted] = useState(false);
   const [carrierAcknowledged, setCarrierAcknowledged] = useState(false);
+  const [earningsCopy, setEarningsCopy] = useState<string | null>(null);
+  const [counterTotalCopy, setCounterTotalCopy] = useState<string | null>(null);
   const me = useQuery({
     queryKey: ["bigie-helper-me", session?.user.id],
     enabled: Boolean(session && enabled),
@@ -74,6 +77,13 @@ export function HelperJobScreen({ navigation, route }: Props) {
   });
 
   useEffect(() => {
+    if (!session) return;
+    void api.bigieMarkets(session.token).then((markets) => {
+      setEarningsCurrency((markets.profileCountry ?? markets.boardCountry) === "ZA" ? "ZAR" : "USD");
+    }).catch(() => undefined);
+  }, [session]);
+
+  useEffect(() => {
     if (!ready) return;
     if (!enabled) {
       if (navigation.canGoBack()) navigation.goBack();
@@ -87,6 +97,18 @@ export function HelperJobScreen({ navigation, route }: Props) {
       });
     }
   }, [enabled, navigation, ready, session]);
+
+  useEffect(() => {
+    const detail = job.data?.job;
+    if (!session || !detail || detail.deliveryScope !== "INTERNATIONAL" || detail.customerOfferCents == null) return;
+    void api.bigieInternationalQuote(session.token, {
+      customerTotalMinor: detail.customerOfferCents,
+      customerCurrency: "USD",
+      providerCurrency: earningsCurrency
+    }).then((quote) => {
+      setEarningsCopy(`You would earn ${quote.providerEarningsCurrency} ${(quote.providerEarningsMinor / 100).toFixed(2)} after DUTS fees.`);
+    }).catch(() => setEarningsCopy(null));
+  }, [earningsCurrency, job.data?.job, session]);
 
   useEffect(() => {
     const detail = job.data?.job;
@@ -154,7 +176,8 @@ export function HelperJobScreen({ navigation, route }: Props) {
         coverageConfirmed: job.data?.job?.serviceability === "MANUAL" ? coverConfirmed : undefined,
         arrangementsAccepted: true,
         ...(route.params.tripId ? { tripId: route.params.tripId } : {}),
-        ...(job.data?.job?.deliveryScope === "INTERNATIONAL" ? { carrierAcknowledged: true as const } : {})
+        ...(job.data?.job?.deliveryScope === "INTERNATIONAL" ? { carrierAcknowledged: true as const } : {}),
+        ...(job.data?.job?.deliveryScope === "INTERNATIONAL" && kind === "COUNTER" ? { earningsMinor: amountCents, earningsCurrency } : {})
       });
       setSent(
         result.created
@@ -185,9 +208,18 @@ export function HelperJobScreen({ navigation, route }: Props) {
       setError("Enter a price in dollars and cents, like 12.00.");
       return;
     }
-    if (amountCents === job.data?.job?.customerOfferCents) {
+    if (job.data?.job?.deliveryScope !== "INTERNATIONAL" && amountCents === job.data?.job?.customerOfferCents) {
       setError("Another offer has to be a different amount. Use Accept price to match the customer.");
       return;
+    }
+    if (session && job.data?.job?.deliveryScope === "INTERNATIONAL") {
+      void api.bigieInternationalCounteroffer(session.token, {
+        providerEarningsMinor: amountCents,
+        providerCurrency: earningsCurrency,
+        customerCurrency: "USD"
+      }).then((quote) => {
+        setCounterTotalCopy(`The customer would pay USD ${(quote.customerTotalMinor / 100).toFixed(2)}.`);
+      }).catch(() => undefined);
     }
     void submit(amountCents, "COUNTER");
   }
@@ -293,6 +325,8 @@ export function HelperJobScreen({ navigation, route }: Props) {
         {approved && detail?.availability === "open" && detail.customerOfferCents != null ? (
           <View className="gap-3">
             <Text className="text-base font-black text-ink">The customer is offering {formatMoney(detail.customerOfferCents)}.</Text>
+            {earningsCopy ? <Text className="text-sm leading-5 text-muted">{earningsCopy}</Text> : null}
+            {counterTotalCopy ? <Text className="text-sm leading-5 text-muted">{counterTotalCopy}</Text> : null}
             <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
             {detail.serviceability === "MANUAL" ? (
               <Pressable accessibilityRole="button" onPress={() => setCoverConfirmed((current) => !current)} className="min-h-[44px] justify-center">

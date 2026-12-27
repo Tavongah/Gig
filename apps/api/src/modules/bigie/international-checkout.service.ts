@@ -2,8 +2,11 @@ import type Stripe from "stripe";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { isUsableStripePublishableKey, isUsableStripeSecretKey } from "../../lib/stripe.js";
-import { assertApprovedInternationalCorridor } from "../country/country.service.js";
+import { assertPaidInternationalFulfillmentReady } from "../country/country.service.js";
 import { env } from "../../config/env.js";
+import { stripePresentmentSupported } from "@gigflow/shared";
+import { convertAmount } from "./fx.service.js";
+import { quoteInternationalOffer } from "./international-finance.service.js";
 
 export type InternationalChargePurpose = "DELIVERY_FEE" | "PRODUCT_BUDGET";
 
@@ -82,9 +85,9 @@ export async function internationalCheckoutAllowedFor(customerId: string): Promi
   return Boolean(user?.roles.includes("ADMIN"));
 }
 
-/** Public international requests stay closed until public checkout is authorized. */
-export async function internationalRequestAllowedFor(customerId: string): Promise<boolean> {
-  return internationalCheckoutAllowedFor(customerId);
+/** Demand intake stays open independently of paid checkout. */
+export async function internationalRequestAllowedFor(_customerId: string): Promise<boolean> {
+  return true;
 }
 
 /** Helpers may see an international job only when that customer was allowed to submit it. */
@@ -155,9 +158,16 @@ async function assertEligible(customerId: string, taskId: string, purpose: Inter
   if (task.status === "DRAFT" || task.status === "OPEN_FOR_OFFERS" || task.status === "CANCELLED") {
     throw new AppError("Accept a Bigie offer before paying.", 409, "PAYMENT_NOT_READY");
   }
-  await assertApprovedInternationalCorridor(task.locationCountry ?? "", task.destinationCountry ?? "");
+  await assertPaidInternationalFulfillmentReady(task.locationCountry ?? "", task.destinationCountry ?? "");
   if (!(await internationalCheckoutAllowedFor(customerId))) {
     throw new AppError("International card payment is not turned on.", 409, "CHECKOUT_UNAVAILABLE");
+  }
+  const ops = await prisma.bigieDeliveryOpsCase.findUnique({ where: { taskId } });
+  if (ops?.proposedCustomerTotalMinor && !ops.customerApprovedAt) {
+    throw new AppError("Approve the revised delivery price before paying.", 409, "CUSTOMER_APPROVAL_REQUIRED");
+  }
+  if (!task.acceptedOfferId && !ops?.assignedHelperId && !ops?.partnerId) {
+    throw new AppError("A delivery arrangement must be confirmed before payment.", 409, "ARRANGEMENT_REQUIRED");
   }
   if (purpose === "DELIVERY_FEE") {
     if (!task.acceptedOfferId || task.confirmedPriceCents == null || task.confirmedPriceCents < 50) {
@@ -234,28 +244,76 @@ export async function describeInternationalPayment(taskId: string) {
   };
 }
 
+async function checkoutMoney(taskId: string, amountMinor: number, requestedCurrency?: string) {
+  const task = await prisma.bigieTask.findUnique({
+    where: { id: taskId },
+    select: { paymentCurrency: true, earningsCurrency: true, acceptedHelperId: true }
+  });
+  const currency = (requestedCurrency ?? task?.paymentCurrency ?? "USD").trim().toUpperCase();
+  if (!stripePresentmentSupported(currency)) {
+    throw new AppError("That payment currency is not available.", 422, "CURRENCY_UNAVAILABLE");
+  }
+  const converted =
+    currency === "USD" ? { amountMinor, rate: 1 } : await convertAmount(amountMinor, "USD", currency);
+  return {
+    amountMinor: converted.amountMinor,
+    currency: currency.toLowerCase(),
+    paymentCurrency: currency,
+    earningsCurrency: (task?.earningsCurrency ?? "USD").toUpperCase(),
+    sourceAmountMinor: amountMinor
+  };
+}
+
+export async function lockInternationalFinance(taskId: string, paidAmountMinor: number, paidCurrency: string) {
+  const task = await prisma.bigieTask.findUnique({
+    where: { id: taskId },
+    select: { paymentCurrency: true, earningsCurrency: true, confirmedPriceCents: true, acceptedHelperId: true }
+  });
+  if (!task) return;
+  const paymentCurrency = (task.paymentCurrency ?? paidCurrency).toUpperCase();
+  const earningsCurrency = (task.earningsCurrency ?? "USD").toUpperCase();
+  const quote = await quoteInternationalOffer({
+    customerTotalMinor: paidAmountMinor,
+    customerCurrency: paymentCurrency,
+    providerCurrency: earningsCurrency
+  });
+  await prisma.bigieTask.update({
+    where: { id: taskId },
+    data: {
+      paymentCurrency,
+      earningsCurrency,
+      lockedFxRate: quote.fxRate,
+      lockedFxAt: new Date(),
+      lockedCustomerTotalMinor: paidAmountMinor,
+      lockedProviderEarningsMinor: quote.providerEarningsMinor
+    }
+  });
+}
+
 export async function createInternationalCheckout(
   customerId: string,
   taskId: string,
   purposeInput: string,
-  client: InternationalCheckoutClient
+  client: InternationalCheckoutClient,
+  requestedCurrency?: string
 ) {
   if (paymentSheetRequested()) {
     throw new AppError("International payment uses hosted Checkout.", 409, "PAYMENT_SHEET_DISABLED");
   }
   const purpose = purposeOf(purposeInput);
   const eligible = await assertEligible(customerId, taskId, purpose);
+  const money = await checkoutMoney(taskId, eligible.amountMinor, requestedCurrency);
   const existing = await prisma.bigieCardCharge.findUnique({ where: { taskId_purpose: { taskId, purpose } } });
   if (existing?.status === "PAID") {
-    return { alreadyPaid: true, status: "PAID", amountMinor: existing.amountMinor, currency: "usd", checkoutUrl: null, awaitingWebhook: false };
+    return { alreadyPaid: true, status: "PAID", amountMinor: existing.amountMinor, currency: existing.currency, checkoutUrl: null, awaitingWebhook: false };
   }
   if (existing?.status === "PENDING" && existing.stripeCheckoutSessionId) {
     const current = await client.checkout.sessions.retrieve(existing.stripeCheckoutSessionId);
     if (current.status === "open" && current.url) {
-      return { alreadyPaid: false, status: "PENDING", amountMinor: existing.amountMinor, currency: "usd", checkoutUrl: current.url, awaitingWebhook: false };
+      return { alreadyPaid: false, status: "PENDING", amountMinor: existing.amountMinor, currency: existing.currency, checkoutUrl: current.url, awaitingWebhook: false };
     }
     if (current.status === "complete" || current.payment_status === "paid") {
-      return { alreadyPaid: false, status: "PENDING", amountMinor: existing.amountMinor, currency: "usd", checkoutUrl: null, awaitingWebhook: true };
+      return { alreadyPaid: false, status: "PENDING", amountMinor: existing.amountMinor, currency: existing.currency, checkoutUrl: null, awaitingWebhook: true };
     }
     if (current.status === "open") await client.checkout.sessions.expire?.(existing.stripeCheckoutSessionId);
   }
@@ -264,7 +322,7 @@ export async function createInternationalCheckout(
   const charge = existing
     ? await prisma.bigieCardCharge.update({
         where: { id: existing.id },
-        data: { amountMinor: eligible.amountMinor, currency: "usd", status: "PENDING", idempotencyKey, purchaseId: eligible.purchaseId, offerId: eligible.offerId }
+        data: { amountMinor: money.amountMinor, currency: money.currency, status: "PENDING", idempotencyKey, purchaseId: eligible.purchaseId, offerId: eligible.offerId }
       })
     : await prisma.bigieCardCharge.create({
         data: {
@@ -273,12 +331,16 @@ export async function createInternationalCheckout(
           purpose,
           purchaseId: eligible.purchaseId,
           offerId: eligible.offerId,
-          amountMinor: eligible.amountMinor,
-          currency: "usd",
+          amountMinor: money.amountMinor,
+          currency: money.currency,
           status: "PENDING",
           idempotencyKey
         }
       });
+  await prisma.bigieTask.update({
+    where: { id: taskId },
+    data: { paymentCurrency: money.paymentCurrency, earningsCurrency: money.earningsCurrency }
+  });
   const base = returnBase();
   const session = await client.checkout.sessions.create(
     {
@@ -288,8 +350,8 @@ export async function createInternationalCheckout(
         {
           quantity: 1,
           price_data: {
-            currency: "usd",
-            unit_amount: eligible.amountMinor,
+            currency: money.currency,
+            unit_amount: money.amountMinor,
             product_data: {
               name: purpose === "DELIVERY_FEE" ? "International delivery fee" : "International product budget"
             }
@@ -297,9 +359,9 @@ export async function createInternationalCheckout(
         }
       ],
       payment_intent_data: {
-        metadata: { bigieChargeId: charge.id, taskId, purpose, amountMinor: String(eligible.amountMinor) }
+        metadata: { bigieChargeId: charge.id, taskId, purpose, amountMinor: String(money.amountMinor), currency: money.currency }
       },
-      metadata: { bigieChargeId: charge.id, taskId, purpose, amountMinor: String(eligible.amountMinor) },
+      metadata: { bigieChargeId: charge.id, taskId, purpose, amountMinor: String(money.amountMinor), currency: money.currency },
       success_url: `${base}/v1/payments/bigie/return/success?taskId=${taskId}`,
       cancel_url: `${base}/v1/payments/bigie/return/cancel?taskId=${taskId}`
     },
@@ -309,7 +371,7 @@ export async function createInternationalCheckout(
     where: { id: charge.id },
     data: { stripeCheckoutSessionId: session.id, stripePaymentIntentId: intentId(session.payment_intent) }
   });
-  return { alreadyPaid: false, status: "PENDING", amountMinor: eligible.amountMinor, currency: "usd", checkoutUrl: session.url, awaitingWebhook: false };
+  return { alreadyPaid: false, status: "PENDING", amountMinor: money.amountMinor, currency: money.currency, checkoutUrl: session.url, awaitingWebhook: false };
 }
 
 async function retainCommission(charge: { id: string; taskId: string; stripePaymentIntentId: string | null; customerId: string }) {
@@ -484,7 +546,7 @@ export async function applyBigieCheckoutEvent(event: { type: string; data: { obj
   if (object.payment_status !== "paid" && object.payment_status !== "no_payment_required") {
     return { handled: true, status: "PENDING" };
   }
-  if (paidAmount !== charge.amountMinor || currency !== "usd") {
+  if (paidAmount !== charge.amountMinor || currency !== charge.currency.toLowerCase()) {
     await prisma.bigieCardCharge.update({ where: { id: charge.id }, data: { status: "FAILED" } });
     await prisma.auditLog.create({
       data: {
@@ -504,6 +566,7 @@ export async function applyBigieCheckoutEvent(event: { type: string; data: { obj
   });
   if (saved.purpose === "DELIVERY_FEE") await retainCommission(saved);
   if (saved.purpose === "PRODUCT_BUDGET") await verifyProductFunding(saved);
+  await lockInternationalFinance(saved.taskId, saved.amountMinor, saved.currency);
   return { handled: true, status: "PAID" };
 }
 

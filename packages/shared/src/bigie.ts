@@ -588,6 +588,8 @@ export const bigiePatchSchema = z
     requestKind: z.enum(BIGIE_REQUEST_KINDS).nullable().optional(),
     pickupArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
     deliveryArrangement: z.enum(BIGIE_HANDOVER_ARRANGEMENTS).nullable().optional(),
+    publishedTripId: z.string().uuid().nullable().optional(),
+    paymentCurrency: z.string().trim().length(3).optional(),
     transcript: z.array(bigieTranscriptInputSchema).max(30).optional()
   })
   .strict();
@@ -713,7 +715,9 @@ export const bigieOfferCreateSchema = z
     coverageConfirmed: z.boolean().optional(),
     tripId: z.string().uuid().optional(),
     arrangementsAccepted: z.literal(true).optional(),
-    carrierAcknowledged: z.literal(true).optional()
+    carrierAcknowledged: z.literal(true).optional(),
+    earningsMinor: z.number().int().positive().max(BIGIE_MAX_OFFER_CENTS).optional(),
+    earningsCurrency: z.string().trim().length(3).optional()
   })
   .strict();
 

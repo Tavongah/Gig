@@ -41,8 +41,8 @@ assert.equal(same.ok, true);
 assert.equal(same.ok && same.scope, "LOCAL");
 assert.equal(cross.ok, true);
 assert.equal(cross.ok && cross.scope, "INTERNATIONAL");
-assert.equal(unsupported.ok, false);
-assert.equal(unsupported.ok === false && unsupported.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
+assert.equal(unsupported.ok, true);
+assert.equal(unsupported.ok && unsupported.scope, "INTERNATIONAL");
 assert.equal(missing.ok === false && missing.code, "COUNTRY_REQUIRED");
 check("classification uses countries and does not follow a client mode");
 
@@ -579,7 +579,7 @@ async function main() {
     assert.equal(lookedUp.status, 200, JSON.stringify(lookedUp.body));
     assert.equal(lookedUp.body?.bookingAvailable, false);
     assert.deepEqual(lookedUp.body?.trips, []);
-    assert.match(String(lookedUp.body?.message), /confirm availability before any payment/i);
+    assert.match(String(lookedUp.body?.message), /will not be charged until a delivery arrangement and final price are confirmed/i);
     check("disabled international routes cannot create a booking");
 
     const stranger = await call("/v1/admin/countries/QA", {

@@ -112,7 +112,7 @@ export async function createPurchase(customerId: string, input: BigiePurchaseCre
   const country = (task.locationCountry ?? "ZW").toUpperCase();
   const destination = (task.destinationCountry ?? country).toUpperCase();
   const international = country !== destination;
-  if (international && !zimbabweLinkedRoute(country, destination)) {
+  if (international && country === destination) {
     throw new AppError("This country pair is not available yet.", 409, "INTERNATIONAL_BOOKING_UNAVAILABLE");
   }
   if (international) await assertInternationalDeliveryOpen(customerId, country, destination);

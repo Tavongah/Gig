@@ -67,6 +67,8 @@ import { HelperOffersScreen } from "../screens/bigie/HelperOffersScreen";
 import { HelperAcceptedScreen } from "../screens/bigie/HelperAcceptedScreen";
 import { BigieActiveDeliveryScreen } from "../screens/bigie/helper/BigieActiveDeliveryScreen";
 import { HelperCashEarningsScreen } from "../screens/bigie/HelperCashEarningsScreen";
+import { BigieEarningsScreen } from "../screens/bigie/BigieEarningsScreen";
+import { BigieMessagesScreen } from "../screens/bigie/BigieMessagesScreen";
 import { BigieHelperTabs } from "./BigieHelperTabs";
 import type { RootStackParamList } from "./types";
 import { APP_NAME } from "../lib/brand";
@@ -171,6 +173,8 @@ export function AppNavigator() {
       <Stack.Screen name="HelperAccepted" component={HelperAcceptedScreen} options={{ title: "My Accepted Tasks" }} />
       <Stack.Screen name="BigieActiveDelivery" component={BigieActiveDeliveryScreen} options={{ title: "Delivery" }} />
       <Stack.Screen name="HelperCashEarnings" component={HelperCashEarningsScreen} options={{ title: "Cash deliveries" }} />
+      <Stack.Screen name="BigieEarnings" component={BigieEarningsScreen} options={{ title: "Earnings" }} />
+      <Stack.Screen name="BigieMessages" component={BigieMessagesScreen} options={{ title: "Messages" }} />
     </Stack.Navigator>
   );
 }

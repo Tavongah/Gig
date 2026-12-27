@@ -2065,12 +2065,53 @@ export const api = {
   bigieListTasks: (token: string) => request<{ tasks: BigieTaskDto[] }>("/bigie/tasks", {}, token),
 
   bigieGetTask: (token: string, taskId: string) => request<{ task: BigieTaskDto }>(`/bigie/tasks/${taskId}`, {}, token),
-  bigieInternationalCheckout: (token: string, taskId: string, purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET") =>
+  bigieInternationalCheckout: (token: string, taskId: string, purpose: "DELIVERY_FEE" | "PRODUCT_BUDGET", currency?: string) =>
     request<{ checkoutUrl: string | null; status: string; amountMinor: number; alreadyPaid: boolean; awaitingWebhook: boolean }>(
       `/bigie/tasks/${taskId}/checkout`,
-      { method: "POST", body: JSON.stringify({ purpose }) },
+      { method: "POST", body: JSON.stringify({ purpose, ...(currency ? { currency } : {}) }) },
       token
     ),
+  bigieInternationalQuote: (token: string, body: { customerTotalMinor: number; customerCurrency: string; providerCurrency: string }) =>
+    request<{ providerEarningsMinor: number; providerEarningsCurrency: string; customerTotalMinor: number }>(
+      "/bigie/launch/finance/international-quote",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+  bigieInternationalCounteroffer: (token: string, body: { providerEarningsMinor: number; providerCurrency: string; customerCurrency: string }) =>
+    request<{ customerTotalMinor: number; customerCurrency: string }>(
+      "/bigie/launch/finance/international-counteroffer",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+  bigieListWithdrawals: (token: string) =>
+    request<{ withdrawals: Array<{ id: string; status: string; amountMinor: number; netMinor: number; currency: string }>; withdrawalsRestricted?: boolean }>(
+      "/bigie/launch/withdrawals",
+      {},
+      token
+    ),
+
+  bigieEarningsSummary: (token: string) =>
+    request<{ pending: Array<{ id: string; netMinor: number; currency: string }>; available: Array<{ id: string; netMinor: number; currency: string }>; withdrawalsRestricted?: boolean }>(
+      "/bigie/launch/earnings/summary",
+      {},
+      token
+    ),
+  bigiePayoutMethods: (token: string) =>
+    request<{ methods: Array<{ id: string; kind: string; accountName: string; accountLast4?: string | null }> }>("/bigie/launch/payout-methods", {}, token),
+  bigieSavePayoutMethod: (token: string, body: Record<string, unknown>) =>
+    request<{ method: { id: string } }>("/bigie/launch/payout-methods", { method: "POST", body: JSON.stringify(body) }, token),
+  bigiePreviewWithdrawal: (token: string, body: { amountMinor: number; currency: string }) =>
+    request<{ feeMinor: number; netMinor: number }>("/bigie/launch/withdrawals/preview", { method: "POST", body: JSON.stringify(body) }, token),
+  bigieRequestWithdrawal: (token: string, body: { payoutMethodId: string; amountMinor: number; currency: string }) =>
+    request<{ withdrawal: { id: string; status: string } }>("/bigie/launch/withdrawals", { method: "POST", body: JSON.stringify(body) }, token),
+  bigieDeliveryMessages: (token: string, taskId: string) =>
+    request<{ locked: boolean; copy?: string; messages: Array<{ id: string; body: string }> }>(`/bigie/launch/tasks/${taskId}/messages`, {}, token),
+  bigieSendDeliveryMessage: (token: string, taskId: string, body: string) =>
+    request<{ message: { id: string } }>(`/bigie/launch/tasks/${taskId}/messages`, { method: "POST", body: JSON.stringify({ body }) }, token),
+  bigieCustomerOps: (token: string, taskId: string) =>
+    request<{ message: string | null; proposedCustomerTotalMinor: number | null; customerApproved: boolean }>(`/bigie/launch/tasks/${taskId}/ops`, {}, token),
+  bigieApproveOpsPrice: (token: string, taskId: string) =>
+    request<{ case: { id: string } }>(`/bigie/launch/tasks/${taskId}/ops/approve-price`, { method: "POST", body: JSON.stringify({}) }, token),
 
   bigieApplyHelper: (token: string) =>
     request<{ profile: HelperProfileDto }>("/bigie/helpers/apply", { method: "POST", body: JSON.stringify({}) }, token),
@@ -2117,7 +2158,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true; carrierAcknowledged?: true }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true; carrierAcknowledged?: true; earningsMinor?: number; earningsCurrency?: string }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2133,7 +2174,9 @@ export const api = {
           ...(extra?.coverageConfirmed ? { coverageConfirmed: true } : {}),
           ...(extra?.tripId ? { tripId: extra.tripId } : {}),
           ...(extra?.arrangementsAccepted ? { arrangementsAccepted: true } : {}),
-          ...(extra?.carrierAcknowledged ? { carrierAcknowledged: true } : {})
+          ...(extra?.carrierAcknowledged ? { carrierAcknowledged: true } : {}),
+          ...(extra?.earningsMinor ? { earningsMinor: extra.earningsMinor } : {}),
+          ...(extra?.earningsCurrency ? { earningsCurrency: extra.earningsCurrency } : {})
         })
       },
       token

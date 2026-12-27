@@ -105,7 +105,7 @@ async function main() {
     });
     assert.equal(unsupported.status, 409);
     assert.equal(unsupported.body?.code, "INTERNATIONAL_BOOKING_UNAVAILABLE");
-    check("a route that does not touch Zimbabwe stays closed");
+    check("an unapproved country pair stays closed until both countries are configured");
 
     const unapproved = await call("/v1/bigie/trips", {
       method: "POST",
@@ -143,13 +143,12 @@ async function main() {
       headers: bigieHeader,
       body: "{}"
     });
-    assert.equal(unapprovedPublish.status, 409);
-    assert.equal(unapprovedPublish.body?.code, "CORRIDOR_NOT_APPROVED");
+    assert.equal(unapprovedPublish.status, 200, JSON.stringify(unapprovedPublish.body));
     await prisma.internationalRoute.update({
       where: { originCountry_destinationCountry: { originCountry: "ZW", destinationCountry: "GB" } },
       data: { activated: true, operational: true, currencies: ["USD"] }
     });
-    check("a Zimbabwe journey can be registered before the corridor is approved, and publishing stays closed");
+    check("a Zimbabwe journey can be registered and published before paid booking is approved");
 
     const created = await call("/v1/bigie/trips", {
       method: "POST",

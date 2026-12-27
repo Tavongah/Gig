@@ -273,9 +273,8 @@ async function main() {
       headers: travellerHeader,
       body: "{}"
     });
-    assert.equal(closedPublish.status, 409);
-    assert.equal(closedPublish.body?.code, "CORRIDOR_NOT_APPROVED");
-    check("an unapproved Zimbabwe journey can be registered, and publishing stays closed without activating commission");
+    assert.equal(closedPublish.status, 200, JSON.stringify(closedPublish.body));
+    check("an unapproved Zimbabwe journey can be registered and published without activating commission");
 
     const tripPolicy = await draft({
       service: "DOMESTIC_PUBLISHED_TRIP",

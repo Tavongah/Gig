@@ -91,6 +91,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [ecoCashPhone, setEcoCashPhone] = useState("");
   const [ecoCashStatus, setEcoCashStatus] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<BigieCustomerOfferDto | null>(null);
+  const [opsView, setOpsView] = useState<{ message: string | null; proposedCustomerTotalMinor: number | null; customerApproved: boolean } | null>(null);
+  const [paymentCurrency, setPaymentCurrency] = useState("USD");
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
   const [placeText, setPlaceText] = useState("");
@@ -157,6 +159,9 @@ export function BigieChatScreen({ navigation, route }: Props) {
       .then(({ task }) => {
         if (cancel) return;
         hydrate(task);
+        void api.bigieCustomerOps(session.token, id).then((ops) => {
+          if (!cancel) setOpsView(ops);
+        }).catch(() => undefined);
       })
       .catch((err: unknown) => {
         if (!cancel) setError(err instanceof Error ? err.message : "Couldn't open that request.");
@@ -482,7 +487,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.bigieInternationalCheckout(session.token, taskView.id, purpose);
+      const result = await api.bigieInternationalCheckout(session.token, taskView.id, purpose, paymentCurrency);
       if (result.checkoutUrl) await Linking.openURL(result.checkoutUrl);
       await refreshPayment();
     } catch (err) {
@@ -518,12 +523,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
       <ScrollView style={{ flex: 1, backgroundColor: DUTS.background }} contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text className="text-3xl font-black text-ink">Bigie</Text>
         <AppButton
-          label="Send a package"
-          onPress={() => navigation.navigate("BigieProductRequest", { scope: international ? "international" : "local" })}
-        />
-        <AppButton
           label="Post a trip"
-          variant="secondary"
           onPress={() =>
             session
               ? navigation.navigate("BigieTrips", { mode: "publish", scope: international ? "international" : "local" })
@@ -531,9 +531,28 @@ export function BigieChatScreen({ navigation, route }: Props) {
           }
         />
         <AppButton
+          label="Send a package"
+          onPress={() => navigation.navigate("BigieProductRequest", { scope: international ? "international" : "local" })}
+        />
+        <AppButton
           label="My deliveries"
           variant="secondary"
           onPress={() => (session ? navigation.navigate("BigieRequests") : sendGuestToCustomerSignIn(navigation))}
+        />
+        <AppButton
+          label="My trips"
+          variant="secondary"
+          onPress={() => (session ? navigation.navigate("BigieTrips", { mode: "mine" }) : sendGuestToCustomerSignIn(navigation))}
+        />
+        <AppButton
+          label="Earnings"
+          variant="secondary"
+          onPress={() => (session ? navigation.navigate("BigieEarnings") : sendGuestToCustomerSignIn(navigation))}
+        />
+        <AppButton
+          label="Messages"
+          variant="secondary"
+          onPress={() => (session ? navigation.navigate("BigieMessages") : sendGuestToCustomerSignIn(navigation))}
         />
         <AppButton
           label="Go online"
@@ -770,6 +789,29 @@ export function BigieChatScreen({ navigation, route }: Props) {
               if (again) void again();
             }}
           />
+        ) : null}
+        {opsView?.message ? <BigieBubble speaker="SCRIPT" body={opsView.message} /> : null}
+        {opsView?.proposedCustomerTotalMinor && !opsView.customerApproved ? (
+          <DutsCard className="mb-3 gap-3 p-4">
+            <Text className="text-base font-black text-ink">DUTS proposed {(opsView.proposedCustomerTotalMinor / 100).toFixed(2)}</Text>
+            <Text className="text-sm leading-5 text-muted">Payment stays closed until you approve this final price.</Text>
+            <AppButton
+              label="Approve price"
+              onPress={() => {
+                if (!session || !taskView) return;
+                void api.bigieApproveOpsPrice(session.token, taskView.id).then(() => api.bigieCustomerOps(session.token, taskView.id).then(setOpsView));
+              }}
+            />
+          </DutsCard>
+        ) : null}
+        {taskView?.deliveryScope === "INTERNATIONAL" ? (
+          <View className="mb-3 flex-row gap-2">
+            {["USD", "ZAR"].map((code) => (
+              <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Pay in ${code}`} onPress={() => setPaymentCurrency(code)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: paymentCurrency === code ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                <Text className="text-sm font-bold" style={{ color: paymentCurrency === code ? "#FFFFFF" : DUTS.ink }}>{code}</Text>
+              </Pressable>
+            ))}
+          </View>
         ) : null}
         {taskView?.legacyPricingMessage ? <BigieBubble speaker="SCRIPT" body={taskView.legacyPricingMessage} /> : null}
         {taskView?.offers?.map((offer) => (

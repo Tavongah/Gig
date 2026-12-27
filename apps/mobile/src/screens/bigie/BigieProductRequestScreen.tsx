@@ -17,6 +17,7 @@ import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { AppButton } from "../../components/AppButton";
 import { DeliveryFeeCard } from "../../components/bigie/DeliveryFeeCard";
 import { DeliveryScheduleFields } from "../../components/bigie/DeliveryScheduleFields";
+import { CountryCityFields } from "../../components/bigie/CountryCityFields";
 import { DUTS } from "../../lib/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../lib/api";
@@ -67,7 +68,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
   const draftKey = useRef(`delivery-${Date.now()}`);
-  const requestedScope: Scope = route.params?.scope === "international" ? "international" : "local";
+  const requestedScope: Scope = route.params?.scope === "international" || (route.params?.originCountry && route.params?.destinationCountry && route.params.originCountry !== route.params.destinationCountry) ? "international" : "local";
   const [step, setStep] = useState<1 | 2>(1);
   const [scope, setScope] = useState<Scope>(requestedScope);
   const [kind, setKind] = useState<Kind>(route.params?.q ? "CUSTOM_PRODUCT_REQUEST" : "PRODUCT_COLLECTION");
@@ -96,6 +97,22 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [corridorOpen, setCorridorOpen] = useState(requestedScope !== "international");
   const [intakeOpen, setIntakeOpen] = useState(requestedScope !== "international");
   const [addressTarget, setAddressTarget] = useState<AddressTarget | null>(null);
+
+  useEffect(() => {
+    if (!route.params?.tripId) return;
+    setPickup((current) => ({
+      ...current,
+      country: route.params?.originCountry ?? current.country,
+      city: route.params?.originCity ?? current.city,
+      area: route.params?.originCity ?? current.area
+    }));
+    setDrop((current) => ({
+      ...current,
+      country: route.params?.destinationCountry ?? current.country,
+      city: route.params?.destinationCity ?? current.city,
+      area: route.params?.destinationCity ?? current.area
+    }));
+  }, [route.params?.destinationCity, route.params?.destinationCountry, route.params?.originCity, route.params?.originCountry, route.params?.tripId]);
 
   useEffect(() => {
     setScope(requestedScope);
@@ -153,8 +170,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           intake
             ? fulfilment
               ? null
-              : "This request will be saved as awaiting availability and confirmation. DUTS will not collect payment or assign a delivery person until the route is confirmed."
-            : routeCheck.message?.trim() || "International delivery needs Zimbabwe at one end."
+              : "This request will stay active. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
+            : routeCheck.message?.trim() || "This country pair is not approved for delivery requests yet."
         );
       })
       .catch(() => {
@@ -173,10 +190,10 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     if (drop.area.trim().length < 2 || drop.city.trim().length < 2) return "Add the delivery location.";
     if (pickupCode.length !== 2 || dropCode.length !== 2) return "Choose the pickup country and the delivery country.";
     if (scope === "international" && pickupCode === dropCode) {
-      return "International delivery needs two different countries, and one of them must be Zimbabwe.";
+      return "International delivery needs two different countries.";
     }
     if (scope === "international" && session && !intakeOpen) {
-      return corridorMessage || "International delivery needs Zimbabwe at one end.";
+      return corridorMessage || "This country pair is not approved for delivery requests yet.";
     }
     if (buyBlocked) return "Purchasing is not open yet. Choose Collect and deliver, or contact DUTS.";
     return null;
@@ -275,7 +292,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           line: drop.detail.trim() || null,
           city: drop.city.trim(),
           country: dropCode
-        }
+        },
+        ...(route.params?.tripId ? { publishedTripId: route.params.tripId } : {})
       });
       const confirmed = await api.bigieConfirmTask(session.token, draft.task.id);
       if (kind === "BUY_AND_DELIVER" && estimatedProductAmountMinor != null) {
@@ -315,7 +333,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           <Text className="text-2xl font-black text-ink">Request sent</Text>
           <Text className="text-base leading-6 text-ink">
             {done.awaiting
-              ? "This international request is awaiting availability and confirmation. DUTS will not collect payment or assign a delivery person until the route is confirmed."
+              ? "Your request is saved. DUTS will help find a delivery option. You will not be charged until a delivery arrangement and final price are confirmed."
               : "Delivery people can accept your delivery fee or offer another amount. You choose before anyone is assigned."}
           </Text>
           {done.pickupPin ? <Text className="text-base text-ink">Pickup code {done.pickupPin}</Text> : null}
@@ -394,8 +412,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
               {scope === "international" ? (
                 <>
-                  <Field label="Pickup country" value={pickup.country} onChangeText={(value) => setPickup((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="ZW" autoCapitalize="characters" />
-                  <Field label="Delivery country" value={drop.country} onChangeText={(value) => setDrop((current) => ({ ...current, country: value.trim().toUpperCase() }))} placeholder="GB" autoCapitalize="characters" />
+                  <CountryCityFields countryLabel="Pickup country" cityLabel="Pickup city" country={pickup.country} city={pickup.city} address={pickup.area} onCountry={(country) => setPickup((current) => ({ ...current, country }))} onCity={(city) => setPickup((current) => ({ ...current, city }))} onAddress={(area) => setPickup((current) => ({ ...current, area }))} />
+                  <CountryCityFields countryLabel="Delivery country" cityLabel="Delivery city" country={drop.country} city={drop.city} address={drop.area} onCountry={(country) => setDrop((current) => ({ ...current, country }))} onCity={(city) => setDrop((current) => ({ ...current, city }))} onAddress={(area) => setDrop((current) => ({ ...current, area }))} />
                   {corridorMessage ? (
                     <View className="gap-2 rounded-2xl border border-border bg-white p-4">
                       <Text className="text-base text-ink">{corridorMessage}</Text>

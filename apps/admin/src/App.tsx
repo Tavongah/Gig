@@ -9,6 +9,7 @@ import { PurchaseAdminPanel } from "./PurchaseAdminPanel";
 import { ReadinessAdminPanel } from "./ReadinessAdminPanel";
 import { FinanceAdminPanel } from "./FinanceAdminPanel";
 import { TripAdminPanel } from "./TripAdminPanel";
+import { DeliveryOperationsPanel } from "./DeliveryOperationsPanel";
 import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
 import {
   BigieHelperApplicationsPanel,
@@ -80,7 +81,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "safety" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "safety" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations" | "delivery-ops";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -562,6 +563,7 @@ export function App() {
               ["Finance", "finance"],
               ["Cross-Border Orders", "cross-border"],
               ["Operations", "operations"],
+              ["Delivery Operations", "delivery-ops"],
               ["Local Help", "gigs"]
             ] as const
           ).map(([label, tab]) => (
@@ -771,6 +773,8 @@ export function App() {
         {activeTab === "finance" ? <FinanceAdminPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
+
+        {activeTab === "delivery-ops" ? <DeliveryOperationsPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "operations" ? (
           <>

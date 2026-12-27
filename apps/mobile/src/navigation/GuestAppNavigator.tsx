@@ -22,6 +22,8 @@ import { BigieProductRequestScreen } from "../screens/bigie/BigieProductRequestS
 import { BigieBuyScreen } from "../screens/bigie/BigieBuyScreen";
 import { BigieTripsScreen } from "../screens/bigie/BigieTripsScreen";
 import { BigieRequestsScreen } from "../screens/bigie/BigieRequestsScreen";
+import { BigieEarningsScreen } from "../screens/bigie/BigieEarningsScreen";
+import { BigieMessagesScreen } from "../screens/bigie/BigieMessagesScreen";
 import type { GuestStackParamList } from "./types";
 import { DUTS } from "../lib/theme";
 
@@ -68,6 +70,8 @@ export function GuestAppNavigator() {
       <Stack.Screen name="BigieRequests" component={BigieRequestsScreen} options={{ title: "My deliveries" }} />
       <Stack.Screen name="BigieTrips" component={BigieTripsScreen} options={{ title: "Post a trip" }} />
       <Stack.Screen name="BigieBuy" component={BigieBuyScreen} options={{ title: "My deliveries" }} />
+      <Stack.Screen name="BigieEarnings" component={BigieEarningsScreen} options={{ title: "Earnings" }} />
+      <Stack.Screen name="BigieMessages" component={BigieMessagesScreen} options={{ title: "Messages" }} />
     </Stack.Navigator>
   );
 }

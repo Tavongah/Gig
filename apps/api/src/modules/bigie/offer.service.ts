@@ -465,8 +465,18 @@ async function offersFor(helperId: string, taskIds: string[]) {
 
 function currencyOrThrow(value: unknown) {
   const currency = normalizeBigieOfferCurrency(value);
-  if (!currency) throw new AppError("Only USD offers are accepted.", 400, "UNSUPPORTED_CURRENCY");
-  return currency;
+  if (currency) return currency;
+  if (typeof value === "string" && /^[A-Za-z]{3}$/.test(value.trim())) return value.trim().toLowerCase();
+  throw new AppError("Enter a supported offer currency.", 400, "UNSUPPORTED_CURRENCY");
+}
+
+function assertOfferCurrencyForTask(task: { deliveryScope?: string | null; locationCountry?: string | null; destinationCountry?: string | null }, currency: string) {
+  const international =
+    task.deliveryScope === "INTERNATIONAL" ||
+    Boolean(task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry);
+  if (!international && currency !== "usd") {
+    throw new AppError("Only USD offers are accepted.", 400, "UNSUPPORTED_CURRENCY");
+  }
 }
 
 function centsOrThrow(value: unknown) {
@@ -813,8 +823,26 @@ async function existingProposed(taskId: string, helperId: string) {
 
 export async function submitBigieOffer(helperId: string, taskId: string, input: BigieOfferCreateInput) {
   await requireApprovedHelper(helperId);
-  const amountCents = await newOfferCentsOrThrow(input.amountCents);
+  let amountCents = await newOfferCentsOrThrow(input.amountCents);
   const currency = currencyOrThrow(input.currency);
+  if (input.earningsMinor && input.kind === "COUNTER") {
+    const taskPreview = await prisma.bigieTask.findUnique({
+      where: { id: taskId },
+      select: { deliveryScope: true, paymentCurrency: true, locationCountry: true, destinationCountry: true }
+    });
+    const international =
+      taskPreview?.deliveryScope === "INTERNATIONAL" ||
+      Boolean(taskPreview?.locationCountry && taskPreview?.destinationCountry && taskPreview.locationCountry !== taskPreview.destinationCountry);
+    if (international) {
+      const { quoteInternationalCounteroffer } = await import("./international-finance.service.js");
+      const quoted = await quoteInternationalCounteroffer({
+        providerEarningsMinor: input.earningsMinor,
+        providerCurrency: (input.earningsCurrency ?? "USD").toUpperCase(),
+        customerCurrency: (taskPreview?.paymentCurrency ?? "USD").toUpperCase()
+      });
+      amountCents = quoted.customerTotalMinor;
+    }
+  }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -823,6 +851,7 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       if (!task || prohibited(task) || task.status === "DRAFT") {
         throw new AppError("Request not found.", 404, "NOT_FOUND");
       }
+      assertOfferCurrencyForTask(task, currency);
       if (task.customerId === helperId) {
         throw new AppError("You can't offer on your own request.", 403, "SELF_OFFER");
       }

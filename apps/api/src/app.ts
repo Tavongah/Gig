@@ -29,6 +29,7 @@ import { createCrossBorderRouter, crossBorderAdminRouter } from "./modules/cross
 import { bigieRouter } from "./modules/bigie/bigie.routes.js";
 import { countryAdminRouter } from "./modules/country/country-admin.routes.js";
 import { bigieAdminRouter } from "./modules/bigie/bigie-admin.routes.js";
+import { launchAdminRouter } from "./modules/bigie/launch-admin.routes.js";
 import { accountRouter } from "./modules/account/account.routes.js";
 import { safetyRouter } from "./modules/safety/safety.routes.js";
 import { raw } from "express";
@@ -133,6 +134,7 @@ export function createApp(io: Server) {
   app.use("/v1/workers", workerRouter);
   app.use("/v1", reviewRouter);
   app.use("/v1/admin/bigie", bigieAdminRouter);
+  app.use("/v1/admin/bigie", launchAdminRouter);
   app.use("/v1/admin", adminRouter);
   app.use("/v1/admin", countryAdminRouter);
   app.use("/v1/admin/cross-border", crossBorderAdminRouter);

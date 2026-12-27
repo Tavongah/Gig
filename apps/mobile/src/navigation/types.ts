@@ -66,7 +66,7 @@ export type RootStackParamList = {
   ShopSouthAfrica: undefined;
   CrossBorderPay: { token: string };
   CrossBorderTrack: { token: string };
-  BigieProductRequest: { q?: string; scope?: "local" | "international" } | undefined;
+  BigieProductRequest: { q?: string; scope?: "local" | "international"; tripId?: string; originCountry?: string; originCity?: string; destinationCountry?: string; destinationCity?: string } | undefined;
   BigieChat: { taskId?: string; scope?: "local" | "international" } | undefined;
   BigieRequests: undefined;
   BigieTrips: { mode?: "publish" | "find" | "mine"; scope?: "local" | "international" } | undefined;
@@ -79,6 +79,8 @@ export type RootStackParamList = {
   HelperAccepted: undefined;
   BigieActiveDelivery: { taskId: string };
   HelperCashEarnings: undefined;
+  BigieEarnings: undefined;
+  BigieMessages: undefined;
   HelperOffers: undefined;
   ForgotPassword: undefined;
   ResetPassword: { token?: string } | undefined;
