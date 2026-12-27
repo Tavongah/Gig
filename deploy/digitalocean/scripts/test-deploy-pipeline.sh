@@ -375,7 +375,7 @@ if [[ "$args" == *cart/checkout* ]]; then
   exit 0
 fi
 if [[ "$args" == *"/privacy"* ]]; then
-  write_body "Privacy Policy December 18, 2026"
+  write_body "Privacy Policy December 27, 2026"
   exit 0
 fi
 if [[ "$args" == *www.example.test/health* ]]; then
@@ -581,13 +581,13 @@ import os
 from pathlib import Path
 root = Path(os.environ["REPO_ROOT"]) / "apps" / "api" / "prisma" / "migrations"
 names = sorted(path.name for path in root.iterdir() if path.is_dir())
-if len(names) != 88 or names[-1] != "20261226180000_bigie_locked_finance":
+if len(names) != 90 or names[-1] != "20261227021000_bigie_passport_international_backfill":
     raise SystemExit(f"candidate migrations are {len(names)} ending {names[-1] if names else 'none'}")
 print(f"{len(names)}|0|0|{names[-1]}")
 PY
 )"
-[[ "$MIGRATION_STATUS" == "88|0|0|20261226180000_bigie_locked_finance" ]] || fail "migration status was ${MIGRATION_STATUS}"
-pass "candidate contains 88 successful migration directories"
+[[ "$MIGRATION_STATUS" == "90|0|0|20261227021000_bigie_passport_international_backfill" ]] || fail "migration status was ${MIGRATION_STATUS}"
+pass "candidate contains 90 successful migration directories"
 
 if ! grep -q 'GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120' "$DEPLOY_SH"; then
   fail "public health window must default to 120 seconds"
