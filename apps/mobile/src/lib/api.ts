@@ -2090,6 +2090,13 @@ export const api = {
       token
     ),
 
+  bigieCustomerPayments: (token: string) =>
+    request<{ payments: Array<{ id: string; taskId: string; purpose: string; status: string; amountMinor: number; currency: string; refundedMinor: number }> }>(
+      "/bigie/launch/payments",
+      {},
+      token
+    ),
+
   bigieEarningsSummary: (token: string) =>
     request<{ pending: Array<{ id: string; netMinor: number; currency: string }>; available: Array<{ id: string; netMinor: number; currency: string }>; withdrawalsRestricted?: boolean }>(
       "/bigie/launch/earnings/summary",
@@ -2101,7 +2108,7 @@ export const api = {
   bigieSavePayoutMethod: (token: string, body: Record<string, unknown>) =>
     request<{ method: { id: string } }>("/bigie/launch/payout-methods", { method: "POST", body: JSON.stringify(body) }, token),
   bigiePreviewWithdrawal: (token: string, body: { amountMinor: number; currency: string }) =>
-    request<{ feeMinor: number; netMinor: number }>("/bigie/launch/withdrawals/preview", { method: "POST", body: JSON.stringify(body) }, token),
+    request<{ feeMinor: number; netMinor: number; currency?: string }>("/bigie/launch/withdrawals/preview", { method: "POST", body: JSON.stringify(body) }, token),
   bigieRequestWithdrawal: (token: string, body: { payoutMethodId: string; amountMinor: number; currency: string }) =>
     request<{ withdrawal: { id: string; status: string } }>("/bigie/launch/withdrawals", { method: "POST", body: JSON.stringify(body) }, token),
   bigieDeliveryMessages: (token: string, taskId: string) =>
@@ -2109,7 +2116,7 @@ export const api = {
   bigieSendDeliveryMessage: (token: string, taskId: string, body: string) =>
     request<{ message: { id: string } }>(`/bigie/launch/tasks/${taskId}/messages`, { method: "POST", body: JSON.stringify({ body }) }, token),
   bigieCustomerOps: (token: string, taskId: string) =>
-    request<{ message: string | null; proposedCustomerTotalMinor: number | null; customerApproved: boolean }>(`/bigie/launch/tasks/${taskId}/ops`, {}, token),
+    request<{ message: string | null; proposedCustomerTotalMinor: number | null; proposedCurrency?: string | null; customerApproved: boolean }>(`/bigie/launch/tasks/${taskId}/ops`, {}, token),
   bigieApproveOpsPrice: (token: string, taskId: string) =>
     request<{ case: { id: string } }>(`/bigie/launch/tasks/${taskId}/ops/approve-price`, { method: "POST", body: JSON.stringify({}) }, token),
 
@@ -2158,7 +2165,7 @@ export const api = {
     taskId: string,
     amountCents: number,
     transportMethod?: string,
-    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true; carrierAcknowledged?: true; earningsMinor?: number; earningsCurrency?: string }
+    extra?: { kind?: "MATCH" | "COUNTER"; expectedRevision?: number; selectedVehicleId?: string; coverageConfirmed?: boolean; tripId?: string; arrangementsAccepted?: true; carrierAcknowledged?: true; earningsMinor?: number; earningsCurrency?: string; currency?: string }
   ) =>
     request<{ offer: BigieOfferDto; created: boolean }>(
       `/bigie/tasks/${taskId}/offers`,
@@ -2166,7 +2173,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify({
           amountCents,
-          currency: "usd",
+          currency: extra?.currency ?? "usd",
           ...(transportMethod ? { transportMethod } : {}),
           ...(extra?.kind ? { kind: extra.kind } : {}),
           ...(extra?.expectedRevision != null ? { expectedRevision: extra.expectedRevision } : {}),
@@ -2235,7 +2242,8 @@ export const api = {
     amountCents: number,
     expectedRevision: number,
     transportMethod: string,
-    arrangementsAccepted?: true
+    arrangementsAccepted?: true,
+    currency?: string
   ) =>
     request<{ task: BigieTaskDto }>(
       `/bigie/tasks/${taskId}/offers/${offerId}/accept`,
@@ -2244,7 +2252,7 @@ export const api = {
         body: JSON.stringify({
           offerId,
           amountCents,
-          currency: "usd",
+          currency: currency ?? "usd",
           expectedRevision,
           transportMethod,
           ...(arrangementsAccepted ? { arrangementsAccepted: true } : {})
@@ -2428,6 +2436,8 @@ export interface BigieJobDto {
   message?: string;
   confirmedPriceCents?: number | null;
   deliveryScope?: string | null;
+  paymentCurrency?: string | null;
+  earningsCurrency?: string | null;
   currency?: string | null;
   myOffer?: BigieOfferDto | null;
   eligibleTransportMethods?: Array<BigieTransportDto["method"]>;
@@ -2565,6 +2575,8 @@ export interface BigieTaskDto {
   deliveryConfirmedAt?: string | null;
   idempotencyKey: string;
   deliveryScope?: string | null;
+  paymentCurrency?: string | null;
+  earningsCurrency?: string | null;
   deliveryReach?: string | null;
   awaitingAvailability?: boolean;
   pickupArrangement?: string | null;

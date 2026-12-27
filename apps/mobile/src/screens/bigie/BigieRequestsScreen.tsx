@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { BIGIE_AGREED_AMOUNT_COPY, bigieCategoryLabel, formatMoney, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
+import { BIGIE_AGREED_AMOUNT_COPY, bigieCategoryLabel, formatCurrencyAmount, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { DutsCard } from "../../components/DutsCard";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorMessage } from "../../components/ErrorMessage";
@@ -21,7 +21,7 @@ function requestLabel(task: BigieTaskDto): { title: string; note: string } {
     return { title: `Draft · ${title}`, note: "Not confirmed. DUTS has not asked a helper." };
   }
   if (task.status === "OFFER_ACCEPTED") {
-    const price = task.confirmedPriceCents != null ? ` for ${formatMoney(task.confirmedPriceCents)}` : "";
+    const price = task.confirmedPriceCents != null ? ` for ${formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? "USD")}` : "";
     const agreed = task.confirmedPriceCents != null ? ` ${BIGIE_AGREED_AMOUNT_COPY}` : "";
     return { title: `Accepted · ${title}`, note: `You accepted an offer${price}. The helper has not started.${agreed}` };
   }
@@ -46,7 +46,7 @@ function requestLabel(task: BigieTaskDto): { title: string; note: string } {
   if (task.status === "OPEN_FOR_OFFERS" && task.customerOfferCents != null && task.offerCount === 0) {
     return {
       title: `Confirmed · ${title}`,
-      note: `You are offering ${formatMoney(task.customerOfferCents)}. Delivery people can accept your price or make another offer.`
+      note: `You are offering ${formatCurrencyAmount(task.customerOfferCents, task.paymentCurrency ?? "USD")}. Delivery people can accept your price or make another offer.`
     };
   }
   if (task.status === "OPEN_FOR_OFFERS" && task.offerCount > 0) {
@@ -67,6 +67,12 @@ export function BigieRequestsScreen({ navigation }: Props) {
     enabled: Boolean(session && enabled),
     queryFn: () => api.bigieListTasks(session!.token)
   });
+  const [payments, setPayments] = useState<Array<{ id: string; purpose: string; status: string; amountMinor: number; currency: string; refundedMinor: number }>>([]);
+
+  useEffect(() => {
+    if (!session) return;
+    void api.bigieCustomerPayments(session.token).then((result) => setPayments(result.payments)).catch(() => setPayments([]));
+  }, [session]);
 
   useEffect(() => {
     if (!ready) return;
@@ -97,6 +103,17 @@ export function BigieRequestsScreen({ navigation }: Props) {
       <View className="gap-4">
         <Text className="text-2xl font-black text-ink">My deliveries</Text>
         <Text className="text-sm leading-5 text-muted">Your delivery requests stay here. Drafts are only visible to you.</Text>
+        {payments.length ? (
+          <DutsCard className="gap-2 p-4">
+            <Text className="text-base font-black text-ink">Payment history</Text>
+            {payments.map((row) => (
+              <Text key={row.id} className="text-sm text-ink">
+                {row.purpose} · {formatCurrencyAmount(row.amountMinor, row.currency)} · {row.status}
+                {row.refundedMinor > 0 ? ` · Refunded ${formatCurrencyAmount(row.refundedMinor, row.currency)}` : ""}
+              </Text>
+            ))}
+          </DutsCard>
+        ) : null}
         {query.isLoading ? <ActivityIndicator color={DUTS.purple} /> : null}
         <ErrorMessage message={query.isError ? (query.error instanceof Error ? query.error.message : "Couldn't load requests.") : null} />
         {query.isError ? (

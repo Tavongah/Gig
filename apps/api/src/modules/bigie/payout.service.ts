@@ -184,6 +184,9 @@ export async function recordManualPayout(adminId: string, withdrawalId: string, 
 }
 
 export async function confirmManualPayout(adminId: string, withdrawalId: string, success: boolean, failureReason?: string) {
+  if (!manualPayoutsApproved()) {
+    throw new AppError("Manual withdrawals stay restricted until the settlement arrangement is approved.", 409, "PAYOUT_RESTRICTED");
+  }
   const row = await prisma.bigieWithdrawalRequest.findUnique({ where: { id: withdrawalId } });
   if (!row || (row.status !== "PROCESSING" && row.status !== "APPROVED")) {
     throw new AppError("This withdrawal cannot be confirmed.", 409, "INVALID_STATUS");

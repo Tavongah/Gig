@@ -10,6 +10,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
 import {
+  formatCurrencyAmount,
   quoteInternationalCustomerOffer,
   quoteInternationalProviderEarnings,
   quoteWithdrawal
@@ -76,6 +77,29 @@ async function main() {
   });
   assert.equal(reverse.customerCurrency, "USD");
   check("a USD offer can be shown to a South African provider in ZAR and reversed for the customer");
+  assert.equal(formatCurrencyAmount(10000, "USD"), "USD 100.00");
+  assert.equal(formatCurrencyAmount(quoted.providerEarningsMinor, "ZAR").startsWith("ZAR "), true);
+  assert.equal(formatCurrencyAmount(10000, "ZAR").startsWith("USD "), false);
+  const zarOffer = await finance.quoteInternationalOffer({
+    customerTotalMinor: 177500,
+    customerCurrency: "ZAR",
+    providerCurrency: "USD"
+  });
+  assert.equal(zarOffer.currency, "ZAR");
+  assert.equal(zarOffer.providerEarningsCurrency, "USD");
+  const zarReverse = await finance.quoteInternationalCounteroffer({
+    providerEarningsMinor: zarOffer.providerEarningsMinor,
+    providerCurrency: "USD",
+    customerCurrency: "ZAR"
+  });
+  assert.equal(zarReverse.customerCurrency, "ZAR");
+  check("ZAR customer offers convert to USD provider earnings and reverse without relabelling");
+  const { convertAmount } = await import("../src/modules/bigie/fx.service.js");
+  const zarToUsd = await convertAmount(177500, "ZAR", "USD");
+  const usdToZar = await convertAmount(10000, "USD", "ZAR");
+  assert.equal(zarToUsd.amountMinor === 177500, false);
+  assert.equal(usdToZar.amountMinor === 10000, false);
+  check("checkout conversion changes the amount when the payment currency changes");
 
   const customer = await prisma.user.create({
     data: { email: `launch-customer-${stamp}@example.com`, fullName: "Launch Customer", roles: ["CLIENT"], defaultRole: "CLIENT", accountStatus: "ACTIVE", country: "ZW" }
@@ -118,6 +142,57 @@ async function main() {
   });
   await assert.rejects(() => ops.assignVerifiedProvider(admin.id, task.id, other.id), (error: unknown) => error instanceof Error && "code" in error && error.code === "ALREADY_ASSIGNED");
   check("DUTS can queue, take, and assign an unmatched request without a duplicate assignment");
+
+  const partnerTask = await prisma.bigieTask.create({
+    data: {
+      customerId: customer.id,
+      idempotencyKey: `launch-partner-${stamp}`,
+      status: "OPEN_FOR_OFFERS",
+      locationCountry: "GB",
+      destinationCountry: "ZA",
+      deliveryScope: "INTERNATIONAL",
+      deliveryReach: "INTERNATIONAL",
+      customerOfferCents: 12000,
+      paymentCurrency: "GBP",
+      awaitingAvailability: true
+    }
+  });
+  await ops.ensureUnmatchedOpsCase(partnerTask.id);
+  await ops.takeOpsResponsibility(admin.id, partnerTask.id);
+  const partner = await ops.createFulfillmentPartner(admin.id, {
+    name: "Launch Partner",
+    countryCode: "GB",
+    confirmationMethod: "SIGNED_HANDOVER"
+  });
+  const partnerAssigned = await ops.assignLogisticsPartner(admin.id, partnerTask.id, partner.partner.id);
+  assert.equal(partnerAssigned.case.queue, "ASSIGNED");
+  await assert.rejects(() => ops.assignVerifiedProvider(admin.id, partnerTask.id, helper.id), (error: unknown) => error instanceof Error && "code" in error && error.code === "ALREADY_ASSIGNED");
+  await ops.proposeOpsPrice(admin.id, partnerTask.id, { customerTotalMinor: 13500, currency: "GBP" });
+  const waiting = await ops.customerOpsView(customer.id, partnerTask.id);
+  assert.equal(waiting.customerApproved, false);
+  await assert.rejects(
+    () =>
+      checkout.createInternationalCheckout(customer.id, partnerTask.id, "DELIVERY_FEE", {
+        checkout: { sessions: { retrieve: async () => ({ id: "x", status: "open", url: null }), create: async () => ({ id: "x", status: "open", url: "https://checkout.stripe.test/x" }) } },
+        refunds: { create: async () => ({ id: "re" }) }
+      }),
+    (error: unknown) =>
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "CUSTOMER_APPROVAL_REQUIRED" ||
+        error.code === "CHECKOUT_UNAVAILABLE" ||
+        error.code === "PAID_FULFILLMENT_NOT_READY" ||
+        error.code === "PAYMENT_NOT_READY" ||
+        error.code === "ARRANGEMENT_REQUIRED" ||
+        error.code === "AWAITING_AVAILABILITY")
+  );
+  await ops.approveOpsPrice(customer.id, partnerTask.id);
+  const approvedPrice = await ops.customerOpsView(customer.id, partnerTask.id);
+  assert.equal(approvedPrice.customerApproved, true);
+  await ops.startPartnerDelivery(admin.id, partnerTask.id);
+  const confirmed = await ops.recordPartnerConfirmation(admin.id, partnerTask.id, "HANDOVER-1");
+  assert.equal(confirmed.case.task.status, "AWAITING_CUSTOMER_CONFIRMATION");
+  check("an approved logistics partner can be assigned, priced, started, and confirmed without a duplicate assignment");
 
   const locked = await messaging.listDeliveryMessages(customer.id, task.id);
   assert.equal(locked.locked, true);
@@ -166,6 +241,10 @@ async function main() {
   );
   const listed = await payouts.listWithdrawalsForAdmin();
   assert.equal(listed.withdrawalsRestricted, true);
+  await assert.rejects(
+    () => payouts.confirmManualPayout(admin.id, "00000000-0000-4000-8000-000000000000", true),
+    (error: unknown) => error instanceof Error && "code" in error && error.code === "PAYOUT_RESTRICTED"
+  );
   check("manual payout methods store bank details without card secrets and withdrawals stay restricted");
 
   console.log(`international launch checks: ${passed.length}`);

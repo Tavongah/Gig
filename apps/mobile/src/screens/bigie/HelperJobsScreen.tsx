@@ -3,7 +3,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { bigieCategoryLabel, bigieTransportLabel, formatMoney, type BigieCategory, type BigieOtherKind, type BigieTransportMethod } from "@gigflow/shared";
+import { bigieCategoryLabel, bigieTransportLabel, formatCurrencyAmount, type BigieCategory, type BigieOtherKind, type BigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../../components/AppButton";
 import { DutsCard } from "../../components/DutsCard";
 import { EmptyState } from "../../components/EmptyState";
@@ -147,7 +147,7 @@ export function HelperJobsScreen({ navigation }: Props) {
                       <Text className="text-sm text-muted">{bigieTransportLabel(job.preferredMethod as BigieTransportMethod)}</Text>
                     ) : null}
                     {job.customerOfferCents != null ? (
-                      <Text className="text-base font-black text-ink">The customer is offering {formatMoney(job.customerOfferCents)}.</Text>
+                      <Text className="text-base font-black text-ink">The customer is offering {formatCurrencyAmount(job.customerOfferCents, job.paymentCurrency ?? job.currency ?? "USD")}.</Text>
                     ) : null}
                     {job.serviceability === "MANUAL" ? (
                       <Text className="text-sm text-muted">Confirm you can cover both places before you offer.</Text>

@@ -826,6 +826,7 @@ export {
   INTERNATIONAL_FX_CACHE_TTL_MS,
   STRIPE_PRESENTMENT_CURRENCIES,
   stripePresentmentSupported,
+  formatCurrencyAmount,
   convertMinorAmount,
   quoteInternationalCustomerOffer,
   quoteInternationalProviderEarnings,

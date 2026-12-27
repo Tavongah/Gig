@@ -40,7 +40,7 @@ function statusCopy(status: HelperStatus | null): { title: string; body: string 
   if (status === "APPROVED") {
     return {
       title: "You're approved to help",
-      body: "Open Helper Jobs to see open requests and send one price. You can keep shopping."
+      body: "You can post a trip and see open requests. You can keep shopping."
     };
   }
   if (status === "REJECTED") {

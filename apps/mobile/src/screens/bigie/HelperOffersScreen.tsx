@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { BIGIE_PILOT_PAYMENT_DISCLOSURE, formatMoney } from "@gigflow/shared";
+import { BIGIE_PILOT_PAYMENT_DISCLOSURE, formatCurrencyAmount } from "@gigflow/shared";
 import { DutsCard } from "../../components/DutsCard";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorMessage } from "../../components/ErrorMessage";
@@ -82,7 +82,7 @@ export function HelperOffersScreen({ navigation }: Props) {
           return (
             <Pressable key={offer.id} accessibilityRole="button" onPress={() => navigation.navigate("HelperJob", { taskId: offer.taskId })}>
               <DutsCard className="gap-2 p-4">
-                <Text className="text-lg font-black text-ink">{formatMoney(offer.amountCents)}</Text>
+                <Text className="text-lg font-black text-ink">{formatCurrencyAmount(offer.amountCents, offer.currency)}</Text>
                 <Text className="text-sm text-muted">{offerStatus(offer.status)}</Text>
                 {offer.task.description ? <Text className="text-base leading-6 text-ink">{offer.task.description}</Text> : null}
                 {where ? <Text className="text-sm leading-5 text-muted">{where}</Text> : null}

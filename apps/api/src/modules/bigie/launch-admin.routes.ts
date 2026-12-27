@@ -12,12 +12,16 @@ import {
   createFulfillmentPartner,
   getDeliveryOpsCase,
   listDeliveryOps,
+  listEligibleProviders,
   listFulfillmentPartners,
   openOpsDispute,
   proposeOpsPrice,
   recordOpsCosts,
+  recordPartnerConfirmation,
+  startPartnerDelivery,
   takeOpsResponsibility
 } from "./delivery-ops.service.js";
+import { listInternationalChargesForAdmin } from "./international-finance.service.js";
 import { listDeliveryMessages, sendDeliveryMessage } from "./delivery-messaging.service.js";
 import {
   adminPayoutMethod,
@@ -53,6 +57,14 @@ launchAdminRouter.get("/delivery-ops", async (req, res, next) => {
 launchAdminRouter.get("/delivery-ops/:taskId", async (req, res, next) => {
   try {
     res.json(await getDeliveryOpsCase(param(req.params.taskId)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+launchAdminRouter.get("/delivery-ops/:taskId/providers", async (req, res, next) => {
+  try {
+    res.json(await listEligibleProviders(param(req.params.taskId)));
   } catch (error) {
     next(error);
   }
@@ -202,6 +214,38 @@ launchAdminRouter.post(
     }
   }
 );
+
+launchAdminRouter.post(
+  "/delivery-ops/:taskId/start-partner",
+  validateBody(z.object({}).strict()),
+  async (req, res, next) => {
+    try {
+      res.json(await startPartnerDelivery(req.auth!.userId, param(req.params.taskId)));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+launchAdminRouter.post(
+  "/delivery-ops/:taskId/confirm-partner",
+  validateBody(z.object({ reference: z.string().trim().min(2).max(120) }).strict()),
+  async (req, res, next) => {
+    try {
+      res.json(await recordPartnerConfirmation(req.auth!.userId, param(req.params.taskId), req.body.reference));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+launchAdminRouter.get("/international-charges", async (_req, res, next) => {
+  try {
+    res.json(await listInternationalChargesForAdmin());
+  } catch (error) {
+    next(error);
+  }
+});
 
 launchAdminRouter.post(
   "/delivery-ops/:taskId/dispute",

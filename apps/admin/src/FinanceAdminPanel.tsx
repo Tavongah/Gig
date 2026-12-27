@@ -258,6 +258,29 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
     queryKey: ["admin-payout-readiness"],
     queryFn: () => apiRequest<{ providers: ProviderRow[]; transferCreated: boolean }>("/admin/payout-readiness")
   });
+  const internationalCharges = useQuery({
+    queryKey: ["admin-international-charges"],
+    queryFn: () =>
+      apiRequest<{
+        charges: Array<{
+          id: string;
+          purpose: string;
+          status: string;
+          originalAmountMinor: number;
+          originalCurrency: string;
+          convertedAmountMinor: number;
+          convertedCurrency: string;
+          fxRate: number;
+          commissionMinor: number | null;
+          platformFeeMinor: number | null;
+          providerEarningsMinor: number | null;
+          providerCurrency: string;
+          refundedMinor: number;
+          stripeFeeMinor: number | null;
+          snapshotLocked: boolean;
+        }>;
+      }>("/admin/bigie/international-charges")
+  });
   const createDraft = useMutation({
     mutationFn: () =>
       apiRequest("/admin/commission-policies", {
@@ -345,6 +368,17 @@ export function FinanceAdminPanel({ apiRequest }: { apiRequest: ApiRequest }) {
       </ul>
       <h3>Cash confirmations</h3>
       <CashLists apiRequest={apiRequest} />
+      <h3>International charges</h3>
+      <ul>
+        {(internationalCharges.data?.charges ?? []).map((row) => (
+          <li key={row.id}>
+            {row.purpose} · {row.status} · original {row.originalCurrency} {(row.originalAmountMinor / 100).toFixed(2)} · converted {row.convertedCurrency}{" "}
+            {(row.convertedAmountMinor / 100).toFixed(2)} · rate {row.fxRate} · commission {row.commissionMinor ?? "unavailable"} · platform fee{" "}
+            {row.platformFeeMinor ?? "unavailable"} · provider {row.providerCurrency} {row.providerEarningsMinor ?? "unavailable"} · refunded {row.refundedMinor} ·
+            Stripe fee {row.stripeFeeMinor ?? "unavailable"} · snapshot {row.snapshotLocked ? "locked" : "none"}
+          </li>
+        ))}
+      </ul>
       <h3>Payout readiness</h3>
       <p>Transfers created: {String(providers.data?.transferCreated ?? false)}</p>
       <ul>

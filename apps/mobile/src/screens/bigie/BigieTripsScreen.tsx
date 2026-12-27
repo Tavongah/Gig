@@ -52,6 +52,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
   const [viaCity, setViaCity] = useState("");
   const [weightKg, setWeightKg] = useState("2");
   const [price, setPrice] = useState("5");
+  const [currency, setCurrency] = useState("USD");
   const [description, setDescription] = useState("");
   const [collectionConditions, setCollectionConditions] = useState("");
   const [pricingModel, setPricingModel] = useState<"PER_KG" | "PER_PARCEL">("PER_KG");
@@ -131,7 +132,7 @@ export function BigieTripsScreen({ navigation, route }: Props) {
         acceptedCategories: ["PACKAGE"],
         pricingModel,
         askingPriceCents: cents,
-        currency: "USD",
+        currency: international ? currency : "USD",
         stops,
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(collectionConditions.trim() ? { collectionConditions: collectionConditions.trim() } : {})
@@ -234,7 +235,16 @@ export function BigieTripsScreen({ navigation, route }: Props) {
               <TextInput value={viaCountry} onChangeText={setViaCountry} accessibilityLabel="Intermediate country" autoCapitalize="characters" placeholder="Intermediate country, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={viaCity} onChangeText={setViaCity} accessibilityLabel="Intermediate city" placeholder="Intermediate city, optional" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={weightKg} onChangeText={setWeightKg} accessibilityLabel="Parcel weight kilograms" keyboardType="decimal-pad" placeholder="Weight in kilograms" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
-              <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder="Asking price in USD" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+              {international ? (
+                <View className="flex-row gap-2">
+                  {["USD", "ZAR", "GBP"].map((code) => (
+                    <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Price in ${code}`} onPress={() => setCurrency(code)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: currency === code ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                      <Text className="text-sm font-bold" style={{ color: currency === code ? "#FFFFFF" : DUTS.ink }}>{code}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              <TextInput value={price} onChangeText={setPrice} accessibilityLabel="Asking price" keyboardType="decimal-pad" placeholder={`Asking price in ${international ? currency : "USD"}`} className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={description} onChangeText={setDescription} accessibilityLabel="Trip description" placeholder="What you can carry or collect" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <TextInput value={collectionConditions} onChangeText={setCollectionConditions} accessibilityLabel="Collection conditions" placeholder="Collection conditions" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
               <Text className="text-sm font-bold text-ink">How are you travelling?</Text>

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { quoteDutsManagedPrice } from "./international-finance.service.js";
+import { capacityMismatch, remainingCapacity, reservedGrams, routeMismatch } from "./route-match.js";
 
 const QUEUES = [
   "UNMATCHED",
@@ -104,7 +105,9 @@ export async function listDeliveryOps(queue?: string) {
           confirmedPriceCents: true,
           deliveryScope: true,
           awaitingAvailability: true,
-          publishedTripId: true
+          publishedTripId: true,
+          paymentCurrency: true,
+          earningsCurrency: true
         }
       }
     }
@@ -136,6 +139,72 @@ export async function takeOpsResponsibility(adminId: string, taskId: string) {
   return { case: updated };
 }
 
+async function assertProviderCapacity(task: {
+  id: string;
+  publishedTripId: string | null;
+  deliveryScope: string | null;
+  locationCountry: string | null;
+  destinationCountry: string | null;
+  locationCity: string | null;
+  destinationCity: string | null;
+  parcelQuantity: number | null;
+  weightBand: string | null;
+  parcelSize: string | null;
+  itemCategory: string | null;
+  preferredMethod: string | null;
+  timingMode: string | null;
+  scheduledStart: Date | null;
+  scheduledEnd: Date | null;
+  preferredTime: string | null;
+}, helperId: string) {
+  const trips = await prisma.bigiePublishedTrip.findMany({
+    where: {
+      travellerId: helperId,
+      status: "PUBLISHED",
+      ...(task.publishedTripId ? { id: task.publishedTripId } : {})
+    },
+    include: { stops: true, bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
+  });
+  if (task.deliveryScope !== "INTERNATIONAL" && !task.publishedTripId) return;
+  if (!trips.length) {
+    if (task.publishedTripId) throw new AppError("This trip does not have enough capacity left.", 409, "CAPACITY_FULL");
+    return;
+  }
+  const quantity = task.parcelQuantity ?? 1;
+  const grams = reservedGrams(task.weightBand, quantity);
+  const fitting = trips.filter((trip) => routeMismatch(trip, task, [trip.transportMethod]) == null);
+  if (!fitting.length) throw new AppError("This request is not on that journey.", 409, "ROUTE_MISMATCH");
+  const open = fitting.find((trip) => {
+    const full = grams == null ? "PARCEL_NOT_ELIGIBLE" : capacityMismatch(remainingCapacity(trip, trip.bookings), grams, quantity);
+    return !full;
+  });
+  if (!open) throw new AppError("This trip does not have enough capacity left.", 409, "CAPACITY_FULL");
+}
+
+export async function listEligibleProviders(taskId: string) {
+  const task = await prisma.bigieTask.findUnique({ where: { id: taskId } });
+  if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  const helpers = await prisma.helperProfile.findMany({
+    where: { status: "APPROVED", identityVerifiedAt: { not: null } },
+    take: 100,
+    include: { user: { select: { id: true, fullName: true, country: true } } }
+  });
+  const providers = [];
+  for (const helper of helpers) {
+    try {
+      await assertProviderCapacity(task, helper.userId);
+      providers.push({
+        id: helper.userId,
+        name: helper.user.fullName,
+        country: helper.user.country
+      });
+    } catch {
+      continue;
+    }
+  }
+  return { providers };
+}
+
 export async function assignVerifiedProvider(adminId: string, taskId: string, helperId: string) {
   const helper = await prisma.helperProfile.findUnique({
     where: { userId: helperId },
@@ -144,6 +213,9 @@ export async function assignVerifiedProvider(adminId: string, taskId: string, he
   if (!helper || helper.status !== "APPROVED" || !helper.identityVerifiedAt) {
     throw new AppError("Assign an eligible verified delivery provider.", 409, "PROVIDER_NOT_VERIFIED");
   }
+  const preview = await prisma.bigieTask.findUnique({ where: { id: taskId } });
+  if (!preview) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  await assertProviderCapacity(preview, helperId);
   const result = await prisma.$transaction(async (tx) => {
     const task = await tx.bigieTask.findUnique({ where: { id: taskId } });
     if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -190,6 +262,20 @@ export async function createFulfillmentPartner(adminId: string, input: { name: s
 export async function assignLogisticsPartner(adminId: string, taskId: string, partnerId: string) {
   const partner = await prisma.bigieFulfillmentPartner.findUnique({ where: { id: partnerId } });
   if (!partner?.approved) throw new AppError("Use an approved logistics partner.", 409, "PARTNER_NOT_APPROVED");
+  const preview = await prisma.bigieTask.findUnique({ where: { id: taskId } });
+  if (!preview) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  if (preview.publishedTripId) {
+    const trip = await prisma.bigiePublishedTrip.findUnique({
+      where: { id: preview.publishedTripId },
+      include: { bookings: { select: { status: true, reservedWeightGrams: true, reservedParcels: true } } }
+    });
+    if (trip) {
+      const quantity = preview.parcelQuantity ?? 1;
+      const grams = reservedGrams(preview.weightBand, quantity);
+      const full = grams == null ? "PARCEL_NOT_ELIGIBLE" : capacityMismatch(remainingCapacity(trip, trip.bookings), grams, quantity);
+      if (full) throw new AppError("This trip does not have enough capacity left.", 409, full);
+    }
+  }
   const result = await prisma.$transaction(async (tx) => {
     const task = await tx.bigieTask.findUnique({ where: { id: taskId } });
     if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -319,6 +405,47 @@ export async function openOpsDispute(adminId: string, taskId: string, note: stri
     data: { completionDisagreementAt: new Date(), completionDisagreementNote: note.trim().slice(0, 500) || "Dispute opened by DUTS." }
   });
   await audit(opsCase.id, adminId, "DISPUTE", { note });
+  return getDeliveryOpsCase(taskId);
+}
+
+export async function recordPartnerConfirmation(adminId: string, taskId: string, reference: string) {
+  const confirmation = reference.trim().slice(0, 120);
+  if (!confirmation) throw new AppError("Add the partner delivery confirmation reference.", 422, "VALIDATION_ERROR");
+  const opsCase = await prisma.bigieDeliveryOpsCase.findUnique({ where: { taskId } });
+  if (!opsCase?.partnerId) throw new AppError("Assign an approved logistics partner before recording confirmation.", 409, "PARTNER_REQUIRED");
+  const task = await prisma.bigieTask.findUnique({ where: { id: taskId } });
+  if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  if (task.status === "CANCELLED" || task.status === "COMPLETED") {
+    throw new AppError("This request cannot take a delivery confirmation.", 409, "INVALID_STATUS_TRANSITION");
+  }
+  await prisma.bigieTask.update({
+    where: { id: taskId },
+    data: {
+      deliveryConfirmedAt: new Date(),
+      helperFinishedAt: task.helperFinishedAt ?? new Date(),
+      status: task.status === "IN_PROGRESS" || task.status === "OFFER_ACCEPTED" ? "AWAITING_CUSTOMER_CONFIRMATION" : task.status
+    }
+  });
+  await addOpsNote(adminId, taskId, `Partner delivery confirmation: ${confirmation}`, true);
+  await audit(opsCase.id, adminId, "PARTNER_CONFIRMATION", { reference: confirmation });
+  await syncOpsQueueForTask(taskId);
+  return getDeliveryOpsCase(taskId);
+}
+
+export async function startPartnerDelivery(adminId: string, taskId: string) {
+  const opsCase = await prisma.bigieDeliveryOpsCase.findUnique({ where: { taskId } });
+  if (!opsCase?.partnerId) throw new AppError("Assign an approved logistics partner before starting delivery.", 409, "PARTNER_REQUIRED");
+  const task = await prisma.bigieTask.findUnique({ where: { id: taskId } });
+  if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  if (task.status === "CANCELLED" || task.status === "COMPLETED") {
+    throw new AppError("This request cannot be started.", 409, "INVALID_STATUS_TRANSITION");
+  }
+  await prisma.bigieTask.update({
+    where: { id: taskId },
+    data: { status: "IN_PROGRESS", startedAt: task.startedAt ?? new Date() }
+  });
+  await audit(opsCase.id, adminId, "PARTNER_START");
+  await syncOpsQueueForTask(taskId);
   return getDeliveryOpsCase(taskId);
 }
 

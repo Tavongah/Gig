@@ -12,7 +12,7 @@ import {
   BIGIE_SUPPORT_NO_REFUND_COPY,
   BIGIE_SUPPORT_REVIEW_COPY,
   bigieHasOpenCancelAfterStart,
-  formatMoney
+  formatCurrencyAmount
 } from "@gigflow/shared";
 import type { BigieTaskDto } from "../../lib/api";
 import { AppButton } from "../AppButton";
@@ -61,7 +61,7 @@ export function BigieProgressCard({
   return (
     <DutsCard className="mb-3 gap-3 p-4">
       {task.confirmedPriceCents != null ? (
-        <Text className="text-base font-black text-ink">Agreed price {formatMoney(task.confirmedPriceCents)}</Text>
+        <Text className="text-base font-black text-ink">Agreed price {formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? "USD")}</Text>
       ) : null}
       {task.confirmedPriceCents != null || awaiting || completed ? (
         <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>

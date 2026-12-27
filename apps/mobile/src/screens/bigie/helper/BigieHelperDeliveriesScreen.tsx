@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { bigieCategoryLabel, formatMoney, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
+import { bigieCategoryLabel, formatCurrencyAmount, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
 import { ErrorMessage } from "../../../components/ErrorMessage";
@@ -104,7 +104,7 @@ export function BigieHelperDeliveriesScreen() {
                 <Text className="text-sm font-bold text-muted">{label}</Text>
                 <Text className="text-lg font-black text-ink">{task.publicDescription?.trim() || task.description?.trim() || label}</Text>
                 {task.confirmedPriceCents != null ? (
-                  <Text className="text-base font-black text-ink">{formatMoney(task.confirmedPriceCents)}</Text>
+                  <Text className="text-base font-black text-ink">{formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? task.currency ?? "USD")}</Text>
                 ) : null}
               </DutsCard>
             </Pressable>

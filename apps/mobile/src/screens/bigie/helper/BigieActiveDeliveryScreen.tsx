@@ -8,7 +8,7 @@ import {
   BIGIE_CANCEL_PROGRESS_POLICY_COPY,
   BIGIE_HELPER_SUSPENDED_READONLY_COPY,
   bigieCategoryLabel,
-  formatMoney,
+  formatCurrencyAmount,
   type BigieCategory,
   type BigieOtherKind
 } from "@gigflow/shared";
@@ -188,7 +188,7 @@ export function BigieActiveDeliveryScreen({ route }: Props) {
           {task.confirmedPriceCents != null ? (
             <View className="gap-1">
               <Text className="text-sm font-bold text-muted">Agreed delivery fee</Text>
-              <Text className="text-2xl font-black text-ink">{formatMoney(task.confirmedPriceCents)}</Text>
+              <Text className="text-2xl font-black text-ink">{formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? task.currency ?? "USD")}</Text>
               <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>
             </View>
           ) : null}
@@ -288,7 +288,7 @@ export function BigieActiveDeliveryScreen({ route }: Props) {
             </Text>
             <Text className="text-sm leading-5 text-muted">The cash is paid to you. DUTS does not receive it. This does not replace the delivery code.</Text>
             {cashView?.applicableCommissionMinor != null ? (
-              <Text className="text-sm leading-5 text-muted">Commission on this delivery {formatMoney(cashView.applicableCommissionMinor)}.</Text>
+              <Text className="text-sm leading-5 text-muted">Commission on this delivery {formatCurrencyAmount(cashView.applicableCommissionMinor, "USD")}.</Text>
             ) : null}
             {cashView?.receivedByDuts === false ? <Text className="text-sm text-muted">Received by DUTS $0.00</Text> : null}
             <ErrorMessage message={cashError ?? (cash.error instanceof Error ? cash.error.message : null)} />

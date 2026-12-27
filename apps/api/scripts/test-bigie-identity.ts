@@ -247,9 +247,14 @@ async function main() {
 
     const strangerDoc = await fetch(`http://127.0.0.1:${port}/v1/bigie/helpers/identity-documents/${frontId}/content`, { headers: strangerHeader });
     assert.equal(strangerDoc.status, 404);
+    const publicDoc = await fetch(`http://127.0.0.1:${port}/v1/bigie/helpers/identity-documents/${frontId}/content`);
+    assert.equal(publicDoc.status, 401);
     const ownerDoc = await fetch(`http://127.0.0.1:${port}/v1/bigie/helpers/identity-documents/${frontId}/content`, { headers: applicantHeader });
     assert.equal(ownerDoc.status, 200);
     assert.equal(ownerDoc.headers.get("cache-control"), "private, no-store");
+    const adminDoc = await fetch(`http://127.0.0.1:${port}/v1/admin/bigie/helpers/${profileId}/identity-documents/${frontId}/content`, { headers: adminHeader });
+    assert.equal(adminDoc.status, 200);
+    assert.equal(adminDoc.headers.get("cache-control"), "private, no-store");
     check("private identity documents stay unavailable to other users");
 
     const approved = await call(`/v1/admin/bigie/helpers/${profileId}/approve`, { method: "POST", headers: adminHeader, body: "{}" });

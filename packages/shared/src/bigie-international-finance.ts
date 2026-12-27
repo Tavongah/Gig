@@ -30,6 +30,19 @@ export function stripePresentmentSupported(currency: string): boolean {
   return (STRIPE_PRESENTMENT_CURRENCIES as readonly string[]).includes(currency.trim().toUpperCase());
 }
 
+/** Display a minor-unit amount with its actual currency code. Never relabel without conversion. */
+export function formatCurrencyAmount(amountMinor: number, currency = "USD"): string {
+  const code = currency.trim().toUpperCase() || "USD";
+  const exponent = currencyMinorExponent(code) ?? 2;
+  const negative = amountMinor < 0;
+  const absolute = Math.abs(amountMinor);
+  const scale = 10 ** exponent;
+  const whole = Math.trunc(absolute / scale);
+  const fraction = absolute % scale;
+  const fractionText = exponent === 0 ? "" : `.${String(fraction).padStart(exponent, "0")}`;
+  return `${negative ? "-" : ""}${code} ${whole}${fractionText}`;
+}
+
 export function convertMinorAmount(input: {
   amountMinor: number;
   fromCurrency: string;

@@ -87,6 +87,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [declaredValue, setDeclaredValue] = useState("");
   const [customs, setCustoms] = useState(false);
   const [feeCents, setFeeCents] = useState<number | null>(null);
+  const [paymentCurrency, setPaymentCurrency] = useState("USD");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string; awaiting: boolean } | null>(null);
@@ -240,7 +241,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
     }
     const estimatedProductAmountMinor = buyOpen && kind === "BUY_AND_DELIVER" ? parseBigieUsdToCents(productBudget) : null;
     if (buyOpen && kind === "BUY_AND_DELIVER" && (estimatedProductAmountMinor == null || estimatedProductAmountMinor < 1)) {
-      setError("Enter the estimated purchase budget in US dollars.");
+      setError(`Enter the estimated purchase budget in ${international ? paymentCurrency : "USD"}.`);
       return;
     }
     const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
@@ -276,6 +277,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         weightBand,
         itemCategory: "OTHER",
         customerOfferCents: feeCents,
+        paymentCurrency: international ? paymentCurrency : "USD",
         pickupArrangement: international ? "MEETING_POINT" : pickup.kind,
         deliveryArrangement: international ? "MEETING_POINT" : drop.kind,
         ...(international ? { declaredValueCents, crossBorderAcknowledged: true } : {}),
@@ -304,7 +306,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           shopName: null,
           referenceNote: note.trim() || null,
           estimatedProductAmountMinor,
-          currency: "USD"
+          currency: international ? paymentCurrency : "USD"
         });
       }
       setDone({
@@ -499,7 +501,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
               <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />
 
               {kind === "BUY_AND_DELIVER" && buyOpen ? (
-                <Field label="Estimated purchase budget" value={productBudget} onChangeText={setProductBudget} placeholder="USD amount" />
+                <Field label={`Estimated purchase budget in ${international ? paymentCurrency : "USD"}`} value={productBudget} onChangeText={setProductBudget} placeholder={`${international ? paymentCurrency : "USD"} amount`} />
               ) : null}
 
               <Text className="text-base font-bold text-ink">Package size</Text>
@@ -556,7 +558,24 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
               {international ? (
                 <>
-                  <Field label="Declared value in USD" value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
+                  <View className="flex-row gap-2">
+                    {["USD", "ZAR", "GBP"].map((code) => (
+                      <Pressable
+                        key={code}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Price in ${code}`}
+                        onPress={() => {
+                          setPaymentCurrency(code);
+                          setFeeCents(null);
+                        }}
+                        className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border"
+                        style={{ backgroundColor: paymentCurrency === code ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}
+                      >
+                        <Text className="text-sm font-bold" style={{ color: paymentCurrency === code ? "#FFFFFF" : DUTS.ink }}>{code}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Field label={`Declared value in ${paymentCurrency}`} value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
                   <Pressable accessibilityRole="button" onPress={() => setCustoms((current) => !current)} className="min-h-[44px] justify-center">
                     <Text className="text-base text-ink">
                       {customs
@@ -567,7 +586,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                 </>
               ) : null}
 
-              <DeliveryFeeCard guidance={guidance} disabled={busy} amountCents={feeCents} onChange={setFeeCents} />
+              <DeliveryFeeCard guidance={guidance} disabled={busy} amountCents={feeCents} currency={international ? paymentCurrency : "USD"} onChange={setFeeCents} />
             </>
           )}
 

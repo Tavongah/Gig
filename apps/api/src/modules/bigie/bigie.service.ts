@@ -18,7 +18,8 @@ import {
   type BigiePatchInput,
   type BigiePlaceInput,
   normalizeCountryCode,
-  classifyDeliveryReach
+  classifyDeliveryReach,
+  stripePresentmentSupported
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { configuredMinDeliveryFeeCents } from "./min-delivery-fee.js";
@@ -447,7 +448,19 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
         data.publishedTripId = null;
       }
     }
-    if (patch.paymentCurrency !== undefined) data.paymentCurrency = patch.paymentCurrency.trim().toUpperCase();
+    if (patch.paymentCurrency !== undefined) {
+      const paymentCurrency = patch.paymentCurrency.trim().toUpperCase();
+      if (!stripePresentmentSupported(paymentCurrency)) {
+        throw new AppError("That payment currency is not available.", 422, "CURRENCY_UNAVAILABLE");
+      }
+      const origin = (patch.location?.country ?? task.locationCountry ?? "").trim().toUpperCase();
+      const destination = (patch.destination?.country ?? task.destinationCountry ?? "").trim().toUpperCase();
+      const international = Boolean(origin && destination && origin !== destination);
+      if (!international && paymentCurrency !== "USD") {
+        throw new AppError("Local deliveries stay in USD.", 422, "UNSUPPORTED_CURRENCY");
+      }
+      data.paymentCurrency = paymentCurrency;
+    }
 
     if (Object.keys(data).length > 0) {
       await tx.bigieTask.update({ where: { id: task.id }, data });

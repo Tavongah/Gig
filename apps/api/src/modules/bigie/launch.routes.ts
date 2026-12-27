@@ -126,6 +126,29 @@ launchRouter.post(
   }
 );
 
+launchRouter.get("/payments", ...requireCustomer, async (req, res, next) => {
+  try {
+    const charges = await (await import("../../config/prisma.js")).prisma.bigieCardCharge.findMany({
+      where: { customerId: req.auth!.userId },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    });
+    res.json({
+      payments: charges.map((charge) => ({
+        id: charge.id,
+        taskId: charge.taskId,
+        purpose: charge.purpose,
+        status: charge.status,
+        amountMinor: charge.amountMinor,
+        currency: charge.currency.toUpperCase(),
+        refundedMinor: charge.refundedMinor
+      }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 launchRouter.get("/earnings/summary", ...requireCustomer, async (req, res, next) => {
   try {
     res.json(await listProviderEarnings(req.auth!.userId));

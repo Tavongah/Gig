@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { BIGIE_PILOT_PAYMENT_DISCLOSURE, BIGIE_VERIFIED_LABEL, bigieTransportLabel, formatMoney, isBigieTransportMethod } from "@gigflow/shared";
+import { BIGIE_PILOT_PAYMENT_DISCLOSURE, BIGIE_VERIFIED_LABEL, bigieTransportLabel, formatCurrencyAmount, isBigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../AppButton";
 import { DutsCard } from "../DutsCard";
 
@@ -12,6 +12,7 @@ export function BigieOfferCard({
   transportMethod,
   pricePosition,
   pricing,
+  currency,
   onAccept
 }: {
   helperName: string;
@@ -21,11 +22,14 @@ export function BigieOfferCard({
   submittedAt: string;
   transportMethod?: string | null;
   pricePosition?: "MATCH" | "ABOVE" | "BELOW" | null;
+  currency?: string | null;
   pricing?: {
     available: boolean;
     commissionMinor?: number;
     earningsMinor?: number;
     customerTotalMinor?: number;
+    platformFeeMinor?: number;
+    currency?: string;
     payoutAvailable: boolean;
     estimate: boolean;
   } | null;
@@ -33,7 +37,8 @@ export function BigieOfferCard({
 }) {
   const when = new Date(submittedAt);
   const submitted = Number.isNaN(when.getTime()) ? "" : when.toLocaleString();
-  const price = formatMoney(amountCents);
+  const code = (currency ?? pricing?.currency ?? "USD").toUpperCase();
+  const price = formatCurrencyAmount(amountCents, code);
   const method = isBigieTransportMethod(transportMethod) ? bigieTransportLabel(transportMethod) : null;
   const comparison =
     pricePosition === "MATCH" ? "Matches your price" : pricePosition === "ABOVE" ? "Above your price" : pricePosition === "BELOW" ? "Below your price" : null;
@@ -46,13 +51,14 @@ export function BigieOfferCard({
       {helperVerified ? <Text className="text-sm text-ink">{BIGIE_VERIFIED_LABEL}. DUTS reviewed the required identity information.</Text> : null}
       {method ? <Text className="text-sm text-ink">{method}</Text> : null}
       {comparison ? <Text className="text-sm text-ink">{comparison}</Text> : null}
-      <Text className="text-sm text-ink">Customer total {pricing?.customerTotalMinor != null ? formatMoney(pricing.customerTotalMinor) : price}</Text>
+      <Text className="text-sm text-ink">Customer total {pricing?.customerTotalMinor != null ? formatCurrencyAmount(pricing.customerTotalMinor, code) : price}</Text>
       <Text className="text-sm text-muted">
-        {pricing?.available && pricing.commissionMinor != null && pricing.earningsMinor != null
-          ? `Estimated commission ${formatMoney(pricing.commissionMinor)}. Estimated earnings ${formatMoney(pricing.earningsMinor)}. This is not money available to withdraw.`
-          : "Commission quote unavailable. No earnings amount is shown."}
+        {pricing?.available && pricing.platformFeeMinor != null
+          ? `Applicable fees ${formatCurrencyAmount(pricing.platformFeeMinor, code)}.`
+          : pricing?.available && pricing.commissionMinor != null
+            ? `Applicable fees ${formatCurrencyAmount(pricing.commissionMinor, code)}.`
+            : "Fee quote unavailable."}
       </Text>
-      <Text className="text-sm text-muted">Payout {pricing?.payoutAvailable ? "ready" : "unavailable"}.</Text>
       <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
       <Text className="text-sm text-muted">{statusLabel(status)}</Text>
       {submitted ? <Text className="text-sm text-muted">Submitted {submitted}</Text> : null}

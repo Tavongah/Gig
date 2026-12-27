@@ -46,6 +46,7 @@ import { authorizationRouter, purchaseRouter } from "./purchase.routes.js";
 import { readinessRouter } from "./readiness.routes.js";
 import { financeRouter } from "./finance.routes.js";
 import { quoteOffers } from "./finance.service.js";
+import { quoteInternationalOffers } from "./international-finance.service.js";
 import { confirmBigieCash, declareCustomerCash, disputeCash, readCashForActor } from "./cash-delivery.service.js";
 import { tripRouter } from "./trip.routes.js";
 import { launchRouter } from "./launch.routes.js";
@@ -151,9 +152,14 @@ bigieRouter.get("/tasks/:id", ...requireCustomer, async (req, res, next) => {
   try {
     const task = await getOwnBigieTask(req.auth!.userId, String(req.params.id));
     const offers = task.offers ?? [];
-    let quotes: Awaited<ReturnType<typeof quoteOffers>> = [];
+    let quotes: Array<{ offerId: string } & Record<string, unknown>> = [];
     try {
-      if (offers.length) quotes = await quoteOffers(offers, task.location?.country ?? null);
+      if (offers.length) {
+        quotes =
+          task.deliveryScope === "INTERNATIONAL"
+            ? await quoteInternationalOffers(offers, task.paymentCurrency ?? "USD", task.earningsCurrency ?? task.paymentCurrency ?? "USD")
+            : await quoteOffers(offers, task.location?.country ?? null);
+      }
     } catch {
       quotes = [];
     }

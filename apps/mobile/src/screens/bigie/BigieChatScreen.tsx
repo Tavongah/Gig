@@ -16,6 +16,7 @@ import {
   bigiePrompt,
   classifyDeliveryReach,
   createBigieConversation,
+  formatCurrencyAmount,
   formatMoney,
   type PriceGuidance,
   type BigieConversation,
@@ -91,7 +92,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [ecoCashPhone, setEcoCashPhone] = useState("");
   const [ecoCashStatus, setEcoCashStatus] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<BigieCustomerOfferDto | null>(null);
-  const [opsView, setOpsView] = useState<{ message: string | null; proposedCustomerTotalMinor: number | null; customerApproved: boolean } | null>(null);
+  const [opsView, setOpsView] = useState<{ message: string | null; proposedCustomerTotalMinor: number | null; proposedCurrency?: string | null; customerApproved: boolean } | null>(null);
   const [paymentCurrency, setPaymentCurrency] = useState("USD");
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const lifecycleRef = useRef<null | (() => Promise<void>)>(null);
@@ -463,7 +464,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
         accepting.amountCents,
         accepting.revision,
         accepting.transportMethod,
-        true
+        true,
+        accepting.currency
       );
       const fresh = await api.bigieGetTask(session.token, saved.task.id);
       setTaskView(fresh.task);
@@ -663,7 +665,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
             </Text>
             {taskView.internationalPayment?.deliveryFee.payable && taskView.internationalPayment.deliveryFee.amountMinor != null ? (
               <AppButton
-                label={`Pay delivery fee ${formatMoney(taskView.internationalPayment.deliveryFee.amountMinor)}`}
+                label={`Pay delivery fee ${formatCurrencyAmount(taskView.internationalPayment.deliveryFee.amountMinor, taskView.internationalPayment.deliveryFee.currency)}`}
                 onPress={() => void payInternational("DELIVERY_FEE")}
                 loading={busy}
                 disabled={busy}
@@ -671,7 +673,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
             ) : null}
             {taskView.internationalPayment?.productBudget?.payable && taskView.internationalPayment.productBudget.amountMinor != null ? (
               <AppButton
-                label={`Pay product budget ${formatMoney(taskView.internationalPayment.productBudget.amountMinor)}`}
+                label={`Pay product budget ${formatCurrencyAmount(taskView.internationalPayment.productBudget.amountMinor, taskView.internationalPayment.productBudget.currency)}`}
                 onPress={() => void payInternational("PRODUCT_BUDGET")}
                 loading={busy}
                 disabled={busy}
@@ -793,7 +795,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {opsView?.message ? <BigieBubble speaker="SCRIPT" body={opsView.message} /> : null}
         {opsView?.proposedCustomerTotalMinor && !opsView.customerApproved ? (
           <DutsCard className="mb-3 gap-3 p-4">
-            <Text className="text-base font-black text-ink">DUTS proposed {(opsView.proposedCustomerTotalMinor / 100).toFixed(2)}</Text>
+            <Text className="text-base font-black text-ink">DUTS proposed {formatCurrencyAmount(opsView.proposedCustomerTotalMinor, opsView.proposedCurrency ?? taskView?.paymentCurrency ?? "USD")}</Text>
             <Text className="text-sm leading-5 text-muted">Payment stays closed until you approve this final price.</Text>
             <AppButton
               label="Approve price"
@@ -804,7 +806,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
             />
           </DutsCard>
         ) : null}
-        {taskView?.deliveryScope === "INTERNATIONAL" ? (
+        {taskView?.deliveryScope === "INTERNATIONAL" && taskView.internationalPayment?.electronicPaymentsAvailable ? (
           <View className="mb-3 flex-row gap-2">
             {["USD", "ZAR"].map((code) => (
               <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Pay in ${code}`} onPress={() => setPaymentCurrency(code)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: paymentCurrency === code ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
@@ -812,6 +814,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
               </Pressable>
             ))}
           </View>
+        ) : null}
+        {taskView?.deliveryScope === "INTERNATIONAL" && taskView.customerOfferCents != null && !taskView.internationalPayment?.electronicPaymentsAvailable ? (
+          <Text className="mb-3 text-sm leading-5 text-muted">
+            Indicative price {formatCurrencyAmount(taskView.customerOfferCents, taskView.paymentCurrency ?? "USD")}. Paid checkout stays closed until this route is ready.
+          </Text>
         ) : null}
         {taskView?.legacyPricingMessage ? <BigieBubble speaker="SCRIPT" body={taskView.legacyPricingMessage} /> : null}
         {taskView?.offers?.map((offer) => (
@@ -825,6 +832,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
               transportMethod={offer.transportMethod}
               pricePosition={offer.pricePosition}
               pricing={offer.pricing}
+              currency={offer.currency}
               onAccept={offer.status === "PROPOSED" && taskView.status === "OPEN_FOR_OFFERS" ? () => setAccepting(offer) : undefined}
             />
           </View>
@@ -832,7 +840,7 @@ export function BigieChatScreen({ navigation, route }: Props) {
         {accepting ? (
           <DutsCard className="mb-3 gap-3 p-4">
             <Text className="text-base font-black text-ink">
-              Accept {accepting.helperName} for {formatMoney(accepting.amountCents)} and the collection and delivery arrangements?
+              Accept {accepting.helperName} for {formatCurrencyAmount(accepting.amountCents, accepting.currency)} and the collection and delivery arrangements?
             </Text>
             <Text className="text-sm leading-5 text-ink">
               Pickup: {taskView?.pickupArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}. Delivery: {taskView?.deliveryArrangement === "MEETING_POINT" ? "Meeting point" : "Home or business"}.

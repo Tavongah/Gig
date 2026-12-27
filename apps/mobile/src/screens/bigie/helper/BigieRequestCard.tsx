@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import { bigieCategoryLabel, bigieTransportLabel, formatMoney, isBigieTransportMethod, type BigieCategory, type BigieOtherKind, type BigieTransportMethod } from "@gigflow/shared";
+import { bigieCategoryLabel, bigieTransportLabel, formatCurrencyAmount, isBigieTransportMethod, type BigieCategory, type BigieOtherKind, type BigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
 import { ErrorMessage } from "../../../components/ErrorMessage";
@@ -126,7 +126,7 @@ export function BigieRequestCard({
         arrangementsAccepted: true,
         ...(job.deliveryScope === "INTERNATIONAL" ? { carrierAcknowledged: true as const } : {})
       });
-      setSent(result.created ? `Offer sent for ${formatMoney(result.offer.amountCents)}.` : `Your offer is ${formatMoney(result.offer.amountCents)}.`);
+      setSent(result.created ? `Offer sent for ${formatCurrencyAmount(result.offer.amountCents, result.offer.currency)}.` : `Your offer is ${formatCurrencyAmount(result.offer.amountCents, result.offer.currency)}.`);
       setCounter(false);
       await queryClient.invalidateQueries({ queryKey: ["bigie-helper-shell-jobs", userId] });
       await queryClient.invalidateQueries({ queryKey: ["bigie-helper-job", job.id] });
@@ -230,13 +230,13 @@ export function BigieRequestCard({
       {fee != null ? (
         <View className="gap-1">
           <Text className="text-sm font-bold text-muted">Service fee</Text>
-          <Text className="text-2xl font-black text-ink">{formatMoney(fee)}</Text>
+          <Text className="text-2xl font-black text-ink">{formatCurrencyAmount(fee, job.paymentCurrency ?? job.currency ?? "USD")}</Text>
           <Text className="text-sm text-muted">Cash</Text>
         </View>
       ) : null}
 
       {job.myOffer?.status === "PROPOSED" ? (
-        <Text className="text-base leading-6 text-ink">Your offer is {formatMoney(job.myOffer.amountCents)}. The customer still chooses.</Text>
+        <Text className="text-base leading-6 text-ink">Your offer is {formatCurrencyAmount(job.myOffer.amountCents, job.myOffer.currency)}. The customer still chooses.</Text>
       ) : null}
       {job.myOffer?.status === "REJECTED" ? <Text className="text-base leading-6 text-ink">Your offer was not accepted.</Text> : null}
       {job.myOffer?.status === "WITHDRAWN" ? <Text className="text-base leading-6 text-ink">Your offer was withdrawn.</Text> : null}
@@ -308,7 +308,7 @@ export function BigieRequestCard({
             </Pressable>
           ) : null}
 
-          <AppButton label={fee != null ? `Accept ${formatMoney(fee)}` : "Accept"} onPress={accept} loading={busy} disabled={busy} />
+          <AppButton label={fee != null ? `Accept ${formatCurrencyAmount(fee, job.paymentCurrency ?? job.currency ?? "USD")}` : "Accept"} onPress={accept} loading={busy} disabled={busy} />
           <AppButton label="Counteroffer" variant="secondary" onPress={() => setCounter(true)} disabled={busy} />
           {counter ? (
             <>

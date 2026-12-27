@@ -222,6 +222,10 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
     itemCategory: task.itemCategory,
     eligibleTransportMethods,
     customerOfferCents: task.customerOfferCents,
+    deliveryScope: task.deliveryScope,
+    paymentCurrency: task.paymentCurrency,
+    earningsCurrency: task.earningsCurrency,
+    currency: task.paymentCurrency ?? BIGIE_OFFER_CURRENCY,
     serviceability: task.serviceability,
     deliveryReach: task.deliveryReach,
     timingMode: task.timingMode,
@@ -296,7 +300,10 @@ function presentKnown(
     ageSeconds: ageSeconds(task.createdAt),
     confirmedPriceCents: task.confirmedPriceCents,
     acceptedTransportMethod: task.acceptedTransportMethod,
-    currency: BIGIE_OFFER_CURRENCY,
+    deliveryScope: task.deliveryScope,
+    paymentCurrency: task.paymentCurrency,
+    earningsCurrency: task.earningsCurrency,
+    currency: task.paymentCurrency ?? BIGIE_OFFER_CURRENCY,
     ...(showAddress
       ? {
           location: placeOrNull(bigieTaskPlace(task, "location")),
@@ -824,7 +831,7 @@ async function existingProposed(taskId: string, helperId: string) {
 export async function submitBigieOffer(helperId: string, taskId: string, input: BigieOfferCreateInput) {
   await requireApprovedHelper(helperId);
   let amountCents = await newOfferCentsOrThrow(input.amountCents);
-  const currency = currencyOrThrow(input.currency);
+  let currency = currencyOrThrow(input.currency);
   if (input.earningsMinor && input.kind === "COUNTER") {
     const taskPreview = await prisma.bigieTask.findUnique({
       where: { id: taskId },
@@ -850,6 +857,12 @@ export async function submitBigieOffer(helperId: string, taskId: string, input: 
       const task = await tx.bigieTask.findUnique({ where: { id: taskId } });
       if (!task || prohibited(task) || task.status === "DRAFT") {
         throw new AppError("Request not found.", 404, "NOT_FOUND");
+      }
+      const internationalTask =
+        task.deliveryScope === "INTERNATIONAL" ||
+        Boolean(task.locationCountry && task.destinationCountry && task.locationCountry !== task.destinationCountry);
+      if (internationalTask) {
+        currency = (task.paymentCurrency ?? "USD").trim().toLowerCase();
       }
       assertOfferCurrencyForTask(task, currency);
       if (task.customerId === helperId) {
@@ -1257,14 +1270,24 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
         if (amountCents !== offer.amountCents || (currency && currency !== offer.currency)) {
           throw new AppError("The price does not match this offer.", 409, "AMOUNT_MISMATCH");
         }
-        if (offer.currency !== BIGIE_OFFER_CURRENCY) {
-          throw new AppError("Only USD offers are accepted.", 400, "UNSUPPORTED_CURRENCY");
+        const stored = await tx.bigieTask.findUnique({ where: { id: taskId } });
+        if (!stored) throw new AppError("Request not found.", 404, "NOT_FOUND");
+        const internationalTask =
+          stored.deliveryScope === "INTERNATIONAL" ||
+          Boolean(stored.locationCountry && stored.destinationCountry && stored.locationCountry !== stored.destinationCountry);
+        const expectedCurrency = internationalTask
+          ? (stored.paymentCurrency ?? "USD").trim().toLowerCase()
+          : BIGIE_OFFER_CURRENCY;
+        if (offer.currency.trim().toLowerCase() !== expectedCurrency) {
+          throw new AppError(
+            internationalTask ? "This offer currency does not match the request." : "Only USD offers are accepted.",
+            400,
+            "UNSUPPORTED_CURRENCY"
+          );
         }
         if (!offer.transportMethod) {
           throw new AppError("That offer has no transport method.", 409, "TRANSPORT_NOT_APPROVED");
         }
-        const stored = await tx.bigieTask.findUnique({ where: { id: taskId } });
-        if (!stored) throw new AppError("Request not found.", 404, "NOT_FOUND");
         const provider = await tx.user.findUnique({ where: { id: offer.helperId }, select: { accountStatus: true } });
         if (provider?.accountStatus === "SUSPENDED") {
           throw new AppError("This provider's account is suspended.", 403, "ACCOUNT_SUSPENDED");

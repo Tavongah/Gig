@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { formatCurrencyAmount } from "@gigflow/shared";
 import { api } from "../../lib/api";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
@@ -63,7 +64,7 @@ export function BigieEarningsScreen(_props: Props) {
     const amountMinor = Math.round(Number(amount) * 100);
     try {
       const quote = await api.bigiePreviewWithdrawal(session.token, { amountMinor, currency: currency.trim().toUpperCase() });
-      setPreview(`Fee ${(quote.feeMinor / 100).toFixed(2)} · You receive ${(quote.netMinor / 100).toFixed(2)}`);
+      setPreview(`Fee ${formatCurrencyAmount(quote.feeMinor, quote.currency ?? currency)} · You receive ${formatCurrencyAmount(quote.netMinor, quote.currency ?? currency)}`);
       await api.bigieRequestWithdrawal(session.token, { payoutMethodId: methods[0].id, amountMinor, currency: currency.trim().toUpperCase() });
       await reload();
       setMessage("Withdrawal requested. DUTS will review it before any payment.");
@@ -77,10 +78,10 @@ export function BigieEarningsScreen(_props: Props) {
       <Text className="text-2xl font-bold text-ink">Earnings</Text>
       <Text className="text-base leading-6 text-ink">Pending and available earnings stay separate from withdrawals.</Text>
       {(summary?.pending ?? []).map((row) => (
-        <Text key={row.id} className="text-sm text-muted">Pending {row.currency} {(row.netMinor / 100).toFixed(2)}</Text>
+        <Text key={row.id} className="text-sm text-muted">Pending {formatCurrencyAmount(row.netMinor, row.currency)}</Text>
       ))}
       {(summary?.available ?? []).map((row) => (
-        <Text key={row.id} className="text-sm text-ink">Available {row.currency} {(row.netMinor / 100).toFixed(2)}</Text>
+        <Text key={row.id} className="text-sm text-ink">Available {formatCurrencyAmount(row.netMinor, row.currency)}</Text>
       ))}
       {methods.map((method) => (
         <Text key={method.id} className="text-sm text-muted">{method.kind} · {method.accountName} · {method.accountLast4 ?? "saved"}</Text>
@@ -112,7 +113,7 @@ export function BigieEarningsScreen(_props: Props) {
         <Text className="text-base font-bold text-white">Request withdrawal</Text>
       </Pressable>
       {withdrawals.map((row) => (
-        <Text key={row.id} className="text-sm text-muted">{row.currency} {(row.amountMinor / 100).toFixed(2)} · {row.status}</Text>
+        <Text key={row.id} className="text-sm text-muted">{formatCurrencyAmount(row.amountMinor, row.currency)} · {row.status}</Text>
       ))}
       {summary?.withdrawalsRestricted ? <Text className="text-sm leading-5 text-muted">Withdrawals stay restricted until the settlement arrangement is approved.</Text> : null}
       {message ? <Text className="text-sm leading-5 text-muted">{message}</Text> : null}

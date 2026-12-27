@@ -14,7 +14,7 @@ import {
   bigieCategoryLabel,
   bigieTransportLabel,
   isBigieTransportMethod,
-  formatMoney,
+  formatCurrencyAmount,
   type BigieCategory,
   type BigieOtherKind,
   type BigieTransportMethod
@@ -103,10 +103,10 @@ export function HelperJobScreen({ navigation, route }: Props) {
     if (!session || !detail || detail.deliveryScope !== "INTERNATIONAL" || detail.customerOfferCents == null) return;
     void api.bigieInternationalQuote(session.token, {
       customerTotalMinor: detail.customerOfferCents,
-      customerCurrency: "USD",
+      customerCurrency: (detail.paymentCurrency ?? detail.currency ?? "USD").toUpperCase(),
       providerCurrency: earningsCurrency
     }).then((quote) => {
-      setEarningsCopy(`You would earn ${quote.providerEarningsCurrency} ${(quote.providerEarningsMinor / 100).toFixed(2)} after DUTS fees.`);
+      setEarningsCopy(`You would earn ${formatCurrencyAmount(quote.providerEarningsMinor, quote.providerEarningsCurrency)} after DUTS fees.`);
     }).catch(() => setEarningsCopy(null));
   }, [earningsCurrency, job.data?.job, session]);
 
@@ -177,12 +177,13 @@ export function HelperJobScreen({ navigation, route }: Props) {
         arrangementsAccepted: true,
         ...(route.params.tripId ? { tripId: route.params.tripId } : {}),
         ...(job.data?.job?.deliveryScope === "INTERNATIONAL" ? { carrierAcknowledged: true as const } : {}),
-        ...(job.data?.job?.deliveryScope === "INTERNATIONAL" && kind === "COUNTER" ? { earningsMinor: amountCents, earningsCurrency } : {})
+        ...(job.data?.job?.deliveryScope === "INTERNATIONAL" && kind === "COUNTER" ? { earningsMinor: amountCents, earningsCurrency } : {}),
+        currency: (job.data?.job?.paymentCurrency ?? job.data?.job?.currency ?? "USD").toLowerCase()
       });
       setSent(
         result.created
-          ? `Offer sent for ${formatMoney(result.offer.amountCents)}.`
-          : `Your offer is ${formatMoney(result.offer.amountCents)}.`
+          ? `Offer sent. The customer would pay ${formatCurrencyAmount(result.offer.amountCents, result.offer.currency)}.`
+          : `Your offer is with the customer for ${formatCurrencyAmount(result.offer.amountCents, result.offer.currency)}.`
       );
       setCounter(false);
       await job.refetch();
@@ -216,9 +217,9 @@ export function HelperJobScreen({ navigation, route }: Props) {
       void api.bigieInternationalCounteroffer(session.token, {
         providerEarningsMinor: amountCents,
         providerCurrency: earningsCurrency,
-        customerCurrency: "USD"
+        customerCurrency: (job.data?.job?.paymentCurrency ?? job.data?.job?.currency ?? "USD").toUpperCase()
       }).then((quote) => {
-        setCounterTotalCopy(`The customer would pay USD ${(quote.customerTotalMinor / 100).toFixed(2)}.`);
+        setCounterTotalCopy(`The customer would pay ${formatCurrencyAmount(quote.customerTotalMinor, quote.customerCurrency)}.`);
       }).catch(() => undefined);
     }
     void submit(amountCents, "COUNTER");
@@ -275,7 +276,7 @@ export function HelperJobScreen({ navigation, route }: Props) {
             {typeof detail.ageSeconds === "number" ? <Text className="text-sm text-muted">{bigieAgeLabel(detail.ageSeconds)}</Text> : null}
             {detail.confirmedPriceCents != null ? (
               <>
-                <Text className="text-base font-black text-ink">Agreed price {formatMoney(detail.confirmedPriceCents)}</Text>
+                <Text className="text-base font-black text-ink">Agreed price {formatCurrencyAmount(detail.confirmedPriceCents, detail.paymentCurrency ?? detail.currency ?? "USD")}</Text>
                 <Text className="text-sm leading-5 text-muted">{BIGIE_AGREED_AMOUNT_COPY}</Text>
               </>
             ) : null}
@@ -324,7 +325,16 @@ export function HelperJobScreen({ navigation, route }: Props) {
         ) : null}
         {approved && detail?.availability === "open" && detail.customerOfferCents != null ? (
           <View className="gap-3">
-            <Text className="text-base font-black text-ink">The customer is offering {formatMoney(detail.customerOfferCents)}.</Text>
+            <Text className="text-base font-black text-ink">The customer is offering {formatCurrencyAmount(detail.customerOfferCents, detail.paymentCurrency ?? detail.currency ?? "USD")}.</Text>
+            {detail.deliveryScope === "INTERNATIONAL" ? (
+              <View className="flex-row gap-2">
+                {["USD", "ZAR", "GBP"].map((code) => (
+                  <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Earnings in ${code}`} onPress={() => setEarningsCurrency(code)} className="min-h-[44px] flex-1 items-center justify-center rounded-2xl border" style={{ backgroundColor: earningsCurrency === code ? DUTS.purple : DUTS.card, borderColor: DUTS.border }}>
+                    <Text className="text-sm font-bold" style={{ color: earningsCurrency === code ? "#FFFFFF" : DUTS.ink }}>{code}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {earningsCopy ? <Text className="text-sm leading-5 text-muted">{earningsCopy}</Text> : null}
             {counterTotalCopy ? <Text className="text-sm leading-5 text-muted">{counterTotalCopy}</Text> : null}
             <Text className="text-sm leading-5 text-muted">{BIGIE_PILOT_PAYMENT_DISCLOSURE}</Text>
@@ -399,7 +409,7 @@ export function HelperJobScreen({ navigation, route }: Props) {
               );
             })()}
             {detail.myOffer?.status === "PROPOSED" ? (
-              <Text className="text-base leading-6 text-ink">Your offer is {formatMoney(detail.myOffer.amountCents)}.</Text>
+              <Text className="text-base leading-6 text-ink">Your offer is {formatCurrencyAmount(detail.myOffer.amountCents, detail.myOffer.currency)}.</Text>
             ) : null}
             <AppButton label="Accept price" onPress={acceptCustomerPrice} loading={busy} disabled={busy} />
             <AppButton label="Make another offer" variant="secondary" onPress={() => setCounter(true)} disabled={busy} />

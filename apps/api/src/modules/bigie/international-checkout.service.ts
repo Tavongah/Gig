@@ -197,7 +197,8 @@ export async function describeInternationalPayment(taskId: string) {
       confirmedPriceCents: true,
       acceptedOfferId: true,
       status: true,
-      requestKind: true
+      requestKind: true,
+      paymentCurrency: true
     }
   });
   const charges = await prisma.bigieCardCharge.findMany({ where: { taskId } });
@@ -229,14 +230,14 @@ export async function describeInternationalPayment(taskId: string) {
     walletsGuaranteed: false,
     deliveryFee: {
       amountMinor: task?.confirmedPriceCents ?? null,
-      currency: "usd",
+      currency: (delivery?.currency ?? task?.paymentCurrency ?? "usd").toLowerCase(),
       status: delivery?.status ?? "UNPAID",
       payable: deliveryPayable
     },
     productBudget: purchase
       ? {
           amountMinor: purchase.approvedProductAmountMinor,
-          currency: "usd",
+          currency: (budget?.currency ?? task?.paymentCurrency ?? "usd").toLowerCase(),
           status: budget?.status ?? "UNPAID",
           payable: budgetPayable
         }
@@ -249,12 +250,13 @@ async function checkoutMoney(taskId: string, amountMinor: number, requestedCurre
     where: { id: taskId },
     select: { paymentCurrency: true, earningsCurrency: true, acceptedHelperId: true }
   });
-  const currency = (requestedCurrency ?? task?.paymentCurrency ?? "USD").trim().toUpperCase();
+  const sourceCurrency = (task?.paymentCurrency ?? "USD").trim().toUpperCase();
+  const currency = (requestedCurrency ?? sourceCurrency).trim().toUpperCase();
   if (!stripePresentmentSupported(currency)) {
     throw new AppError("That payment currency is not available.", 422, "CURRENCY_UNAVAILABLE");
   }
   const converted =
-    currency === "USD" ? { amountMinor, rate: 1 } : await convertAmount(amountMinor, "USD", currency);
+    currency === sourceCurrency ? { amountMinor, rate: 1 } : await convertAmount(amountMinor, sourceCurrency, currency);
   return {
     amountMinor: converted.amountMinor,
     currency: currency.toLowerCase(),

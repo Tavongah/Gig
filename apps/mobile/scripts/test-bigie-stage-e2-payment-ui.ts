@@ -47,7 +47,7 @@ assert.ok(offerCard.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "customer offer 
 assert.ok(job.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "provider offer detail");
 assert.ok(offers.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "provider offer list");
 assert.ok(chat.includes("BIGIE_PILOT_PAYMENT_DISCLOSURE"), "accept confirmation");
-assert.ok(chat.includes("formatMoney(accepting.amountCents)"), "accept confirmation stays next to the amount");
+assert.ok(chat.includes("formatCurrencyAmount(accepting.amountCents, accepting.currency)"), "accept confirmation stays next to the amount");
 assert.ok(chat.includes("the collection and delivery arrangements"));
 assert.ok(chat.includes("BIGIE_OFFER_ACCEPTED_COPY"));
 assert.equal(chat.includes("This is not a payment"), false);

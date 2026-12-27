@@ -17,7 +17,7 @@ import {
   BIGIE_SUPPORT_NO_REFUND_COPY,
   bigieHasOpenCancelAfterStart,
   bigieCategoryLabel,
-  formatMoney,
+  formatCurrencyAmount,
   type BigieCategory,
   type BigieOtherKind
 } from "@gigflow/shared";
@@ -150,7 +150,7 @@ export function HelperAcceptedScreen({ navigation }: Props) {
                   <Text className="text-lg font-black text-ink">{title}</Text>
                   {task.description ? <Text className="text-base leading-6 text-ink">{task.description}</Text> : null}
                   {task.confirmedPriceCents != null ? (
-                    <Text className="text-base font-black text-ink">Agreed price {formatMoney(task.confirmedPriceCents)}</Text>
+                    <Text className="text-base font-black text-ink">Agreed price {formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? "USD")}</Text>
                   ) : null}
                   {task.confirmedPriceCents != null ||
                   task.status === "AWAITING_CUSTOMER_CONFIRMATION" ||
