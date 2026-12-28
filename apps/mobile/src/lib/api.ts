@@ -44,7 +44,7 @@ export interface ApiUser {
   roles: string[];
   defaultRole?: string;
   authProvider?: "EMAIL" | "GOOGLE" | "APPLE";
-  accountStatus?: "ACTIVE" | "SUSPENDED" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  accountStatus?: "ACTIVE" | "SUSPENDED" | "DELETED" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
   emailVerified?: boolean;
   phoneVerified?: boolean;
   profileCompleted?: boolean;

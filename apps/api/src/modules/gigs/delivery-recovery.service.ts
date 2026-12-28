@@ -2,7 +2,7 @@ import { DeliveryRecoveryStatus, GigStatus, Prisma, UserRole } from "@prisma/cli
 import { workerCancelOutcome } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
-import { isAccountTombstone } from "./courier-authority.js";
+import { isDeletedAccount } from "./courier-authority.js";
 import { bigieOperationsCounts } from "../bigie/admin-ops.service.js";
 
 /**
@@ -122,7 +122,7 @@ async function assertRecoveryAdmin(adminId: string): Promise<void> {
   });
   if (
     !admin ||
-    isAccountTombstone(admin) ||
+    isDeletedAccount(admin) ||
     admin.accountStatus === "SUSPENDED" ||
     !admin.roles.includes(UserRole.ADMIN)
   ) {

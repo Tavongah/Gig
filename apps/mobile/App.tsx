@@ -225,6 +225,12 @@ function Shell() {
     });
   }, [session?.token]);
 
+  useEffect(() => {
+    if (session?.user.accountStatus === "DELETED") {
+      void useSessionStore.getState().signOut();
+    }
+  }, [session?.user.accountStatus]);
+
   if (!hydrated || !bigieReady) {
     return <LoadingShell />;
   }
@@ -242,6 +248,14 @@ function Shell() {
   }
 
   const user = session.user;
+
+  if (user.accountStatus === "DELETED") {
+    return (
+      <NavigationContainer key="guest" linking={guestLinkingConfig}>
+        <GuestAppNavigator />
+      </NavigationContainer>
+    );
+  }
 
   if (user.accountStatus === "SUSPENDED") {
     return <SuspendedScreen />;

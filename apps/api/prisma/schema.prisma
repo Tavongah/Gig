@@ -16,6 +16,7 @@ enum UserRole {
 enum AccountStatus {
   ACTIVE
   SUSPENDED
+  DELETED
   PENDING_APPROVAL
   APPROVED
   REJECTED
@@ -307,6 +308,19 @@ model User {
   contentReportsReviewed   ContentReport[] @relation("ContentReportReviewer")
   blocksGiven              UserBlock[]     @relation("BlocksGiven")
   blocksReceived           UserBlock[]     @relation("BlocksReceived")
+}
+
+/// Hashed identifiers retained after a suspended account is deleted, so a legitimate restriction still blocks re-registration.
+model AccountRestriction {
+  id           String   @id @default(uuid())
+  kind         String
+  valueHash    String
+  reason       String
+  sourceUserId String?
+  createdAt    DateTime @default(now())
+
+  @@unique([kind, valueHash])
+  @@index([sourceUserId])
 }
 
 model DevicePushToken {

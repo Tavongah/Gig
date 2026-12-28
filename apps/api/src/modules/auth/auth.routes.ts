@@ -7,7 +7,7 @@ import { env } from "../../config/env.js";
 import { redis } from "../../config/redis.js";
 import { isFirebaseConfigured } from "../../lib/firebase-admin.js";
 import jwt from "jsonwebtoken";
-import { requireAuth, requireLogoutAuth } from "../../middleware/auth.js";
+import { requireAuth, requireDeleteAuth, requireLogoutAuth } from "../../middleware/auth.js";
 import { denyAccessToken } from "./token-denylist.js";
 import { disconnectSocketsForAccessToken } from "../realtime/realtime.service.js";
 import { validateBody } from "../../middleware/validate.js";
@@ -197,6 +197,15 @@ authRouter.post("/logout", requireLogoutAuth, async (req, res, next) => {
   }
 });
 
+authRouter.delete("/me", requireDeleteAuth, async (req, res, next) => {
+  try {
+    const result = await deleteAuthenticatedAccount(req.auth!.userId);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.use(requireAuth);
 
 authRouter.get("/me", async (req, res, next) => {
@@ -292,15 +301,6 @@ authRouter.post("/change-password", validateBody(changePasswordSchema), async (r
 authRouter.post("/logout-all", async (req, res, next) => {
   try {
     const result = await logoutAllSessions(req.auth!.userId);
-    res.json(result);
-  } catch (error) {
-    next(error);
-  }
-});
-
-authRouter.delete("/me", async (req, res, next) => {
-  try {
-    const result = await deleteAuthenticatedAccount(req.auth!.userId);
     res.json(result);
   } catch (error) {
     next(error);

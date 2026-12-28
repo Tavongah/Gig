@@ -19,6 +19,8 @@ import { createResetToken, hashPassword, hashResetToken, verifyPassword } from "
 import { buildSimpleEmail, sendTransactionalEmail } from "../../lib/email.js";
 import { isSpacesConfigured, uploadPrivateObject, uploadPublicObject, createUploadSignedUrl, assertObjectKeyOwnedByUser, publicUrlForObjectKey } from "../../lib/spaces.js";
 import { normalizePhoneNumber } from "./access.service.js";
+import { assertIdentifierAllowed, recordAccountRestrictions } from "./account-restriction.service.js";
+import { isDeletedAccount } from "../gigs/courier-authority.js";
 import { passwordResetAppUrl, sendEmailVerification } from "./verification.service.js";
 import { disconnectUserSockets } from "../realtime/realtime.service.js";
 import { openDeliveryRecoveries } from "../gigs/delivery-recovery.service.js";
@@ -68,6 +70,7 @@ async function revokeAccountWideAccess(userId: string): Promise<void> {
 }
 
 async function assertEmailAvailable(email: string): Promise<void> {
+  await assertIdentifierAllowed("EMAIL", email);
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new AppError("EMAIL_IN_USE", 409, "EMAIL_IN_USE", { email: "Email is already registered" });
@@ -76,6 +79,7 @@ async function assertEmailAvailable(email: string): Promise<void> {
 
 async function assertPhoneAvailable(phoneNumber: string): Promise<void> {
   const normalized = normalizePhoneNumber(phoneNumber);
+  await assertIdentifierAllowed("PHONE", normalized);
   const existing = await prisma.user.findFirst({ where: { phoneNumber: normalized } });
   if (existing) {
     throw new AppError("PHONE_IN_USE", 409, "PHONE_IN_USE", {
@@ -311,6 +315,12 @@ export async function login(input: LoginInput) {
     });
   }
 
+  if (isDeletedAccount(user)) {
+    throw new AppError("INVALID_CREDENTIALS", 401, "INVALID_CREDENTIALS", {
+      email: "Invalid email or password"
+    });
+  }
+
   if (user.accountStatus === AccountStatus.SUSPENDED) {
     throw new AppError("ACCOUNT_SUSPENDED", 403, "ACCOUNT_SUSPENDED", {
       status: "Your account has been suspended. Contact support."
@@ -327,7 +337,7 @@ export async function requestPasswordReset(emailInput: string) {
   const normalized = email.toLowerCase();
   const user = await prisma.user.findUnique({ where: { email: normalized } });
 
-  if (user && user.accountStatus !== AccountStatus.SUSPENDED && user.passwordHash) {
+  if (user && user.accountStatus !== AccountStatus.SUSPENDED && !isDeletedAccount(user) && user.passwordHash) {
     await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
 
     const rawToken = createResetToken();
@@ -675,6 +685,30 @@ export async function logoutAllSessions(userId: string) {
 
 export async function deleteAuthenticatedAccount(userId: string) {
   const tombstoneEmail = `deleted+${userId}@deleted.local`;
+  const current = await prisma.user.findUnique({ where: { id: userId } });
+  if (!current || isDeletedAccount(current)) {
+    throw new AppError("This account is deleted.", 401, "ACCOUNT_DELETED");
+  }
+
+  const keepRestriction = current.accountStatus === AccountStatus.SUSPENDED;
+  if (keepRestriction) {
+    const latestSuspend = await prisma.auditLog.findFirst({
+      where: { entity: "User", entityId: userId, action: "account.global_suspend" },
+      orderBy: { createdAt: "desc" }
+    });
+    const metadata = latestSuspend?.metadata as { reason?: unknown } | null;
+    const reason =
+      typeof metadata?.reason === "string" && metadata.reason.trim()
+        ? metadata.reason.trim()
+        : "Existing account suspension";
+    await recordAccountRestrictions({
+      email: current.email,
+      phoneNumber: current.phoneNumber,
+      firebaseUid: current.firebaseUid,
+      reason,
+      sourceUserId: userId
+    });
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
@@ -688,7 +722,7 @@ export async function deleteAuthenticatedAccount(userId: string) {
     await tx.user.update({
       where: { id: userId },
       data: {
-        accountStatus: AccountStatus.SUSPENDED,
+        accountStatus: AccountStatus.DELETED,
         email: tombstoneEmail,
         fullName: "Deleted User",
         phoneNumber: null,
@@ -714,6 +748,15 @@ export async function deleteAuthenticatedAccount(userId: string) {
     await tx.workerProfile.updateMany({
       where: { userId },
       data: { availabilityStatus: "OFFLINE" }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: userId,
+        action: "account.delete",
+        entity: "User",
+        entityId: userId,
+        metadata: { voluntary: true, restrictionRetained: keepRestriction }
+      }
     });
   });
 

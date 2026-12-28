@@ -27,6 +27,7 @@ assert.ok(appNav.includes("GetAppScreen"));
 assert.equal(app.includes("PendingApprovalScreen"), false, "courier pending does not replace shopping");
 assert.equal(app.includes("RejectedScreen"), false, "courier rejected does not replace shopping");
 assert.ok(app.includes('accountStatus === "SUSPENDED"'));
+assert.ok(app.includes('accountStatus === "DELETED"'));
 assert.ok(app.includes('GetApp: "get-app"'));
 assert.ok(session.includes("defaultActiveRole(user)"));
 assert.ok(account.includes('navigate("CourierCenter")'));

@@ -1,6 +1,6 @@
 import type { ApiUser } from "./api";
 
-export type AccountStatus = "ACTIVE" | "SUSPENDED" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+export type AccountStatus = "ACTIVE" | "SUSPENDED" | "DELETED" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
 
 export type AuthStep = "account" | "email" | "phone" | "profile" | "ready";
 
@@ -16,6 +16,7 @@ export function isApprovedWorker(user: ApiUser): boolean {
   return (
     isWorkerUser(user) &&
     user.accountStatus !== "SUSPENDED" &&
+    user.accountStatus !== "DELETED" &&
     user.workerProfile?.courierApprovalStatus === "APPROVED"
   );
 }
@@ -24,7 +25,7 @@ export function workerGateStatus(user: ApiUser): "approved" | "pending" | "rejec
   if (!isWorkerUser(user)) {
     return null;
   }
-  if (user.accountStatus === "SUSPENDED") {
+  if (user.accountStatus === "SUSPENDED" || user.accountStatus === "DELETED") {
     return "suspended";
   }
   switch (user.workerProfile?.courierApprovalStatus) {
@@ -96,6 +97,7 @@ export function canWorkerGoOnline(user: ApiUser): boolean {
     user.emailVerified &&
       user.profileCompleted &&
       user.accountStatus !== "SUSPENDED" &&
+      user.accountStatus !== "DELETED" &&
       user.workerProfile?.courierApprovalStatus === "APPROVED"
   );
 }

@@ -320,7 +320,7 @@ async function main() {
   await prisma.user.update({
     where: { id: deleted.id },
     data: {
-      accountStatus: AccountStatus.SUSPENDED,
+      accountStatus: AccountStatus.DELETED,
       email: `deleted+${deleted.id}@deleted.local`,
       fullName: "Deleted User",
       passwordHash: null

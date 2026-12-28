@@ -56,6 +56,9 @@ export async function updateWorkerAvailability(userId: string, input: WorkerAvai
     where: { id: userId },
     include: { workerProfile: { select: { courierApprovalStatus: true } } }
   });
+  if (user.accountStatus === AccountStatus.DELETED) {
+    throw new AppError("This account is deleted.", 401, "ACCOUNT_DELETED");
+  }
   if (user.accountStatus === AccountStatus.SUSPENDED) {
     throw new AppError("Your account has been suspended.", 403, "ACCOUNT_SUSPENDED");
   }
@@ -98,7 +101,7 @@ export async function findAvailableWorkersNearby(latitude: number, longitude: nu
       currentLatitude: { not: null },
       currentLongitude: { not: null },
       courierApprovalStatus: CourierApprovalStatus.APPROVED,
-      user: { accountStatus: { not: AccountStatus.SUSPENDED }, roles: { has: UserRole.WORKER } }
+      user: { accountStatus: { notIn: [AccountStatus.SUSPENDED, AccountStatus.DELETED] }, roles: { has: UserRole.WORKER } }
     },
     include: {
       user: { select: { id: true, fullName: true, accountStatus: true } },

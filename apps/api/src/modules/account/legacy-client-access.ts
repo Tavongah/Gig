@@ -63,6 +63,7 @@ const PARTIAL_TOMBSTONE_SQL = `
 const REASON_SQL = `
 CASE
   WHEN ${TOMBSTONE_SQL} THEN 'tombstone'
+  WHEN u."accountStatus" = 'DELETED' THEN 'tombstone'
   WHEN ${PARTIAL_TOMBSTONE_SQL} THEN 'partial_tombstone'
   WHEN 'ADMIN' = ANY(u."roles") THEN 'admin'
   WHEN u."accountStatus" = 'SUSPENDED' THEN 'global_suspended'
@@ -93,6 +94,7 @@ const RECONCILE_CANDIDATE_SQL = `
   AND NOT ('ADMIN' = ANY(u."roles"))
   AND NOT (${TOMBSTONE_SQL})
   AND NOT (${PARTIAL_TOMBSTONE_SQL})
+  AND u."accountStatus" <> 'DELETED'
   AND u."accountStatus" IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED')
   AND wp."id" IS NOT NULL
   AND wp."courierApprovalStatus" IS NULL
@@ -368,7 +370,7 @@ type LockedGrantUser = {
 
 function grantSkipReason(user: LockedGrantUser | null): string {
   if (!user) return "missing";
-  if (isAccountTombstone(user)) return "tombstone";
+  if (isAccountTombstone(user) || user.accountStatus === AccountStatus.DELETED) return "tombstone";
   if (isPartialTombstone(user)) return "partial_tombstone";
   if (user.roles.includes(UserRole.ADMIN)) return "admin";
   if (user.accountStatus === AccountStatus.SUSPENDED) return "global_suspended";
@@ -423,7 +425,10 @@ async function grantOne(tx: Prisma.TransactionClient, userId: string): Promise<
     where: { id: userId },
     select: { accountStatus: true, roles: true }
   });
-  if (!suspended || suspended.accountStatus === AccountStatus.SUSPENDED) {
+  if (!suspended || suspended.accountStatus === AccountStatus.DELETED) {
+    return { ok: false, userId, reasonCode: "tombstone" };
+  }
+  if (suspended.accountStatus === AccountStatus.SUSPENDED) {
     return { ok: false, userId, reasonCode: "global_suspended" };
   }
   if (suspended.roles.includes(UserRole.CLIENT)) {
@@ -502,7 +507,7 @@ type LockedReconcileUser = LockedGrantUser & {
 
 function reconcileSkipReason(user: LockedReconcileUser | null): string {
   if (!user) return "missing";
-  if (isAccountTombstone(user)) return "tombstone";
+  if (isAccountTombstone(user) || user.accountStatus === AccountStatus.DELETED) return "tombstone";
   if (isPartialTombstone(user)) return "partial_tombstone";
   if (user.roles.includes(UserRole.ADMIN)) return "admin";
   if (!user.roles.includes(UserRole.WORKER)) return "not_worker";

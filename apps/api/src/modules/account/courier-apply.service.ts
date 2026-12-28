@@ -2,7 +2,7 @@ import { CourierApprovalStatus, Prisma, UserRole } from "@prisma/client";
 import { courierApplySchema, zodErrorsToFieldMap, type CourierApplyInput } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
-import { isAccountTombstone } from "../gigs/courier-authority.js";
+import { isDeletedAccount } from "../gigs/courier-authority.js";
 
 /**
  * Checkpoint I6. An existing customer applies for courier on the same account.
@@ -181,7 +181,7 @@ export async function applyForCourier(sessionUserId: string, raw: unknown): Prom
         }
       }
     });
-    if (!user || isAccountTombstone(user)) {
+    if (!user || isDeletedAccount(user)) {
       throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
     }
     if (user.accountStatus === "SUSPENDED") {

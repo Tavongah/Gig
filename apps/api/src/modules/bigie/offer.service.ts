@@ -1289,6 +1289,9 @@ export async function acceptBigieOffer(customerId: string, taskId: string, offer
           throw new AppError("That offer has no transport method.", 409, "TRANSPORT_NOT_APPROVED");
         }
         const provider = await tx.user.findUnique({ where: { id: offer.helperId }, select: { accountStatus: true } });
+        if (provider?.accountStatus === "DELETED") {
+          throw new AppError("This provider's account is deleted.", 403, "ACCOUNT_DELETED");
+        }
         if (provider?.accountStatus === "SUSPENDED") {
           throw new AppError("This provider's account is suspended.", 403, "ACCOUNT_SUSPENDED");
         }

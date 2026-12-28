@@ -133,9 +133,12 @@ async function courierApprovalFor(userId: string) {
 
 async function socketIsApprovedCourier(socket: Socket): Promise<boolean> {
   const roles = Array.isArray(socket.data.roles) ? (socket.data.roles as UserRole[]) : [];
-  const accountStatus = socket.data.accountStatus === AccountStatus.SUSPENDED
-    ? AccountStatus.SUSPENDED
-    : AccountStatus.ACTIVE;
+  const accountStatus =
+    socket.data.accountStatus === AccountStatus.SUSPENDED
+      ? AccountStatus.SUSPENDED
+      : socket.data.accountStatus === AccountStatus.DELETED
+        ? AccountStatus.DELETED
+        : AccountStatus.ACTIVE;
   return canPublishCourierPresence({
     roles,
     accountStatus,

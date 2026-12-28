@@ -4,6 +4,7 @@ import { MAX_WORKER_TRAVEL_MILES } from "./limits.js";
 export const accountStatuses = [
   "ACTIVE",
   "SUSPENDED",
+  "DELETED",
   "PENDING_APPROVAL",
   "APPROVED",
   "REJECTED"

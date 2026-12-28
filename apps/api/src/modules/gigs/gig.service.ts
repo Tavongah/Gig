@@ -358,6 +358,7 @@ export async function findNearbyGigs(workerId: string) {
     !worker.roles.includes(UserRole.WORKER) ||
     !worker.workerProfile ||
     worker.accountStatus === AccountStatus.SUSPENDED ||
+    worker.accountStatus === AccountStatus.DELETED ||
     worker.workerProfile.courierApprovalStatus !== "APPROVED"
   ) {
     return [];
@@ -1186,6 +1187,7 @@ export async function getGigDetail(gigId: string, userId: string) {
   const isApprovedWorker =
     Boolean(viewer?.roles.includes(UserRole.WORKER)) &&
     viewer?.accountStatus !== AccountStatus.SUSPENDED &&
+    viewer?.accountStatus !== AccountStatus.DELETED &&
     viewer?.workerProfile?.courierApprovalStatus === "APPROVED";
 
   if (gig.deliveryJobKind === "SOURCE_AND_DELIVER" && !isClient && !isAssignedWorker) {

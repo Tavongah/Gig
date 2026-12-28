@@ -64,7 +64,7 @@ if (phase === "courier") {
   });
   console.log(JSON.stringify({ phase, reviewCount: reviews.length, reasons: reviews.map((row) => row.reason) }));
 } else if (phase === "global") {
-  await suspendAccountGlobally(fixtures.users.globalUser.id, adminId);
+  await suspendAccountGlobally(fixtures.users.globalUser.id, adminId, "j11 global suspension");
   const account = await prisma.user.findUnique({
     where: { id: fixtures.users.globalUser.id },
     select: { accountStatus: true }

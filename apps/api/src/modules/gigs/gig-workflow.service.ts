@@ -146,6 +146,7 @@ export async function expressWorkerInterest(
   if (
     !worker?.roles.includes(UserRole.WORKER) ||
     worker.accountStatus === AccountStatus.SUSPENDED ||
+    worker.accountStatus === AccountStatus.DELETED ||
     !worker.workerProfile
   ) {
     throw new AppError("FORBIDDEN", 403, "WORKER_NOT_APPROVED", { worker: "Worker account is not approved" });

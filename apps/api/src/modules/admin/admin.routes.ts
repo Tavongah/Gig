@@ -13,6 +13,7 @@ import {
   rejectWorker,
   setIdentityVerificationStatus,
   suspendAccountGlobally,
+  unsuspendAccountGlobally,
   suspendWorker
 } from "./worker-approval.service.js";
 import {
@@ -43,7 +44,7 @@ adminRouter.get("/overview", async (_req, res, next) => {
         prisma.workerProfile.count({
           where: {
             courierApprovalStatus: "PENDING",
-            user: { accountStatus: { not: "SUSPENDED" }, roles: { has: UserRole.WORKER } }
+            user: { accountStatus: { notIn: ["SUSPENDED", "DELETED"] }, roles: { has: UserRole.WORKER } }
           }
         }),
         prisma.gig.count({
@@ -86,9 +87,23 @@ adminRouter.get("/overview", async (_req, res, next) => {
   }
 });
 
-adminRouter.get("/users", async (_req, res, next) => {
+adminRouter.get("/users", async (req, res, next) => {
   try {
+    const status = typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "";
+    const allowed = new Set(["ACTIVE", "SUSPENDED", "DELETED", "PENDING_APPROVAL", "APPROVED", "REJECTED"]);
+    const tombstoneWhere = {
+      email: { startsWith: "deleted+" },
+      fullName: "Deleted User"
+    };
     const users = await prisma.user.findMany({
+      where:
+        status === "DELETED"
+          ? { OR: [{ accountStatus: "DELETED" }, tombstoneWhere] }
+          : status === "SUSPENDED"
+            ? { accountStatus: "SUSPENDED", NOT: tombstoneWhere }
+            : allowed.has(status)
+              ? { accountStatus: status as never }
+              : undefined,
       select: {
         id: true,
         email: true,
@@ -103,7 +118,16 @@ adminRouter.get("/users", async (_req, res, next) => {
       orderBy: { createdAt: "desc" },
       take: 100
     });
-    res.json({ users });
+    res.json({
+      users: users.map((user) => ({
+        ...user,
+        displayStatus:
+          user.accountStatus === "DELETED" ||
+          (user.email.startsWith("deleted+") && user.email.endsWith("@deleted.local") && user.fullName === "Deleted User")
+            ? "DELETED"
+            : user.accountStatus
+      }))
+    });
   } catch (error) {
     next(error);
   }
@@ -204,6 +228,7 @@ adminRouter.post(
 );
 
 const rejectSchema = z.object({ reason: z.string().max(500).optional() });
+const suspensionSchema = z.object({ reason: z.string().trim().min(8).max(500) }).strict();
 
 adminRouter.post("/workers/:workerId/approve", async (req, res, next) => {
   try {
@@ -235,9 +260,18 @@ adminRouter.post("/workers/:workerId/suspend", validateBody(rejectSchema), async
   }
 });
 
-adminRouter.post("/accounts/:userId/suspend", async (req, res, next) => {
+adminRouter.post("/accounts/:userId/suspend", validateBody(suspensionSchema), async (req, res, next) => {
   try {
-    const user = await suspendAccountGlobally(String(req.params.userId), req.auth!.userId);
+    const user = await suspendAccountGlobally(String(req.params.userId), req.auth!.userId, req.body.reason);
+    res.json({ user, scope: "GLOBAL" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/accounts/:userId/unsuspend", validateBody(suspensionSchema), async (req, res, next) => {
+  try {
+    const user = await unsuspendAccountGlobally(String(req.params.userId), req.auth!.userId, req.body.reason);
     res.json({ user, scope: "GLOBAL" });
   } catch (error) {
     next(error);

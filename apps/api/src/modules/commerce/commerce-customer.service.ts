@@ -41,6 +41,10 @@ export async function ensureWhatsAppCommerceCustomer(
   if (!whatsappPhone) {
     throw new AppError("Invalid WhatsApp phone.", 400, "INVALID_PHONE");
   }
+  const { phoneIsRestrictedOrSuspended } = await import("../auth/account-restriction.service.js");
+  if (await phoneIsRestrictedOrSuspended(whatsappPhone)) {
+    throw new AppError("This account cannot place orders. Contact DUTS support.", 403, "ACCOUNT_RESTRICTED");
+  }
 
   const existing = await prisma.commerceCustomer.findUnique({
     where: { whatsappPhone }

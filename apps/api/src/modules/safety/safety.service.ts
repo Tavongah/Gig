@@ -326,7 +326,7 @@ export async function resolveContentReport(input: {
           : await listingOwnerId(report.targetId);
     if (!userId) throw new AppError("There is no account to suspend for this report.", 409, "MODERATION_TARGET");
     if (userId === input.adminId) throw new AppError("Another admin must review your own account.", 403, "SELF_REVIEW");
-    await suspendAccountGlobally(userId, input.adminId);
+    await suspendAccountGlobally(userId, input.adminId, note || "Safety review suspension");
   }
 
   const status = input.action === "DISMISS" ? "DISMISSED" : "ACTIONED";

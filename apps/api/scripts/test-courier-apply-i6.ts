@@ -582,7 +582,7 @@ async function main() {
     process.env.COURIER_REVIEW_PRELOCK_MS = "800";
     const approvalPromise = approval.approveWorker(globalRace.id, admin.id);
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-    await approval.suspendAccountGlobally(globalRace.id, otherAdmin.id);
+    await approval.suspendAccountGlobally(globalRace.id, otherAdmin.id, "i6 global suspension");
     await assert.rejects(approvalPromise, (error: unknown) => {
       assert.equal((error as { code?: string }).code, "ACCOUNT_SUSPENDED");
       return true;

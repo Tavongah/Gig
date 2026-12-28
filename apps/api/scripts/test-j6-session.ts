@@ -320,7 +320,10 @@ async function main() {
     assert.equal((await request("/auth/me", courierToken)).status, 200);
     check("courier-only suspend does not bump sessionVersion or block shopping auth");
 
-    const globalSuspend = await request(`/admin/accounts/${other.id}/suspend`, adminToken, { method: "POST" });
+    const globalSuspend = await request(`/admin/accounts/${other.id}/suspend`, adminToken, {
+      method: "POST",
+      body: JSON.stringify({ reason: "j6 global suspension" })
+    });
     assert.ok(globalSuspend.status === 200 || globalSuspend.status === 201);
     const suspended = await prisma.user.findUniqueOrThrow({
       where: { id: other.id },

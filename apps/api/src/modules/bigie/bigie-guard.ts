@@ -48,6 +48,10 @@ export async function requireActiveBigieAccount(req: Request, res: Response, nex
       }
       req.auth.accountStatus = user.accountStatus;
     }
+    if (req.auth.accountStatus === AccountStatus.DELETED) {
+      res.status(401).json({ error: "ACCOUNT_DELETED", code: "ACCOUNT_DELETED" });
+      return;
+    }
     if (req.auth.accountStatus === AccountStatus.SUSPENDED) {
       res.status(403).json({ error: "Your account has been suspended.", code: "ACCOUNT_SUSPENDED" });
       return;

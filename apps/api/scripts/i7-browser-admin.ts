@@ -49,7 +49,10 @@ const response = await fetch(`http://127.0.0.1:4000${path}`, {
     "content-type": "application/json",
     authorization: `Bearer ${loginBody.token}`
   },
-  body: action === "--approve" || action === "--suspend-global" ? undefined : JSON.stringify({ reason: "I7 synthetic suspend" })
+  body:
+    action === "--approve"
+      ? undefined
+      : JSON.stringify({ reason: action === "--suspend-global" ? "I7 synthetic global suspension" : "I7 synthetic suspend" })
 });
 const body = (await response.json().catch(() => null)) as { error?: string } | null;
 console.log(

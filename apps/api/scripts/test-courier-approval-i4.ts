@@ -422,7 +422,7 @@ async function main() {
   const token = issueToken(dual);
   const decision = await resolveLiveAccount(dual.id);
   assert.equal(decision.ok, true);
-  await suspendAccountGlobally(dual.id, admin.id);
+  await suspendAccountGlobally(dual.id, admin.id, "i4 global suspension");
   const denied = await resolveLiveAccount(dual.id);
   assert.equal(denied.ok, false);
   if (denied.ok === false) assert.equal(denied.error, "ACCOUNT_SUSPENDED");

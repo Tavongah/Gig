@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { AccountStatus, CourierApprovalStatus, UserRole } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
-import { isAccountTombstone } from "../modules/gigs/courier-authority.js";
+import { isDeletedAccount } from "../modules/gigs/courier-authority.js";
 import { isAccessTokenDenied } from "../modules/auth/token-denylist.js";
 import { sessionVersionAccepted } from "../modules/auth/session-version.js";
 
@@ -68,7 +68,7 @@ function deny(res: Response, status: number, error: string, message?: string): v
 export async function resolveLiveAccount(
   userId: string,
   sessionVersionClaim?: unknown,
-  options?: { ignoreSessionVersion?: boolean }
+  options?: { ignoreSessionVersion?: boolean; allowSuspended?: boolean }
 ): Promise<LiveAccountDecision> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -85,10 +85,10 @@ export async function resolveLiveAccount(
     sessionVersion: user.sessionVersion,
     fromDatabase: true
   };
-  if (isAccountTombstone(user)) {
+  if (isDeletedAccount(user)) {
     return { ok: false, status: 401, error: "ACCOUNT_DELETED" };
   }
-  if (user.accountStatus === AccountStatus.SUSPENDED) {
+  if (!options?.allowSuspended && user.accountStatus === AccountStatus.SUSPENDED) {
     return {
       ok: false,
       status: 403,
@@ -106,7 +106,7 @@ async function authenticate(
   req: Request,
   res: Response,
   next: NextFunction,
-  mode: "protected" | "logout" | "optional"
+  mode: "protected" | "logout" | "optional" | "delete"
 ): Promise<void> {
   const token = parseBearerToken(req.header("authorization"));
   if (!token) {
@@ -163,7 +163,9 @@ async function authenticate(
   }
 
   try {
-    const decision = await resolveLiveAccount(userId, sessionVersionClaim);
+    const decision = await resolveLiveAccount(userId, sessionVersionClaim, {
+      allowSuspended: mode === "delete"
+    });
     if (decision.ok) {
       req.auth = decision.auth;
       next();
@@ -196,6 +198,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 /** Logout may run for suspended and deleted rows. The presented token is denylisted in the handler. */
 export function requireLogoutAuth(req: Request, res: Response, next: NextFunction): void {
   void authenticate(req, res, next, "logout");
+}
+
+/** Account deletion stays available to suspended owners. Deleted tombstones cannot delete again. */
+export function requireDeleteAuth(req: Request, res: Response, next: NextFunction): void {
+  void authenticate(req, res, next, "delete");
 }
 
 export function optionalAuth(req: Request, res: Response, next: NextFunction): void {

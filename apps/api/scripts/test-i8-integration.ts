@@ -624,7 +624,7 @@ async function main() {
     });
     await prisma.helperProfile.create({ data: { userId: globalTarget.id, status: "APPROVED" } });
     process.env.BIGIE_PILOT_USER_IDS = `${process.env.BIGIE_PILOT_USER_IDS},${globalTarget.id}`;
-    await approval.suspendAccountGlobally(globalTarget.id, admin.id);
+    await approval.suspendAccountGlobally(globalTarget.id, admin.id, "i8 global suspension");
     const globalCaps = await getAccountCapabilities(globalTarget.id);
     assert.equal(globalCaps.globallyRestricted, true);
     assert.equal(globalCaps.shopping.state, "SUSPENDED");

@@ -5,6 +5,8 @@ import { AppError } from "../../lib/errors.js";
 import { getFirebaseProvider, isFirebaseConfigured, verifyFirebaseIdToken } from "../../lib/firebase-admin.js";
 import { mapAuthProvider, normalizePhoneNumber } from "./access.service.js";
 import { issueToken, sanitizeUser, userInclude } from "./auth.service.js";
+import { assertIdentifierAllowed } from "./account-restriction.service.js";
+import { isDeletedAccount } from "../gigs/courier-authority.js";
 import { sendEmailVerification } from "./verification.service.js";
 
 export async function loginWithSocialProvider(input: SocialLoginInput) {
@@ -62,6 +64,8 @@ export async function loginWithSocialProvider(input: SocialLoginInput) {
   }
 
   if (!user) {
+    await assertIdentifierAllowed("EMAIL", email);
+    await assertIdentifierAllowed("FIREBASE", decoded.uid);
     user = await prisma.user.create({
       data: {
         firebaseUid: decoded.uid,
@@ -111,6 +115,12 @@ export async function loginWithSocialProvider(input: SocialLoginInput) {
     });
   }
 
+  if (isDeletedAccount(user)) {
+    throw new AppError("ACCOUNT_DELETED", 401, "ACCOUNT_DELETED", {
+      status: "This account has been deleted."
+    });
+  }
+
   if (user.accountStatus === AccountStatus.SUSPENDED) {
     throw new AppError("ACCOUNT_SUSPENDED", 403, "ACCOUNT_SUSPENDED", {
       status: "Your account has been suspended. Contact support."
@@ -138,6 +148,7 @@ export async function completeUserProfile(userId: string, input: CompleteProfile
         phoneNumber: "That phone number is already linked to another account."
       });
     }
+    await assertIdentifierAllowed("PHONE", normalizedPhone);
   }
 
   let nextEmail = current.email;
@@ -151,6 +162,7 @@ export async function completeUserProfile(userId: string, input: CompleteProfile
           email: "Email is already registered"
         });
       }
+      await assertIdentifierAllowed("EMAIL", normalizedEmail);
       nextEmail = normalizedEmail;
       nextEmailVerified = false;
     }

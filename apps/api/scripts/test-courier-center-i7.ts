@@ -371,7 +371,7 @@ async function main() {
     assert.equal(stillOpen, 1);
     check("courier-only suspend keeps shopping, opens recovery, and does not close it");
 
-    await approval.suspendAccountGlobally(hold.id, admin.id);
+    await approval.suspendAccountGlobally(hold.id, admin.id, "i7 global suspension");
     const globalCaps = await getAccountCapabilities(hold.id);
     assert.equal(globalCaps.globallyRestricted, true);
     assert.equal(globalCaps.shopping.state, "SUSPENDED");

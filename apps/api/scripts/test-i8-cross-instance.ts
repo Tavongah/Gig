@@ -166,7 +166,7 @@ async function main() {
     const globalSuspend = await fetch(`http://127.0.0.1:${PORT_B}/v1/admin/accounts/${dual.id}/suspend`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${adminToken}` },
-      body: "{}"
+      body: JSON.stringify({ reason: "i8 cross-instance suspension" })
     });
     assert.equal(globalSuspend.status, 200, `global suspend via B ${globalSuspend.status}`);
     const dualBOutcome = await Promise.race([

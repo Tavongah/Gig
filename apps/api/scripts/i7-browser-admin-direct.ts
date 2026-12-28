@@ -25,7 +25,7 @@ try {
   } else if (action === "--suspend-courier") {
     await suspendWorker(targetId, fixtures.adminId, "I7 synthetic suspend");
   } else if (action === "--suspend-global") {
-    await suspendAccountGlobally(targetId, fixtures.adminId);
+    await suspendAccountGlobally(targetId, fixtures.adminId, "i7 browser global suspension");
   } else {
     throw new Error("Unknown action");
   }

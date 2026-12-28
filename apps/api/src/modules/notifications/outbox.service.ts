@@ -171,7 +171,7 @@ async function loadRecipient(userId: string) {
 
 function classifyRecipient(user: Awaited<ReturnType<typeof loadRecipient>>): OutboxErrorClass | null {
   if (!user) return OutboxErrorClass.INVALID_RECIPIENT;
-  if (user.accountStatus === "SUSPENDED" || user.accountStatus === "REJECTED") {
+  if (user.accountStatus === "SUSPENDED" || user.accountStatus === "DELETED" || user.accountStatus === "REJECTED") {
     return OutboxErrorClass.INVALID_RECIPIENT;
   }
   return null;

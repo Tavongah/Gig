@@ -40,6 +40,12 @@ export function isAccountTombstone(user: Pick<AccountRow, "id" | "email" | "full
   );
 }
 
+export function isDeletedAccount(
+  user: Pick<AccountRow, "id" | "email" | "fullName" | "passwordHash" | "accountStatus">
+): boolean {
+  return user.accountStatus === AccountStatus.DELETED || isAccountTombstone(user);
+}
+
 const accountSelect = {
   id: true,
   email: true,
@@ -73,7 +79,10 @@ export async function recheckLiveAccount(db: Prisma.TransactionClient | typeof p
     where: { id: userId },
     select: accountSelect
   });
-  if (!user || isAccountTombstone(user) || user.accountStatus === AccountStatus.SUSPENDED) {
+  if (!user || isDeletedAccount(user)) {
+    throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+  }
+  if (user.accountStatus === AccountStatus.SUSPENDED) {
     throw new AppError("Your account has been suspended.", 403, "ACCOUNT_SUSPENDED");
   }
   return user;
@@ -85,7 +94,13 @@ export function canPublishCourierPresence(input: {
   accountStatus: AccountStatus;
   courierApprovalStatus: CourierApprovalStatus | null;
 }): boolean {
-  if (!input.roles.includes(UserRole.WORKER) || input.accountStatus === AccountStatus.SUSPENDED) return false;
+  if (
+    !input.roles.includes(UserRole.WORKER) ||
+    input.accountStatus === AccountStatus.SUSPENDED ||
+    input.accountStatus === AccountStatus.DELETED
+  ) {
+    return false;
+  }
   return input.courierApprovalStatus === CourierApprovalStatus.APPROVED;
 }
 
@@ -119,7 +134,10 @@ export async function recheckCourierAuthority(
       }
     }
   });
-  if (!user || isAccountTombstone(user) || user.accountStatus === AccountStatus.SUSPENDED) {
+  if (!user || isDeletedAccount(user)) {
+    throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+  }
+  if (user.accountStatus === AccountStatus.SUSPENDED) {
     throw new AppError("Your account has been suspended.", 403, "ACCOUNT_SUSPENDED");
   }
   if (!user.roles.includes(UserRole.WORKER) || !user.workerProfile) {

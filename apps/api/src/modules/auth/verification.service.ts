@@ -113,7 +113,7 @@ export async function resendEmailVerification(userId: string): Promise<{ ok: tru
 export async function requestEmailVerificationByEmail(emailInput: string): Promise<{ ok: true }> {
   const email = emailInput.trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || user.emailVerified || user.accountStatus === AccountStatus.SUSPENDED) {
+  if (!user || user.emailVerified || user.accountStatus === AccountStatus.SUSPENDED || user.accountStatus === AccountStatus.DELETED) {
     return { ok: true };
   }
 
@@ -144,6 +144,8 @@ export function passwordResetAppUrl(rawToken: string): string {
 
 async function assertPhoneAvailable(phoneNumber: string, userId: string): Promise<void> {
   const normalized = normalizePhoneNumber(phoneNumber);
+  const { assertIdentifierAllowed } = await import("./account-restriction.service.js");
+  await assertIdentifierAllowed("PHONE", normalized);
   const existing = await prisma.user.findFirst({
     where: {
       phoneNumber: normalized,

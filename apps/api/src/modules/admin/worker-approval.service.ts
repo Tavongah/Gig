@@ -2,7 +2,7 @@ import { AccountStatus, CourierApprovalStatus, Prisma, UserRole } from "@prisma/
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { createDownloadSignedUrl, isSpacesConfigured } from "../../lib/spaces.js";
-import { holdCourierLockForTests, isAccountTombstone } from "../gigs/courier-authority.js";
+import { holdCourierLockForTests, isDeletedAccount } from "../gigs/courier-authority.js";
 import { openDeliveryRecoveries } from "../gigs/delivery-recovery.service.js";
 import { disconnectUserSockets, revokeCourierSocketAccess } from "../realtime/realtime.service.js";
 import { disableAllPushTokensForUser } from "../notifications/push.service.js";
@@ -75,7 +75,7 @@ async function withIdentityDocumentUrls(user: {
 export async function listPendingWorkers() {
   const workers = await prisma.user.findMany({
     where: {
-      accountStatus: { not: AccountStatus.SUSPENDED },
+      accountStatus: { notIn: [AccountStatus.SUSPENDED, AccountStatus.DELETED] },
       workerProfile: { is: { courierApprovalStatus: CourierApprovalStatus.PENDING } }
     },
     select: workerUserSelect,
@@ -155,7 +155,7 @@ async function denySelfWorkerReview(workerId: string, adminId: string): Promise<
   });
   if (
     !admin ||
-    isAccountTombstone(admin) ||
+    isDeletedAccount(admin) ||
     admin.accountStatus === AccountStatus.SUSPENDED ||
     !admin.roles.includes(UserRole.ADMIN)
   ) {
@@ -217,7 +217,7 @@ async function applyCourierReview(
 ) {
   await denySelfWorkerReview(workerId, adminId);
   const user = await getWorkerOrThrow(workerId);
-  if (isAccountTombstone(user)) {
+  if (isDeletedAccount(user)) {
     throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
   }
   if (user.accountStatus === AccountStatus.SUSPENDED && status !== CourierApprovalStatus.SUSPENDED) {
@@ -238,7 +238,7 @@ async function applyCourierReview(
       where: { id: workerId },
       include: { workerProfile: true }
     });
-    if (!locked || isAccountTombstone(locked)) {
+    if (!locked || isDeletedAccount(locked)) {
       throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
     }
     if (locked.accountStatus === AccountStatus.SUSPENDED && status !== CourierApprovalStatus.SUSPENDED) {
@@ -274,7 +274,7 @@ async function applyCourierReview(
         where: { id: workerId },
         select: { id: true, roles: true, accountStatus: true, email: true, fullName: true, passwordHash: true }
       });
-      if (!fresh || isAccountTombstone(fresh)) {
+      if (!fresh || isDeletedAccount(fresh)) {
         throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
       }
       if (fresh.accountStatus === AccountStatus.SUSPENDED) {
@@ -333,17 +333,26 @@ export async function reactivateWorker(workerId: string, adminId: string) {
   return applyCourierReview(workerId, adminId, CourierApprovalStatus.APPROVED, null);
 }
 
+function requireSuspensionReason(reason: string | undefined): string {
+  const trimmed = reason?.trim() ?? "";
+  if (trimmed.length < 8) {
+    throw new AppError("Record a suspension reason of at least 8 characters.", 400, "SUSPENSION_REASON_REQUIRED");
+  }
+  return trimmed;
+}
+
 /** Explicit global suspension. Does not rewrite courierApprovalStatus and does not cancel deliveries. */
-export async function suspendAccountGlobally(userId: string, adminId: string) {
+export async function suspendAccountGlobally(userId: string, adminId: string, reason?: string) {
+  const recordedReason = requireSuspensionReason(reason);
   await denySelfWorkerReview(userId, adminId);
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user || isAccountTombstone(user)) {
+  if (!user || isDeletedAccount(user)) {
     throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
   }
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
     const locked = await tx.user.findUnique({ where: { id: userId } });
-    if (!locked || isAccountTombstone(locked)) {
+    if (!locked || isDeletedAccount(locked)) {
       throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
     }
     if (locked.accountStatus !== AccountStatus.SUSPENDED) {
@@ -373,12 +382,48 @@ export async function suspendAccountGlobally(userId: string, adminId: string) {
         action: "account.global_suspend",
         entity: "User",
         entityId: userId,
-        metadata: { adminId, userId }
+        metadata: { adminId, userId, reason: recordedReason }
       }
     });
   });
   await disableAllPushTokensForUser(userId);
   await disconnectUserSockets(userId);
+  return prisma.user.findUniqueOrThrow({ where: { id: userId }, select: workerUserSelect });
+}
+
+export async function unsuspendAccountGlobally(userId: string, adminId: string, reason?: string) {
+  const recordedReason = requireSuspensionReason(reason);
+  await denySelfWorkerReview(userId, adminId);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || isDeletedAccount(user)) {
+    throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+  }
+  if (user.accountStatus !== AccountStatus.SUSPENDED) {
+    throw new AppError("This account is not suspended.", 409, "ACCOUNT_NOT_SUSPENDED");
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    const locked = await tx.user.findUnique({ where: { id: userId } });
+    if (!locked || isDeletedAccount(locked)) {
+      throw new AppError("This account is deleted.", 403, "ACCOUNT_DELETED");
+    }
+    if (locked.accountStatus !== AccountStatus.SUSPENDED) {
+      throw new AppError("This account is not suspended.", 409, "ACCOUNT_NOT_SUSPENDED");
+    }
+    await tx.user.update({
+      where: { id: userId },
+      data: { accountStatus: AccountStatus.ACTIVE, sessionVersion: { increment: 1 } }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: "account.global_unsuspend",
+        entity: "User",
+        entityId: userId,
+        metadata: { adminId, userId, reason: recordedReason }
+      }
+    });
+  });
   return prisma.user.findUniqueOrThrow({ where: { id: userId }, select: workerUserSelect });
 }
 

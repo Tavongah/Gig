@@ -70,6 +70,7 @@ interface AdminUser {
   fullName: string;
   roles: string[];
   accountStatus: string;
+  displayStatus?: string;
   createdAt: string;
 }
 
@@ -363,9 +364,13 @@ export function App() {
     retry: false
   });
 
+  const [userStatusFilter, setUserStatusFilter] = useState("");
   const usersQuery = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: () => apiRequest<{ users: AdminUser[] }>("/admin/users"),
+    queryKey: ["admin-users", userStatusFilter],
+    queryFn: () =>
+      apiRequest<{ users: AdminUser[] }>(
+        userStatusFilter ? `/admin/users?status=${encodeURIComponent(userStatusFilter)}` : "/admin/users"
+      ),
     enabled: authenticated && activeTab === "users"
   });
 
@@ -708,6 +713,21 @@ export function App() {
         {activeTab === "users" ? (
           <section className="panel">
             <h2>All users</h2>
+            <p className="notice" style={{ marginBottom: 12 }}>
+              Active, deleted, and suspended accounts are listed separately. Deletion is not a suspension.
+            </p>
+            <label>
+              Status
+              <select value={userStatusFilter} onChange={(event) => setUserStatusFilter(event.target.value)}>
+                <option value="">All</option>
+                <option value="ACTIVE">Active</option>
+                <option value="DELETED">Deleted</option>
+                <option value="SUSPENDED">Suspended</option>
+                <option value="PENDING_APPROVAL">Pending approval</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </label>
             {usersQuery.error ? <p className="notice">{usersQuery.error.message}</p> : null}
             <table className="data-table">
               <thead>
@@ -717,18 +737,63 @@ export function App() {
                   <th>Roles</th>
                   <th>Status</th>
                   <th>Joined</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {(usersQuery.data?.users ?? []).map((user) => (
-                  <tr key={user.id}>
-                    <td>{user.fullName}</td>
-                    <td>{user.email}</td>
-                    <td>{user.roles.join(", ")}</td>
-                    <td>{user.accountStatus}</td>
-                    <td>{new Date(user.createdAt).toLocaleDateString()}</td>
-                  </tr>
-                ))}
+                {(usersQuery.data?.users ?? []).map((user) => {
+                  const status = user.displayStatus ?? user.accountStatus;
+                  const label =
+                    status === "DELETED"
+                      ? "Deleted"
+                      : status === "SUSPENDED"
+                        ? "Suspended"
+                        : status === "ACTIVE"
+                          ? "Active"
+                          : status;
+                  return (
+                    <tr key={user.id}>
+                      <td>{user.fullName}</td>
+                      <td>{user.email}</td>
+                      <td>{user.roles.join(", ")}</td>
+                      <td>{label}</td>
+                      <td>{new Date(user.createdAt).toLocaleDateString()}</td>
+                      <td>
+                        {status === "SUSPENDED" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const reason = window.prompt("Reason for lifting this suspension");
+                              if (!reason) return;
+                              void apiRequest(`/admin/accounts/${user.id}/unsuspend`, {
+                                method: "POST",
+                                body: JSON.stringify({ reason })
+                              }).then(() => usersQuery.refetch());
+                            }}
+                          >
+                            Unsuspend
+                          </button>
+                        ) : status !== "DELETED" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const reason = window.prompt("Suspension reason");
+                              if (!reason) return;
+                              void apiRequest(`/admin/accounts/${user.id}/suspend`, {
+                                method: "POST",
+                                body: JSON.stringify({ reason })
+                              }).then(() => usersQuery.refetch());
+                            }}
+                          >
+                            Suspend
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
