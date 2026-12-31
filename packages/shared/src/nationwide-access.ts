@@ -244,19 +244,27 @@ export function acceptFlexibleAddress(input: {
   latitude?: number | null;
   longitude?: number | null;
   country?: string | null;
+  /** City, town or village typed by the customer. Enough on its own. */
+  city?: string | null;
 }): { ok: true; address: AcceptedFlexibleAddress } | { ok: false; message: string } {
-  const text = String(input.text ?? "")
+  const typedCity = String(input.city ?? "").replace(/\s+/g, " ").trim();
+  const typed = String(input.text ?? "")
     .replace(/\s+/g, " ")
     .trim();
-  if (text.length < 3 || text.length > 240) {
+  const text =
+    typedCity.length >= 2 && !typed.toLowerCase().includes(typedCity.toLowerCase())
+      ? [typed, typedCity].filter(Boolean).join(", ")
+      : typed;
+  if (text.length < (typedCity.length >= 2 ? 2 : 3) || text.length > 240) {
     return { ok: false, message: "Enter the place, landmark, or village." };
   }
   const parts = text
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
-  const city = (parts.length >= 2 ? parts[parts.length - 1] : parts[0]) ?? text;
-  const line = parts.length >= 2 ? parts.slice(0, -1).join(", ") : text;
+  if (parts.length > 1 && /^(zimbabwe|zw)$/i.test(parts[parts.length - 1]!)) parts.pop();
+  const city = typedCity || ((parts.length >= 2 ? parts[parts.length - 1] : parts[0]) ?? text);
+  const line = typedCity ? typed || typedCity : parts.length >= 2 ? parts.slice(0, -1).join(", ") : text;
   const latitude = input.latitude;
   const longitude = input.longitude;
   const hasPoint =

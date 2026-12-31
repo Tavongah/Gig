@@ -103,6 +103,10 @@ export function CartScreen() {
       chooseAccount();
       return;
     }
+    if (browse.manual) {
+      navigation.navigate("CommerceCheckout");
+      return;
+    }
     if (!browse.exact) {
       navigation.navigate("ShopLocation", { next: "checkout" });
       return;
@@ -182,7 +186,7 @@ export function CartScreen() {
         await startGuestWhatsApp();
         return;
       }
-      if (!browse.exact) {
+      if (!browse.hasDeliveryPlace) {
         navigation.navigate("ShopLocation", { next: "checkout" });
         return;
       }
@@ -415,7 +419,7 @@ export function CartScreen() {
             <View className="mt-6 gap-1 rounded-2xl border border-border bg-surface p-4">
               <Text className="text-sm text-muted">Subtotal       {moneyLabel(quote.subtotalCents)}</Text>
               <Text className="text-sm text-muted">
-                Delivery       {deferred ? "Calculated at checkout" : moneyLabel(quote.deliveryFeeCents)}
+                Delivery       {browse.manual ? "To be confirmed by DUTS" : deferred ? "Calculated at checkout" : moneyLabel(quote.deliveryFeeCents)}
               </Text>
               {!deferred && quote.serviceFeeCents > 0 ? (
                 <Text className="text-sm text-muted">Service        {moneyLabel(quote.serviceFeeCents)}</Text>
@@ -442,7 +446,7 @@ export function CartScreen() {
                   These items are not tied to one shop yet.
                 </Text>
               )}
-              <Text className="text-sm text-muted">Delivery              Calculated at checkout</Text>
+              <Text className="text-sm text-muted">Delivery              {browse.manual ? "To be confirmed by DUTS" : "Calculated at checkout"}</Text>
             </View>
           ) : lines.length ? (
             <View className="mt-6 gap-1 rounded-2xl border border-border bg-surface p-4">

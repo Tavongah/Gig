@@ -284,6 +284,7 @@ export async function assignVerifiedProvider(adminId: string, taskId: string, he
   }
   const preview = await prisma.bigieTask.findUnique({ where: { id: taskId } });
   if (!preview) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  await (await import("./delivery-assist.js")).assertAssignableDeclaration(preview);
   if (preview.locationCountry && preview.destinationCountry && preview.locationCountry !== preview.destinationCountry) {
     const { assertInternationalWork } = await import("./identity.service.js");
     const now = new Date();
@@ -343,6 +344,7 @@ export async function assignLogisticsPartner(adminId: string, taskId: string, pa
   if (!partner?.approved) throw new AppError("Use an approved logistics partner.", 409, "PARTNER_NOT_APPROVED");
   const preview = await prisma.bigieTask.findUnique({ where: { id: taskId } });
   if (!preview) throw new AppError("Request not found.", 404, "NOT_FOUND");
+  await (await import("./delivery-assist.js")).assertAssignableDeclaration(preview);
   if (preview.publishedTripId) {
     const trip = await prisma.bigiePublishedTrip.findUnique({
       where: { id: preview.publishedTripId },
@@ -497,6 +499,7 @@ export async function recordPartnerConfirmation(adminId: string, taskId: string,
   if (task.status === "CANCELLED" || task.status === "COMPLETED") {
     throw new AppError("This request cannot take a delivery confirmation.", 409, "INVALID_STATUS_TRANSITION");
   }
+  await (await import("./delivery-assist.js")).assertNoCustomsHold(prisma, taskId);
   await prisma.bigieTask.update({
     where: { id: taskId },
     data: {

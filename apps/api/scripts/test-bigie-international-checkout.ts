@@ -134,7 +134,7 @@ async function main() {
         confirmedPriceCents: 1000,
         acceptedOfferId: `offer-intl-${stamp}`,
         acceptedHelperId: bigie.id,
-        crossBorderAcknowledged: true
+        description: "Two books", declaredValueCents: 4000, declaredCurrency: "USD", declaredItemQuantity: 2, approxWeightGrams: 1500, crossBorderAcknowledged: true
       }
     });
     process.env.BIGIE_INTERNATIONAL_CHECKOUT = "enabled";
@@ -191,7 +191,7 @@ async function main() {
         confirmedPriceCents: 100,
         acceptedOfferId: `offer-staff-${stamp}`,
         acceptedHelperId: bigie.id,
-        crossBorderAcknowledged: true
+        description: "Two books", declaredValueCents: 4000, declaredCurrency: "USD", declaredItemQuantity: 2, approxWeightGrams: 1500, crossBorderAcknowledged: true
       }
     });
     const staffOpened = await checkout.createInternationalCheckout(admin.id, staffTask.id, "DELIVERY_FEE", stripe.client);

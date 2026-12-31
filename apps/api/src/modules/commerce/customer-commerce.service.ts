@@ -58,6 +58,7 @@ import {
   isAcceptedUnresolvedRequest,
   type AcceptedUnresolvedRequest
 } from "./unresolved-checkout.service.js";
+import { isManualRequest, manualOrderStatusLabel, presentManualListItem, presentManualRequest } from "./manual-delivery.service.js";
 import { formatUnresolvedRequestAccepted } from "../whatsapp/copy.js";
 import { fulfillmentBlock, throwCoverageBlock } from "../bigie/coverage.service.js";
 import { getMerchantListingDetail } from "./listing-detail.js";
@@ -1434,6 +1435,7 @@ export async function listCustomerCommerceOrders(userId: string) {
   }));
 
   const multi = checkouts.map((c) => {
+    if (isManualRequest(c)) return presentManualListItem(c);
     if (c.status === "AWAITING_FULFILLMENT" || c.status === "PRICE_PROPOSED" || c.status === "CUSTOMER_APPROVED") {
       const awaiting = c.status === "AWAITING_FULFILLMENT";
       const sourceOwned = c.fulfillmentOwner === "COURIER_SOURCE";
@@ -1493,7 +1495,7 @@ export async function listCustomerCommerceOrders(userId: string) {
       id: view.id,
       orderNumber: view.orderNumber,
       status: view.status,
-      statusLabel: view.statusLabel ?? "Order confirmed",
+      statusLabel: c.manualDelivery ? manualOrderStatusLabel(c) : view.statusLabel ?? "Order confirmed",
       fulfillmentHint: view.fulfillmentHint,
       totalCents: view.totalCents,
       hideMerchandiseTotal: false,
@@ -1538,6 +1540,7 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
     }
   });
   if (checkout) {
+    if (isManualRequest(checkout)) return presentManualRequest(checkout);
     if (
       checkout.status === "AWAITING_FULFILLMENT" ||
       checkout.status === "PRICE_PROPOSED" ||
@@ -1627,7 +1630,7 @@ export async function getCustomerCommerceOrder(userId: string, orderId: string) 
     return {
       order: {
         ...view,
-        statusLabel: view.statusLabel ?? "Order confirmed"
+        statusLabel: checkout.manualDelivery ? manualOrderStatusLabel(checkout) : view.statusLabel ?? "Order confirmed"
       }
     };
   }

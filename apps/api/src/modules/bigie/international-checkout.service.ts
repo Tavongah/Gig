@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { assertDeclarationComplete, declarationSelect } from "./delivery-assist.js";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { isUsableStripePublishableKey, isUsableStripeSecretKey } from "../../lib/stripe.js";
@@ -132,7 +133,8 @@ async function loadTask(taskId: string) {
       commerceCheckoutId: true,
       locationCountry: true,
       destinationCountry: true,
-      awaitingAvailability: true
+      awaitingAvailability: true,
+      ...declarationSelect
     }
   });
   if (!task) throw new AppError("Request not found.", 404, "NOT_FOUND");
@@ -149,6 +151,7 @@ async function assertEligible(customerId: string, taskId: string, purpose: Inter
   if (task.deliveryScope !== "INTERNATIONAL" || task.deliveryReach !== "INTERNATIONAL") {
     throw new AppError("Electronic payment is only for an international delivery.", 409, "INTERNATIONAL_PAYMENT_ONLY");
   }
+  if (await internationalCheckoutAllowedFor(customerId)) assertDeclarationComplete(task);
   if (task.awaitingAvailability) {
     const { releaseAwaitingInternationalTask } = await import("./bigie.service.js");
     if (!(await releaseAwaitingInternationalTask(task.id))) {

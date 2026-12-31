@@ -1,3 +1,5 @@
+import { citiesMatch, isZimbabwe, splitZimbabweAddress } from "@gigflow/shared";
+
 const WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const SKEW_MS = 2 * 60 * 1000;
 
@@ -20,7 +22,21 @@ function hasCoordinates(place: Place | null | undefined): boolean {
   return place?.lat != null && place?.lng != null && Number.isFinite(place.lat) && Number.isFinite(place.lng);
 }
 
-/** A written address is valid without coordinates. Mixed or incomplete places stay on the coordinate check. */
+/**
+ * City for a written Zimbabwean place that arrived without one, as older apps send it.
+ * The customer's own words are used. No list of towns and no coordinates are involved.
+ */
+export function zimbabweCityFallback(place: Place | null | undefined): string | null {
+  if (!place || !isZimbabwe(place.country) || (place.city ?? "").trim()) return null;
+  const city = splitZimbabweAddress(place.label || place.line).city;
+  return city.length >= 2 ? city : null;
+}
+
+/**
+ * A written address is valid without coordinates.
+ * When a Zimbabwean end has no coordinates, the request uses manual confirmation even if the other end has them.
+ * Other mixed or incomplete places stay on the coordinate check.
+ */
 export function classifyServiceability(
   pickup: Place | null | undefined,
   destination: Place | null | undefined
@@ -29,6 +45,13 @@ export function classifyServiceability(
   if (ends.some((place) => !place)) return "INCOMPLETE";
   const coordinates = ends.map((place) => hasCoordinates(place));
   if (coordinates.every(Boolean)) return "COORDINATE";
+  const written = ends.filter((place) => !hasCoordinates(place));
+  if (
+    written.some((place) => isZimbabwe(place?.country)) &&
+    written.every((place) => hasText(place) || Boolean(zimbabweCityFallback(place)))
+  ) {
+    return "MANUAL";
+  }
   if (coordinates.some(Boolean)) return "INCOMPLETE";
   if (ends.every((place) => hasText(place))) return "MANUAL";
   return "INCOMPLETE";
@@ -45,7 +68,7 @@ export function walkingUnsuitable(input: {
   if (input.weightBand === "HEAVY") return true;
   const pickup = input.pickupCity?.trim().toLowerCase() ?? "";
   const destination = input.destinationCity?.trim().toLowerCase() ?? "";
-  return Boolean(pickup && destination && pickup !== destination);
+  return Boolean(pickup && destination && !citiesMatch(pickup, destination));
 }
 
 export function scheduleFields(input: {

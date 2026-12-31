@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { isIsoCountryCode, normalizeCountryCode } from "./country.js";
+import { customsCurrencySchema } from "./bigie-customs.js";
 import {
   BIGIE_HANDLING_PROMPT,
   BIGIE_HANDLING_UNSAFE,
@@ -340,6 +341,8 @@ const REFUSAL_COPY: Record<BigieRefusalCode, string> = {
   UNCERTAIN: "I can't tell if that's something Bigie can do, so I haven't created a request."
 };
 
+const CASH_ACTION = /\b(send|transfer|withdraw|collect|carry|handle|handling)\b[^.]{0,40}\b(cash|money)\b|\b(cash|money)\b[^.]{0,40}\b(send|transfer|withdraw|collect|handling|handle)\b/i;
+
 const REFUSAL_RULES: Array<{ code: BigieRefusalCode; pattern: RegExp }> = [
   {
     code: "ILLEGAL",
@@ -348,7 +351,7 @@ const REFUSAL_RULES: Array<{ code: BigieRefusalCode; pattern: RegExp }> = [
   { code: "CASH", pattern: /eco[-\s]?cash|\bzipit\b|\binn\s?bucks\b|\bmobile money\b|\bcash\s*out\b/i },
   {
     code: "CASH",
-    pattern: /\b(send|transfer|withdraw|collect|carry|handle|handling)\b[^.]{0,40}\b(cash|money)\b|\b(cash|money)\b[^.]{0,40}\b(send|transfer|withdraw|collect|handling|handle)\b/i
+    pattern: CASH_ACTION
   },
   {
     code: "MEDICINE",
@@ -517,6 +520,25 @@ export function firstBigieRefusal(
   return null;
 }
 
+/**
+ * Addresses name landmarks such as a clinic, supermarket, kombi rank or "Cash & Carry".
+ * Only words that commonly name a landmark are ignored. Every other refusal rule still applies.
+ */
+const LANDMARK_WORDS =
+  /\b(eco[-\s]?cash|zipit|inn\s?bucks|cash|money|payment|pharmacy|chemist|clinic|hospital|medicine|wine|spirits|passport|national id|birth certificate|child|children|baby|kids?|child\s?care|furniture|taxi|kombi|vehicle|mechanic|grocer(?:y|ies)|supermarket|tuckshop)\b/gi;
+
+export function firstBigiePlaceRefusal(texts: Array<string | null | undefined>): BigieRefusal | null {
+  for (const text of texts) {
+    const value = text?.trim();
+    if (!value) continue;
+    // Action phrases such as "withdraw cash" are checked before landmark words are removed.
+    if (CASH_ACTION.test(value)) return { code: "CASH", message: REFUSAL_COPY.CASH };
+    const found = detectBigieRefusal(value.replace(LANDMARK_WORDS, "place"));
+    if (found) return found;
+  }
+  return null;
+}
+
 export const BIGIE_REQUEST_KINDS = ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST", "BUY_AND_DELIVER"] as const;
 export type BigieRequestKind = (typeof BIGIE_REQUEST_KINDS)[number];
 export const BIGIE_HANDOVER_ARRANGEMENTS = ["HOME", "MEETING_POINT"] as const;
@@ -526,7 +548,7 @@ export function isProductRequestKind(value: unknown): boolean {
   return value === "PRODUCT_COLLECTION" || value === "CUSTOM_PRODUCT_REQUEST" || value === "BUY_AND_DELIVER";
 }
 
-export const bigiePlaceSchema = z.object({
+const bigiePlaceObject = z.object({
   label: z.string().trim().min(2).max(160),
   area: z.string().trim().max(120).nullable().optional(),
   line: z.string().trim().max(200).nullable().optional(),
@@ -543,6 +565,18 @@ export const bigiePlaceSchema = z.object({
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional()
 });
+
+/** A Zimbabwean place may arrive with only a country and city. The city then becomes its label. */
+export const bigiePlaceSchema = z.preprocess((value) => {
+  if (!value || typeof value !== "object") return value;
+  const place = value as { label?: unknown; city?: unknown; country?: unknown };
+  const country = typeof place.country === "string" ? place.country.trim().toUpperCase() : "ZW";
+  const label = typeof place.label === "string" ? place.label.trim() : "";
+  const city = typeof place.city === "string" ? place.city.trim() : "";
+  if (country !== "ZW" || label.length >= 2 || city.length < 2) return value;
+  if (place.label != null && typeof place.label !== "string") return value;
+  return { ...place, label: city };
+}, bigiePlaceObject);
 
 export type BigiePlaceInput = z.infer<typeof bigiePlaceSchema>;
 
@@ -589,6 +623,9 @@ export const bigiePatchSchema = z
     scheduledEnd: z.string().datetime().nullable().optional(),
     parcelQuantity: z.number().int().min(1).max(99).nullable().optional(),
     declaredValueCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
+    declaredCurrency: customsCurrencySchema.nullable().optional(),
+    declaredItemQuantity: z.number().int().min(1).max(999).nullable().optional(),
+    approxWeightGrams: z.number().int().min(1).max(2_000_000).nullable().optional(),
     crossBorderAcknowledged: z.boolean().optional(),
     fragile: z.boolean().nullable().optional(),
     requestKind: z.enum(BIGIE_REQUEST_KINDS).nullable().optional(),
@@ -915,6 +952,25 @@ function stringsFromUnknown(value: unknown): string[] {
   for (const key of ["description", "publicDescription", "instructions", "privateInstructions", "contactNumber", "preferredTime", "category", "otherKind", "handlingNotes"]) {
     if (typeof record[key] === "string") texts.push(record[key]);
   }
+  if (Array.isArray(record.transcript)) {
+    for (const entry of record.transcript) {
+      if (entry && typeof entry === "object" && typeof (entry as { body?: unknown }).body === "string" && !isPlaceStep(entry)) {
+        texts.push((entry as { body: string }).body);
+      }
+    }
+  }
+  return texts;
+}
+
+function isPlaceStep(entry: object): boolean {
+  const step = (entry as { step?: unknown }).step;
+  return step === "location" || step === "destination";
+}
+
+function placeStringsFromUnknown(value: unknown): string[] {
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const texts: string[] = [];
   for (const key of ["location", "destination"]) {
     const place = record[key];
     if (!place || typeof place !== "object") continue;
@@ -925,7 +981,7 @@ function stringsFromUnknown(value: unknown): string[] {
   }
   if (Array.isArray(record.transcript)) {
     for (const entry of record.transcript) {
-      if (entry && typeof entry === "object" && typeof (entry as { body?: unknown }).body === "string") {
+      if (entry && typeof entry === "object" && typeof (entry as { body?: unknown }).body === "string" && isPlaceStep(entry)) {
         texts.push((entry as { body: string }).body);
       }
     }
@@ -934,8 +990,7 @@ function stringsFromUnknown(value: unknown): string[] {
 }
 
 export function validateBigieConfirm(input: unknown): BigieConfirmResult {
-  const kind = input && typeof input === "object" ? (input as { requestKind?: unknown }).requestKind : null;
-  const refusal = firstBigieRefusal(stringsFromUnknown(input), { allowProductRequest: isProductRequestKind(kind) });
+  const refusal = refusalInBigiePatch(input);
   if (refusal) return { ok: false, code: "BIGIE_NOT_ALLOWED", message: refusal.message };
   if (input && typeof input === "object") {
     const record = input as { category?: unknown; otherKind?: unknown };
@@ -958,7 +1013,10 @@ export function validateBigieConfirm(input: unknown): BigieConfirmResult {
 
 export function refusalInBigiePatch(input: unknown): BigieRefusal | null {
   const kind = input && typeof input === "object" ? (input as { requestKind?: unknown }).requestKind : null;
-  return firstBigieRefusal(stringsFromUnknown(input), { allowProductRequest: isProductRequestKind(kind) });
+  return (
+    firstBigieRefusal(stringsFromUnknown(input), { allowProductRequest: isProductRequestKind(kind) }) ??
+    firstBigiePlaceRefusal(placeStringsFromUnknown(input))
+  );
 }
 
 export type BigieCollected = {
@@ -1411,7 +1469,10 @@ export function applyBigieInput(
     const exactChoice =
       (optionKey ? choiceOptions.find((option) => option.key === optionKey) : null) ?? (text ? matchOption(text, choiceOptions) : null);
     if (!exactChoice) {
-      const refusal = detectBigieRefusal(text) ?? (input.place ? detectBigieRefusal(input.place.label) : null);
+      const refusal =
+        state.step === "location" || state.step === "destination"
+          ? firstBigiePlaceRefusal([text, input.place?.label])
+          : detectBigieRefusal(text) ?? (input.place ? firstBigiePlaceRefusal([input.place.label]) : null);
       if (refusal) {
         const customer = customerLine(state.step, text, optionKey);
         const reply = scriptLine(state.step, refusal.message);
@@ -1561,7 +1622,7 @@ export function applyBigieInput(
       const reply = scriptLine(state.step, "Add the place name, like a suburb and a nearby landmark.");
       return rejected(state, [customer, reply], null, false);
     }
-    const placeRefusal = firstBigieRefusal([place.label, place.area, place.line, place.city, place.region]);
+    const placeRefusal = firstBigiePlaceRefusal([place.label, place.area, place.line, place.city, place.region]);
     if (placeRefusal) {
       const customer = customerLine(state.step, place.label, null);
       const reply = scriptLine(state.step, placeRefusal.message);

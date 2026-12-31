@@ -23,6 +23,7 @@ import { BigieCashCard, type CashView } from "../../components/bigie/BigieCashCa
 import { BigieSupportStatus } from "../../components/bigie/BigieSupportStatus";
 import { AppButton } from "../../components/AppButton";
 import { DutsCard } from "../../components/DutsCard";
+import { DeliveryAssist } from "../../components/bigie/DeliveryAssist";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { FormInput } from "../../components/FormInput";
 import { Screen } from "../../components/Screen";
@@ -322,6 +323,9 @@ export function HelperJobScreen({ navigation, route }: Props) {
               <Text className="text-sm leading-5 text-muted">{BIGIE_HELPER_SUSPENDED_READONLY_COPY}</Text>
             ) : null}
           </DutsCard>
+        ) : null}
+        {session && detail && detail.availability !== "unavailable" ? (
+          <DeliveryAssist token={session.token} task={detail} role="helper" readOnly={!approved} onSaved={() => void job.refetch()} />
         ) : null}
         {approved && detail?.availability === "open" && detail.customerOfferCents != null ? (
           <View className="gap-3">

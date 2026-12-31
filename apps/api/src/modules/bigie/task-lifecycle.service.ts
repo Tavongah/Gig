@@ -14,6 +14,7 @@ import { presentOwnedBigieTask } from "./bigie.service.js";
 import { presentAcceptedHelperTask } from "./offer.service.js";
 import { ensureOpenSupportReview, presentCustomerSupportReview } from "./support-review.service.js";
 import { loadCustodySummary } from "./custody.service.js";
+import { assertNoCustomsHold } from "./delivery-assist.js";
 
 /**
  * Stage D progress for one accepted Bigie task.
@@ -218,6 +219,7 @@ export async function finishBigieTask(helperId: string, taskId: string) {
       }
       if (task.status !== "IN_PROGRESS") mismatch();
       await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_FINISH_FREEZE_COPY);
+      await assertNoCustomsHold(tx, taskId);
 
       const moved = await tx.bigieTask.updateMany({
         where: { id: taskId, acceptedHelperId: helperId, status: "IN_PROGRESS" },
@@ -262,6 +264,7 @@ export async function confirmBigieCompletion(customerId: string, taskId: string)
       }
       if (task.status !== "AWAITING_CUSTOMER_CONFIRMATION") mismatch();
       await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_CONFIRM_FREEZE_COPY);
+      await assertNoCustomsHold(tx, taskId);
 
       const moved = await tx.bigieTask.updateMany({
         where: { id: taskId, customerId, status: "AWAITING_CUSTOMER_CONFIRMATION" },
@@ -548,6 +551,7 @@ export async function confirmBigieDeliveryPin(
       if (row.deliveryConfirmedAt) return { task: await helperView(tx, taskId) };
       if (task.status !== "IN_PROGRESS") mismatch();
       await assertNoOpenCancelAfterStart(tx, taskId, BIGIE_CANCEL_FINISH_FREEZE_COPY);
+      await assertNoCustomsHold(tx, taskId);
       if (row.pickupPin && !row.pickupConfirmedAt) {
         throw new AppError("Confirm pickup before delivery.", 409, "PICKUP_CONFIRMATION_REQUIRED");
       }

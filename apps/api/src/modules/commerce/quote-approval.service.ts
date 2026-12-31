@@ -52,8 +52,8 @@ type CheckoutRow = {
   serviceFeeCents: number;
   totalCents: number;
   deliveryLabel: string;
-  deliveryLatitude: { toString(): string } | number;
-  deliveryLongitude: { toString(): string } | number;
+  deliveryLatitude: { toString(): string } | number | null;
+  deliveryLongitude: { toString(): string } | number | null;
   orderSource: OrderSource;
   packageClass: string | null;
   lines: CheckoutLine[];
@@ -141,6 +141,16 @@ async function revalidateSources(row: CheckoutRow) {
   return merchantId;
 }
 
+async function assertQuoteCurrent(row: NonNullable<Awaited<ReturnType<typeof loadCheckout>>>) {
+  if (row.manualDelivery) {
+    const { revalidateManualQuote } = await import("./manual-delivery.service.js");
+    return revalidateManualQuote(row);
+  }
+  assertTotals(row);
+  await revalidateSources(row);
+  return null;
+}
+
 /** Drop a proposal so its approval id cannot be reused. Does not create a new quote. */
 export async function invalidateProposedQuote(checkoutId: string) {
   const current = await prisma.commerceCheckout.findFirst({
@@ -150,6 +160,13 @@ export async function invalidateProposedQuote(checkoutId: string) {
   if (current.fulfillmentOwner === "COURIER_SOURCE") {
     const { declineOpenSourceProposal } = await import("./source-price.service.js");
     await declineOpenSourceProposal(checkoutId, "REJECTED");
+    return;
+  }
+  if (current.manualDelivery) {
+    await prisma.commerceCheckout.updateMany({
+      where: { id: checkoutId, status: { in: ["PRICE_PROPOSED", "CUSTOMER_APPROVED"] }, approvalId: current.approvalId },
+      data: { status: "AWAITING_FULFILLMENT", approvalId: null, quoteExpiresAt: null, approvedAt: null, itemsSubtotalCents: 0, deliveryFeeCents: 0, serviceFeeCents: 0, totalCents: 0 }
+    });
     return;
   }
   if (
@@ -273,8 +290,7 @@ export async function approveProposedQuote(input: {
     throw new AppError("That total has expired.", 409, "QUOTE_EXPIRED");
   }
   try {
-    assertTotals(row);
-    await revalidateSources(row);
+    await assertQuoteCurrent(row);
   } catch (error) {
     if (error instanceof AppError && error.code === "QUOTE_SOURCE_CHANGED") {
       await invalidateProposedQuote(row.id);
@@ -378,9 +394,9 @@ export async function handoffApprovedQuote(input: {
     throw new AppError("Confirm the total before choosing payment.", 409, "QUOTE_NOT_APPROVED");
   }
 
+  let manual: Awaited<ReturnType<typeof assertQuoteCurrent>>;
   try {
-    assertTotals(row);
-    await revalidateSources(row);
+    manual = await assertQuoteCurrent(row);
   } catch (error) {
     if (error instanceof AppError && error.code === "QUOTE_SOURCE_CHANGED") {
       await invalidateProposedQuote(row.id);
@@ -388,7 +404,7 @@ export async function handoffApprovedQuote(input: {
     throw error;
   }
 
-  const merchantId = row.lines[0]?.sourceMerchantId;
+  const merchantId = manual?.merchantId ?? row.lines[0]?.sourceMerchantId;
   if (!merchantId) throw new AppError("This quote no longer matches the shop price.", 409, "QUOTE_SOURCE_CHANGED");
 
   let createdId: string;
@@ -419,7 +435,7 @@ export async function handoffApprovedQuote(input: {
         customerId: row.customerId ?? undefined,
         commerceCustomerId: row.commerceCustomerId ?? undefined,
         merchantId,
-        lines: row.lines.map((line) => ({
+        lines: manual?.lines ?? row.lines.map((line) => ({
           productId: line.sourceProductId!,
           productName: line.productNameSnapshot,
           quantity: line.quantity,
@@ -428,8 +444,8 @@ export async function handoffApprovedQuote(input: {
           merchantId
         })),
         deliveryLabel: row.deliveryLabel,
-        deliveryLatitude: Number(row.deliveryLatitude),
-        deliveryLongitude: Number(row.deliveryLongitude),
+        deliveryLatitude: manual ? null : Number(row.deliveryLatitude),
+        deliveryLongitude: manual ? null : Number(row.deliveryLongitude),
         typedAddress: row.deliveryLabel,
         customerWhatsAppPhone: row.customerWhatsAppPhone ?? input.actor.phone ?? undefined,
         paymentMethod: method,

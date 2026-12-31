@@ -10,6 +10,8 @@ import { ReadinessAdminPanel } from "./ReadinessAdminPanel";
 import { FinanceAdminPanel } from "./FinanceAdminPanel";
 import { TripAdminPanel } from "./TripAdminPanel";
 import { DeliveryOperationsPanel } from "./DeliveryOperationsPanel";
+import { CustomsRequestsPanel, type CustomsList } from "./CustomsRequestsPanel";
+import { ManualDeliveriesPanel, type ManualDeliveryList } from "./ManualDeliveriesPanel";
 import { DeliveryRecoveryPanel } from "./DeliveryRecoveryPanel";
 import {
   BigieHelperApplicationsPanel,
@@ -82,7 +84,7 @@ interface AdminGig {
   client?: { fullName: string };
 }
 
-type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "safety" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations" | "delivery-ops";
+type AdminTab = "overview" | "pending" | "users" | "gigs" | "commerce" | "markets" | "safety" | "trips" | "purchases" | "readiness" | "finance" | "cross-border" | "operations" | "delivery-ops" | "customs" | "manual-delivery";
 type CommerceSubTab = "merchants" | "orders" | "catalog" | "deliveries" | "unlisted";
 type OperationsModule =
   | "delivery-recovery"
@@ -380,6 +382,20 @@ export function App() {
     enabled: authenticated && activeTab === "gigs"
   });
 
+  const customsQuery = useQuery({
+    queryKey: ["customs-list", "OPEN"],
+    queryFn: () => apiRequest<CustomsList>("/admin/bigie/customs?status=OPEN"),
+    enabled: authenticated,
+    retry: false,
+    refetchInterval: 60_000
+  });
+  const manualQuery = useQuery({
+    queryKey: ["manual-deliveries", "OPEN"],
+    queryFn: () => apiRequest<ManualDeliveryList>("/admin/manual-deliveries?status=OPEN"),
+    enabled: authenticated,
+    retry: false,
+    refetchInterval: 60_000
+  });
   const operationsQuery = useQuery({
     queryKey: ["admin-operations"],
     queryFn: () =>
@@ -569,11 +585,15 @@ export function App() {
               ["Cross-Border Orders", "cross-border"],
               ["Operations", "operations"],
               ["Delivery Operations", "delivery-ops"],
+              ["Customs Requests", "customs"],
+              ["Manual Deliveries", "manual-delivery"],
               ["Local Help", "gigs"]
             ] as const
           ).map(([label, tab]) => (
             <button key={tab} type="button" className={activeTab === tab ? "nav-active" : ""} onClick={() => setActiveTab(tab)}>
               {label}
+              {tab === "customs" && (customsQuery.data?.unresolved ?? 0) > 0 ? <span className="nav-badge">{customsQuery.data?.unresolved}</span> : null}
+              {tab === "manual-delivery" && (manualQuery.data?.needsAction ?? 0) > 0 ? <span className="nav-badge">{manualQuery.data?.needsAction}</span> : null}
               {tab === "pending" && pendingCount > 0 ? <span className="nav-badge">{pendingCount}</span> : null}
               {tab === "operations" && (operationsQuery.data?.modules.find((m) => m.id === "delivery-recovery")?.openCount ?? 0) > 0 ? (
                 <span className="nav-badge">
@@ -839,6 +859,8 @@ export function App() {
 
         {activeTab === "cross-border" ? <CrossBorderPanel apiRequest={apiRequest} /> : null}
 
+        {activeTab === "customs" ? <CustomsRequestsPanel apiRequest={apiRequest} /> : null}
+        {activeTab === "manual-delivery" ? <ManualDeliveriesPanel apiRequest={apiRequest} /> : null}
         {activeTab === "delivery-ops" ? <DeliveryOperationsPanel apiRequest={apiRequest} /> : null}
 
         {activeTab === "operations" ? (

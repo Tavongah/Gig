@@ -18,6 +18,7 @@ export function CommerceOrderDetailScreen({ route }: Props) {
   });
   const [payerPhone, setPayerPhone] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
   const [deliveryCode, setDeliveryCode] = useState<string | null>(null);
 
   if (query.isLoading || !query.data) {
@@ -33,11 +34,12 @@ export function CommerceOrderDetailScreen({ route }: Props) {
   if (!order) {
     const quote = payload.priceProposed || payload.customerApproved;
     return (
-      <View className="flex-1 bg-background px-5 pt-8">
+      <ScrollView className="flex-1 bg-background px-5" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 32, paddingBottom: 40 }}>
         <Text className="text-2xl font-black text-ink">YOUR DUTS REQUEST</Text>
         <Text className="mt-3 text-base text-muted">
           {payload.message ?? "This request isn't ready for payment. We'll confirm the total first."}
         </Text>
+        {payload.manualDelivery && payload.deliveryLabel ? <Text className="mt-3 text-base text-ink">Deliver to: {payload.deliveryLabel}</Text> : null}
         {payload.lines?.length ? (
           <View className="mt-6 gap-2">
             {payload.lines.map((line) => (
@@ -52,6 +54,9 @@ export function CommerceOrderDetailScreen({ route }: Props) {
                   <Text className="text-base text-ink">Items — ${((payload.itemsSubtotalCents ?? 0) / 100).toFixed(2)}</Text>
                 ) : null}
                 <Text className="text-base text-ink">Delivery — ${((payload.deliveryFeeCents ?? 0) / 100).toFixed(2)}</Text>
+                {payload.serviceFeeCents ? (
+                  <Text className="text-base text-ink">Service — ${(payload.serviceFeeCents / 100).toFixed(2)}</Text>
+                ) : null}
                 <Text className="text-lg font-black text-ink">Total — ${((payload.totalCents ?? 0) / 100).toFixed(2)}</Text>
               </>
             ) : null}
@@ -63,6 +68,7 @@ export function CommerceOrderDetailScreen({ route }: Props) {
             disabled={busy}
             onPress={async () => {
               setBusy(true);
+              setFailure("");
               try {
                 await api.approveCommerceQuote(
                   route.params.orderId,
@@ -70,6 +76,9 @@ export function CommerceOrderDetailScreen({ route }: Props) {
                   token
                 );
                 await query.refetch();
+              } catch (err) {
+                setFailure(err instanceof Error && err.message ? err.message : "That didn't work. Please try again.");
+                void query.refetch();
               } finally {
                 setBusy(false);
               }
@@ -86,9 +95,13 @@ export function CommerceOrderDetailScreen({ route }: Props) {
               disabled={busy}
               onPress={async () => {
                 setBusy(true);
+                setFailure("");
                 try {
                   const result = await api.regenerateDeliveryPins(payload.gigId!, token);
                   setDeliveryCode(result.secrets.deliveryPin);
+                } catch (err) {
+                  setFailure(err instanceof Error && err.message ? err.message : "That didn't work. Please try again.");
+                  void query.refetch();
                 } finally {
                   setBusy(false);
                 }
@@ -108,6 +121,7 @@ export function CommerceOrderDetailScreen({ route }: Props) {
               disabled={busy}
               onPress={async () => {
                 setBusy(true);
+                setFailure("");
                 try {
                   await api.handoffCommerceQuote(
                     route.params.orderId,
@@ -115,6 +129,9 @@ export function CommerceOrderDetailScreen({ route }: Props) {
                     token
                   );
                   await query.refetch();
+                } catch (err) {
+                  setFailure(err instanceof Error && err.message ? err.message : "That didn't work. Please try again.");
+                  void query.refetch();
                 } finally {
                   setBusy(false);
                 }
@@ -133,6 +150,7 @@ export function CommerceOrderDetailScreen({ route }: Props) {
               disabled={busy}
               onPress={async () => {
                 setBusy(true);
+                setFailure("");
                 try {
                   await api.handoffCommerceQuote(
                     route.params.orderId,
@@ -145,6 +163,9 @@ export function CommerceOrderDetailScreen({ route }: Props) {
                     token
                   );
                   await query.refetch();
+                } catch (err) {
+                  setFailure(err instanceof Error && err.message ? err.message : "That didn't work. Please try again.");
+                  void query.refetch();
                 } finally {
                   setBusy(false);
                 }
@@ -154,7 +175,29 @@ export function CommerceOrderDetailScreen({ route }: Props) {
             </Pressable>
           </View>
         ) : null}
-      </View>
+        {failure ? <Text className="mt-4 text-sm text-danger">{failure}</Text> : null}
+        {payload.canCancel ? (
+          <Pressable
+            accessibilityRole="button"
+            className="mt-6 min-h-[44px] items-center justify-center"
+            disabled={busy}
+            onPress={async () => {
+              setBusy(true);
+              setFailure("");
+              try {
+                await api.cancelManualDelivery(route.params.orderId, token);
+              } catch (err) {
+                setFailure(err instanceof Error && err.message ? err.message : "That didn't work. Please try again.");
+              } finally {
+                await query.refetch();
+                setBusy(false);
+              }
+            }}
+          >
+            <Text className="text-sm font-bold text-danger">Cancel request</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
     );
   }
 

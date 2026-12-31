@@ -10,6 +10,7 @@ import { friendlyCheckoutError, moneyLabel } from "../../lib/checkout-flow";
 import { DUTS } from "../../lib/theme";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
+import { ManualDeliveryCheckout } from "./ManualDeliveryCheckout";
 import { useShopLocationStore } from "../../stores/shop-location.store";
 import { cartLineKey, useCommerceCartStore } from "../../stores/commerce-cart.store";
 import { applyMerchantCatalogCart, toCheckoutLine } from "../../lib/storefront-cart";
@@ -47,6 +48,7 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
   const token = session?.token;
   const user = session?.user;
   const location = useShopLocationStore((s) => s.location);
+  const manualAddress = useShopLocationStore((s) => s.manualAddress);
   const lines = useCommerceCartStore((s) => s.lines);
   const clear = useCommerceCartStore((s) => s.clear);
   const desired = useDesiredBasketStore((s) => s.lines);
@@ -69,10 +71,10 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
   }, [session, navigation]);
 
   useEffect(() => {
-    if (session && !location && lines.length) {
+    if (session && !location && !manualAddress && lines.length) {
       navigation.replace("ShopLocation", { next: "checkout" });
     }
-  }, [session, location, lines.length, navigation]);
+  }, [session, location, manualAddress, lines.length, navigation]);
 
   const prepQuery = useQuery({
     queryKey: [
@@ -197,6 +199,19 @@ export function CommerceCheckoutScreen({ navigation }: Props) {
 
   if (!session || !token || !user) {
     return null;
+  }
+
+  if (!location && manualAddress) {
+    return (
+      <ManualDeliveryCheckout
+        key={manualAddress.label}
+        address={manualAddress}
+        token={token}
+        phone={user.phoneNumber ?? ""}
+        onChangeAddress={() => navigation.navigate("ShopLocation")}
+        onSent={(orderId) => navigation.replace("CommerceOrderDetail", { orderId })}
+      />
+    );
   }
 
   if (!location) {

@@ -674,7 +674,7 @@ export async function ensureCombinedCheckoutDelivery(checkoutId: string, io: Ser
     }
   });
   if (!checkout) throw new AppError("Checkout not found.", 404, "ORDER_NOT_FOUND");
-  if (checkout.bigieTask) {
+  if (checkout.bigieTask || checkout.manualDelivery) {
     return { delivery: null, secrets: null, idempotentReplay: true as const };
   }
   if (checkout.linkedDeliveryGigId) {

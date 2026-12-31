@@ -79,10 +79,10 @@ export function ShopHomeScreen() {
   useEffect(() => {
     if (!browse.isGuest && pendingCheckout && lines.length && browse.ready) {
       setPendingCheckout(false);
-      if (browse.exact) navigation.navigate("CommerceCheckout");
+      if (browse.hasDeliveryPlace) navigation.navigate("CommerceCheckout");
       else navigation.navigate("ShopLocation", { next: "checkout" });
     }
-  }, [browse.isGuest, browse.ready, browse.exact, pendingCheckout, lines.length, navigation, setPendingCheckout]);
+  }, [browse.isGuest, browse.ready, browse.hasDeliveryPlace, pendingCheckout, lines.length, navigation, setPendingCheckout]);
 
   const shoppingQuery = useQuery({
     queryKey: ["commerce-shopping-access", browse.token],

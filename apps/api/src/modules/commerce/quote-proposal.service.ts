@@ -63,8 +63,8 @@ type CheckoutRow = {
   deliveryFeeCents: number;
   totalCents: number;
   deliveryLabel: string;
-  deliveryLatitude: { toString(): string } | number;
-  deliveryLongitude: { toString(): string } | number;
+  deliveryLatitude: { toString(): string } | number | null;
+  deliveryLongitude: { toString(): string } | number | null;
   lines: LineRow[];
 };
 
@@ -280,6 +280,7 @@ export async function proposeMerchantPriceForCheckout(checkoutId: string): Promi
     };
   }
   if (row.validationFixture) return present(row, "FIXTURE_EXCLUDED", "VALIDATION_FIXTURE");
+  if (row.manualDelivery) return present(row, "NOT_PRICED", "MANUAL_DELIVERY");
   if (row.status === CommerceCheckoutStatus.PRICE_PROPOSED) return inspectProposal(row);
   if (row.status !== CommerceCheckoutStatus.AWAITING_FULFILLMENT) {
     return present(row, "NOT_PRICED", "NOT_AWAITING");

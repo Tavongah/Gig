@@ -298,6 +298,10 @@ if [[ "\$*" == *_prisma_migrations* ]]; then
   printf '%s\n' "\${GIGFLOW_FAKE_MIGRATION_STATUS:?}"
   exit 0
 fi
+if [[ "\$*" == *pg_trigger* ]]; then
+  printf '%s\n' "\${GIGFLOW_FAKE_CUSTOMS_GUARDS:-2}"
+  exit 0
+fi
 if [[ "\$*" == *pg_stat_activity* ]]; then
   printf '%s\n' "0"
   exit 0
@@ -454,9 +458,10 @@ simulate() {
   [[ "$sha_a" != "$sha_b" ]] || fail "fixture commits were not distinct"
   mkdir -p "$(dirname "$release")"
   printf '%s\n' "$RELEASE_MARKER" > "$release"
-  local health_ok=yes timeout=12 curl_fault="" curl_faults=0 rollback_id=ok
+  local health_ok=yes timeout=12 curl_fault="" curl_faults=0 rollback_id=ok guards=2
   case "$mode" in
     failure) health_ok=no; timeout=3 ;;
+    guards) guards=1 ;;
     permanent) timeout=3; curl_fault=permanent ;;
     refuse) curl_fault=refuse; curl_faults=2 ;;
     delay) curl_fault=delay; curl_faults=2 ;;
@@ -481,6 +486,7 @@ simulate() {
     GIGFLOW_CURL_COUNT_FILE="$tmp/curl.count" \
     GIGFLOW_CURL_DELAY_SECONDS=1 \
     GIGFLOW_FAKE_ROLLBACK_ID="$rollback_id" \
+    GIGFLOW_FAKE_CUSTOMS_GUARDS="$guards" \
     DOCKER_LOG="$docker_log" \
     bash "$DEPLOY_SH" >"$tmp/deploy.out" 2>&1
   local rc=$?
@@ -542,7 +548,7 @@ simulate() {
   if [[ "$mode" == "delay" ]]; then
     grep -q 'nginx readiness waiting' "$tmp/deploy.out" || fail "delayed nginx deploy did not wait"
   fi
-  if [[ "$mode" == "failure" || "$mode" == "permanent" ]]; then
+  if [[ "$mode" == "failure" || "$mode" == "permanent" || "$mode" == "guards" ]]; then
     [[ "$rc" -ne 0 ]] || fail "${mode} deploy exited 0"
     [[ "$head" == "$sha_b" ]] || fail "${mode} deploy removed the candidate backup script"
     [[ "$recorded" == "$RELEASE_MARKER" ]] || fail "${mode} deploy release file recorded ${recorded}"
@@ -555,6 +561,9 @@ simulate() {
     if grep -q 'restore-postgres.sh' "$tmp/deploy.out" "$docker_log"; then
       fail "${mode} deploy invoked a database restore"
     fi
+  fi
+  if [[ "$mode" == "guards" ]]; then
+    grep -q 'customs hold triggers are missing' "$tmp/deploy.out" || fail "missing customs triggers were not reported"
   fi
   if [[ "$mode" == "failure" ]]; then
     grep -q 'wget' "$docker_log" || fail "failed deploy did not reach the health check"
@@ -581,13 +590,13 @@ import os
 from pathlib import Path
 root = Path(os.environ["REPO_ROOT"]) / "apps" / "api" / "prisma" / "migrations"
 names = sorted(path.name for path in root.iterdir() if path.is_dir())
-if len(names) != 90 or names[-1] != "20261227021000_bigie_passport_international_backfill":
+if len(names) != 94 or names[-1] != "20261231020000_customs_retention_manual_delivery":
     raise SystemExit(f"candidate migrations are {len(names)} ending {names[-1] if names else 'none'}")
 print(f"{len(names)}|0|0|{names[-1]}")
 PY
 )"
-[[ "$MIGRATION_STATUS" == "90|0|0|20261227021000_bigie_passport_international_backfill" ]] || fail "migration status was ${MIGRATION_STATUS}"
-pass "candidate contains 90 successful migration directories"
+[[ "$MIGRATION_STATUS" == "94|0|0|20261231020000_customs_retention_manual_delivery" ]] || fail "migration status was ${MIGRATION_STATUS}"
+pass "candidate contains 94 successful migration directories"
 
 if ! grep -q 'GIGFLOW_PUBLIC_HEALTH_TIMEOUT_SECONDS:-120' "$DEPLOY_SH"; then
   fail "public health window must default to 120 seconds"
@@ -621,5 +630,7 @@ simulate permanent
 pass "permanent public failure rolls back without restoring the database"
 simulate rollback-identity
 pass "a changed known rollback image stops the deploy before traffic is interrupted"
+simulate guards
+pass "missing customs hold triggers stop the deploy"
 
 echo "ALL_PIPELINE_TESTS=PASS"

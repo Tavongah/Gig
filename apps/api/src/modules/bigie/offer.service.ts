@@ -9,6 +9,7 @@ import {
   bigiePublicTextOrNull,
   bigieSuitableTransportMethods,
   firstBigieRefusal,
+  firstBigiePlaceRefusal,
   isProductRequestKind,
   isBigieTransportMethod,
   normalizeBigieOfferCurrency,
@@ -29,6 +30,14 @@ import { capacityMismatch, remainingCapacity, reservedGrams, routeMismatch } fro
 import { reserveAcceptedRoute } from "./trip.service.js";
 import { loadCustodySummary } from "./custody.service.js";
 import { walkingUnsuitable } from "./serviceability.js";
+import {
+  declaredContents,
+  helperCities,
+  helperCityMatches,
+  openCustomsByTask,
+  presentCustomsDeclaration,
+  presentLocationConfirmation
+} from "./delivery-assist.js";
 
 /**
  * One row per helper per task. A still-PROPOSED offer on an OPEN task can be revised.
@@ -71,7 +80,9 @@ function prohibited(task: BigieTask): boolean {
       task.instructions,
       task.privateInstructions,
       task.contactNumber,
-      task.preferredTime,
+      task.preferredTime
+    ], { allowProductRequest: isProductRequestKind(task.requestKind) }) != null ||
+    firstBigiePlaceRefusal([
       task.locationLabel,
       task.locationArea,
       task.locationLine,
@@ -82,7 +93,7 @@ function prohibited(task: BigieTask): boolean {
       task.destinationLine,
       task.destinationCity,
       task.destinationRegion
-    ], { allowProductRequest: isProductRequestKind(task.requestKind) }) != null
+    ]) != null
   );
 }
 
@@ -245,6 +256,9 @@ function presentOpen(task: BigieTask, myOffer: OfferSnapshot | null, eligibleTra
     pickupArrangement: task.pickupArrangement,
     deliveryArrangement: task.deliveryArrangement,
     hasCollectionNote: Boolean(task.privateInstructions?.trim()),
+    ...(task.deliveryScope === "INTERNATIONAL"
+      ? { customsDeclaration: presentCustomsDeclaration(task, declaredContents(task)) }
+      : {}),
     myOffer: myOffer ? presentOffer(myOffer) : null
   };
 }
@@ -339,6 +353,10 @@ function presentKnown(
     pickupConfirmation: task.pickupPin ? (task.pickupConfirmedAt ? "confirmed" : "required") : "not_required",
     deliveryConfirmation: task.deliveryPin ? (task.deliveryConfirmedAt ? "confirmed" : "required") : "not_required",
     custodyEvents: custody?.events,
+    ...(showAddress && task.deliveryScope === "INTERNATIONAL"
+      ? { customsDeclaration: presentCustomsDeclaration(task, declaredContents(task)) }
+      : {}),
+    ...(task.status === "OFFER_ACCEPTED" ? { locationConfirmation: presentLocationConfirmation(task) } : {}),
     ...(supportReviews?.length ? { supportReviews } : {})
   };
 }
@@ -390,7 +408,8 @@ function openWhere(
   cursor: Cursor | null,
   board: string,
   serviceability: "board" | "manual" | "route" = "board",
-  internationalRoute?: { origin: string; destination: string }
+  internationalRoute?: { origin: string; destination: string },
+  cities: string[] = []
 ): Prisma.BigieTaskWhereInput {
   const localBoard = [
     { locationCountry: board },
@@ -430,7 +449,11 @@ function openWhere(
               {
                 serviceability: "MANUAL",
                 requestKind: { in: ["PRODUCT_COLLECTION", "CUSTOM_PRODUCT_REQUEST", "BUY_AND_DELIVER"] }
-              }
+              },
+              ...cities.map((city) => ({
+                serviceability: "MANUAL",
+                locationCity: { contains: city, mode: "insensitive" as const }
+              }))
             ]
           },
       ...(cursor
@@ -547,6 +570,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
   const manual = query.coverage === "manual";
   const approved = await operationalMethods(userId);
   const helper = await loadHelperForNewOffers(userId);
+  const cities = manual ? [] : await helperCities(userId);
   const limit = parseLimit(query.limit);
   const cursor = parseCursor(query.cursor);
   const jobs: BigieTask[] = [];
@@ -555,7 +579,7 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
 
   for (let hop = 0; hop < 6 && jobs.length < limit; hop += 1) {
     const batch = await prisma.bigieTask.findMany({
-      where: openWhere(userId, scan, board, manual ? "manual" : "board"),
+      where: openWhere(userId, scan, board, manual ? "manual" : "board", undefined, cities),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1
     });
@@ -593,7 +617,9 @@ export async function listHelperJobs(userId: string, query: { limit?: unknown; c
         task.requestKind === "PRODUCT_COLLECTION" ||
         task.requestKind === "CUSTOM_PRODUCT_REQUEST" ||
         task.requestKind === "BUY_AND_DELIVER";
-      if (!manual && !listedWithoutCoordinates && (!helper || !helperCanSeeNewTask(helper, task))) continue;
+      const sameCityMatch =
+        !international && task.serviceability === "MANUAL" && helper?.free === true && helperCityMatches(cities, task);
+      if (!manual && !listedWithoutCoordinates && !sameCityMatch && (!helper || !helperCanSeeNewTask(helper, task))) continue;
       if (jobs.length === limit) {
         hasMore = true;
         break;
@@ -780,10 +806,12 @@ export async function listAcceptedHelperTasks(userId: string) {
     take: 50
   });
   const reviews = await helperSupportSummaries(tasks.map((task) => task.id));
+  const customs = await openCustomsByTask(prisma, tasks.filter((task) => task.deliveryScope === "INTERNATIONAL").map((task) => task.id));
   const presented = [];
   for (const task of tasks) {
     const custody = await loadCustodySummary(prisma, task);
-    presented.push(presentAcceptedHelperTask(task, reviews.get(task.id), custody));
+    const view = presentAcceptedHelperTask(task, reviews.get(task.id), custody);
+    presented.push(customs.has(task.id) && view.availability !== "unavailable" ? { ...view, customsAssistance: customs.get(task.id) } : view);
   }
   return { tasks: presented };
 }

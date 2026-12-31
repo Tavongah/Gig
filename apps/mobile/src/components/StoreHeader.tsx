@@ -151,7 +151,7 @@ export function StoreHeader({ categories = [], initialQuery = "", showCategories
       onCategorySearch={(query, category) => navigation.navigate("ProductSearch", { q: query || undefined, category })}
     />
   );
-  const locationLabel = browse.exact?.label?.trim() || browse.area?.name?.trim() || "Select location";
+  const locationLabel = browse.exact?.label?.trim() || browse.manual?.label || browse.area?.name?.trim() || "Select location";
   const locationControl = (
     <Pressable
       onPress={() => {

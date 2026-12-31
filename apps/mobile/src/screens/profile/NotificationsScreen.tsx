@@ -146,6 +146,11 @@ export function NotificationsScreen({ navigation }: Props) {
       return;
     }
     void loadInbox();
+    if (row.screen === "AdminCustoms" || row.screen === "AdminManualDelivery") return;
+    if (row.screen === "Orders" && !row.taskId && !row.gigId) {
+      navigation.navigate("MainTabs", { screen: "Orders" });
+      return;
+    }
     if (row.screen === "HelperJob" && row.taskId) {
       navigation.navigate("HelperJob", { taskId: row.taskId });
       return;

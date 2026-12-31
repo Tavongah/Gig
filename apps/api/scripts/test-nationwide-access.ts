@@ -81,7 +81,8 @@ const profile = read("apps/mobile/src/screens/shared/ProfileScreen.tsx");
 const nav = read("apps/mobile/src/navigation/CustomerNavBar.tsx");
 assert.equal(profile.includes('bigieEnabled && activeRole !== "WORKER"'), false);
 assert.equal(nav.includes('activeRole === "WORKER"') , false);
-assert.ok(profile.includes("Ask Bigie"));
+// The delivery entry depends only on the feature flag, never on the active role.
+assert.match(profile, /\{bigieEnabled \? \(\s*<>[\s\S]{0,400}?label="Request a delivery" onPress=\{\(\) => navigation\.navigate\("BigieChat"\)\}/);
 assert.ok(doc.includes("nationwide"));
 assert.ok(doc.includes(NO_BIGIE_AVAILABLE_COPY));
 

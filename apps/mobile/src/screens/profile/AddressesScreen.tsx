@@ -19,14 +19,18 @@ import {
 } from "../../lib/addresses-store";
 import type { RootStackParamList } from "../../navigation/types";
 import { useSessionStore } from "../../stores/session.store";
-import { useShopLocationStore } from "../../stores/shop-location.store";
+import { manualFromSaved, useShopLocationStore } from "../../stores/shop-location.store";
 import { DUTS } from "../../lib/theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Addresses">;
 
 async function syncShopLocation(userId: string, address: SavedAddress | undefined): Promise<void> {
   if (!address) return;
-  if (address.latitude == null || address.longitude == null) return;
+  if (address.latitude == null || address.longitude == null) {
+    const manual = manualFromSaved(address);
+    if (manual) await useShopLocationStore.getState().setManualAddress(manual);
+    return;
+  }
   if (!Number.isFinite(address.latitude) || !Number.isFinite(address.longitude)) return;
   await useShopLocationStore.getState().setLocation({
     latitude: address.latitude,
@@ -43,6 +47,8 @@ export function AddressesScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [label, setLabel] = useState("Home");
   const [query, setQuery] = useState("");
+  const [city, setCity] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [location, setLocation] = useState<GeoPointInput | null>(null);
   const [isDefault, setIsDefault] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,6 +68,8 @@ export function AddressesScreen() {
     setEditingId(null);
     setLabel("Home");
     setQuery("");
+    setCity("");
+    setFormError(null);
     setLocation(null);
     setIsDefault(false);
     setShowForm(false);
@@ -71,6 +79,8 @@ export function AddressesScreen() {
     setEditingId(address.id);
     setLabel(address.label);
     setQuery(address.formattedAddress);
+    setCity(address.city);
+    setFormError(null);
     setLocation(
       address.latitude != null && address.longitude != null
         ? {
@@ -92,12 +102,13 @@ export function AddressesScreen() {
 
   async function handleSave(): Promise<void> {
     const typed = query.trim();
-    const manual = !location ? acceptFlexibleAddress({ text: typed, country: "ZW" }) : null;
+    const manual = !location ? acceptFlexibleAddress({ text: typed, city, country: "ZW" }) : null;
     if (!location && (!manual || !manual.ok)) {
-      Alert.alert("Address needed", manual && !manual.ok ? manual.message : "Type the place, a landmark, or a village.");
+      setFormError("Enter the city, town or village.");
       return;
     }
     const typedAddress = manual && manual.ok ? manual.address : null;
+    setFormError(null);
     setSaving(true);
     try {
       const next = await upsertAddress(session.user.id, {
@@ -142,7 +153,7 @@ export function AddressesScreen() {
                 <Text className="text-sm text-muted">{address.formattedAddress}</Text>
                 {address.latitude == null || address.longitude == null ? (
                   <Text className="text-xs text-muted">
-                    Saved without a pin. Confirm the place on the map before a distance fee or a Bigie assignment.
+                    Saved without a map pin. For shop orders, DUTS arranges delivery and confirms the fee with you. For delivery requests, you confirm the exact place with your Bigie.
                   </Text>
                 ) : null}
                 {address.isDefault ? (
@@ -152,20 +163,12 @@ export function AddressesScreen() {
               <Ionicons name="location-outline" size={22} color={DUTS.purple} />
             </View>
             <View className="flex-row flex-wrap gap-2">
-              <AppButton
-                label="Deliver here"
-                variant="secondary"
-                onPress={() => {
-                  if (address.latitude == null || address.longitude == null) {
-                    Alert.alert(
-                      "Confirm the pin",
-                      "This address is saved. Confirm it on the map before a distance fee or a Bigie assignment."
-                    );
-                    return;
-                  }
-                  void syncShopLocation(session.user.id, address).then(() => navigation.goBack());
-                }}
-              />
+              {(address.latitude != null && address.longitude != null) || manualFromSaved(address) ? (
+                <AppButton label="Deliver here" variant="secondary" onPress={() => void syncShopLocation(session.user.id, address).then(() => navigation.goBack())} />
+              ) : null}
+              {address.latitude == null || address.longitude == null ? (
+                <AppButton label="Send a package here" variant="secondary" onPress={() => navigation.navigate("BigieProductRequest", { scope: "local", savedAddressId: address.id })} />
+              ) : null}
               <AppButton label="Edit" variant="secondary" onPress={() => startEdit(address)} />
               {!address.isDefault ? (
                 <AppButton
@@ -224,7 +227,11 @@ export function AddressesScreen() {
               selectedLocation={location}
               onLocationResolved={setLocation}
               onLocationCleared={() => setLocation(null)}
+              allowUnmatched
             />
+            {location ? null : (
+              <FormInput label="City, town or village" value={city} onChangeText={setCity} placeholder="For example Mvuma" maxLength={80} error={formError} />
+            )}
             <View className="min-h-[48px] flex-row items-center justify-between">
               <Text className="font-semibold text-ink">Set as default</Text>
               <Switch value={isDefault} onValueChange={setIsDefault} trackColor={{ true: DUTS.purple }} />

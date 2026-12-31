@@ -109,7 +109,8 @@ export const BIGIE_RATE_DEFAULTS = {
   document_upload: 20,
   vehicle_register: 20,
   custody_report: 30,
-  provider_support: 20
+  provider_support: 20,
+  customs_upload: 40
 } as const;
 
 const RATE_ENV = {
@@ -120,7 +121,8 @@ const RATE_ENV = {
   document_upload: "BIGIE_RATE_DOCUMENT_UPLOAD",
   vehicle_register: "BIGIE_RATE_VEHICLE_REGISTER",
   custody_report: "BIGIE_RATE_CUSTODY_REPORT",
-  provider_support: "BIGIE_RATE_PROVIDER_SUPPORT"
+  provider_support: "BIGIE_RATE_PROVIDER_SUPPORT",
+  customs_upload: "BIGIE_RATE_CUSTOMS_UPLOAD"
 } as const;
 
 const RATE_WINDOW_MS = 60 * 60 * 1000;

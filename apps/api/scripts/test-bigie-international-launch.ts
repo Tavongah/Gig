@@ -118,6 +118,7 @@ async function main() {
     data: {
       customerId: customer.id,
       idempotencyKey: `launch-${stamp}`,
+      description: "Two books", declaredValueCents: 4000, declaredCurrency: "USD", declaredItemQuantity: 2, approxWeightGrams: 1500, crossBorderAcknowledged: true,
       status: "OPEN_FOR_OFFERS",
       locationCountry: "ZW",
       destinationCountry: "ZA",
@@ -178,6 +179,7 @@ async function main() {
     data: {
       customerId: customer.id,
       idempotencyKey: `launch-partner-${stamp}`,
+      description: "Two books", declaredValueCents: 4000, declaredCurrency: "USD", declaredItemQuantity: 2, approxWeightGrams: 1500, crossBorderAcknowledged: true,
       status: "OPEN_FOR_OFFERS",
       locationCountry: "GB",
       destinationCountry: "ZA",

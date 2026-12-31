@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { bigieCategoryLabel, bigieTransportLabel, formatCurrencyAmount, isBigieTransportMethod, type BigieCategory, type BigieOtherKind, type BigieTransportMethod } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
+import { CustomsDeclarationSummary } from "../../../components/bigie/CustomsDeclaration";
 import { ErrorMessage } from "../../../components/ErrorMessage";
 import { FormInput } from "../../../components/FormInput";
 import { api, type BigieJobDto, type BigieVehicleDto } from "../../../lib/api";
@@ -215,6 +216,8 @@ export function BigieRequestCard({
           {job.fragile === true ? <Text className="text-base font-semibold text-ink">Fragile</Text> : null}
         </View>
       ) : null}
+
+      {job.customsDeclaration ? <CustomsDeclarationSummary token={token} taskId={job.id} declaration={job.customsDeclaration} role="helper" /> : null}
 
       {timings.length ? (
         <View className="gap-1">

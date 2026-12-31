@@ -12,7 +12,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { classifyDeliveryReach, deliveryPriceGuidance, parseBigieUsdToCents } from "@gigflow/shared";
+import { MANUAL_ADDRESS_COPY, citiesMatch, classifyDeliveryReach, cleanPlaceText, deliveryPriceGuidance, parseBigieUsdToCents, settleManualPlace } from "@gigflow/shared";
+import { CustomsDeclarationFields, EMPTY_DECLARATION, readDeclaration, uploadDeclarationFiles, type DeclarationDraft } from "../../components/bigie/CustomsDeclaration";
+import { listAddresses, type SavedAddress } from "../../lib/addresses-store";
 import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { AppButton } from "../../components/AppButton";
 import { DeliveryFeeCard } from "../../components/bigie/DeliveryFeeCard";
@@ -56,8 +58,18 @@ function emptyPlace(country: string): PlaceDraft {
   return { area: "", city: "", detail: "", kind: "HOME", country, search: "", resolved: null };
 }
 
+function fromSaved(place: PlaceDraft, saved: SavedAddress): PlaceDraft {
+  const city = cleanPlaceText(saved.city, 80) || settleManualPlace({ search: saved.formattedAddress }).city;
+  const line = cleanPlaceText(saved.addressLine1);
+  return { ...place, city, area: "", detail: citiesMatch(line, city) ? "" : line, search: "", resolved: null };
+}
+
+function knownCity(city: string | null | undefined): string {
+  return city && city !== "Unknown" ? cleanPlaceText(city, 80) : "";
+}
+
 function placeSummary(place: PlaceDraft): string {
-  const parts = [place.area.trim(), place.city.trim()].filter(Boolean);
+  const parts = [citiesMatch(place.area, place.city) ? "" : place.area.trim(), place.city.trim()].filter(Boolean);
   if (place.detail.trim()) parts.push(place.detail.trim());
   return parts.join(" · ");
 }
@@ -84,13 +96,13 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   const [preferredClock, setPreferredClock] = useState("");
   const [sizeChoice, setSizeChoice] = useState<SizeChoice>("UNSURE");
   const [weightKg, setWeightKg] = useState("");
-  const [declaredValue, setDeclaredValue] = useState("");
-  const [customs, setCustoms] = useState(false);
+  const [declaration, setDeclaration] = useState<DeclarationDraft>(EMPTY_DECLARATION);
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
   const [feeCents, setFeeCents] = useState<number | null>(null);
   const [paymentCurrency, setPaymentCurrency] = useState("USD");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string; awaiting: boolean } | null>(null);
+  const [done, setDone] = useState<{ id: string; pickupPin: string; deliveryPin: string; awaiting: boolean; failedFiles: number } | null>(null);
   const [buyBlocked, setBuyBlocked] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   const [productBudget, setProductBudget] = useState("");
@@ -127,6 +139,18 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       setCorridorMessage(null);
     }
   }, [requestedScope]);
+
+  const userId = session?.user.id;
+  const savedAddressId = route.params?.savedAddressId;
+  useEffect(() => {
+    if (!userId) return;
+    void listAddresses(userId).then((rows) => {
+      const local = rows.filter((row) => row.country === "ZW");
+      setSaved(local);
+      const chosen = local.find((row) => row.id === savedAddressId);
+      if (chosen) setDrop((current) => fromSaved(current, chosen));
+    }).catch(() => undefined);
+  }, [userId, savedAddressId]);
 
   useEffect(() => {
     if (!session) return;
@@ -189,8 +213,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
   }, [session, scope, pickupCode, dropCode]);
 
   function validateStep1(): string | null {
-    if (pickup.area.trim().length < 2 || pickup.city.trim().length < 2) return "Add the pickup location.";
-    if (drop.area.trim().length < 2 || drop.city.trim().length < 2) return "Add the delivery location.";
+    if (pickup.city.trim().length < 2) return "Add the pickup city, town or village.";
+    if (drop.city.trim().length < 2) return "Add the delivery city, town or village.";
     if (pickupCode.length !== 2 || dropCode.length !== 2) return "Choose the pickup country and the delivery country.";
     if (scope === "international" && pickupCode === dropCode) {
       return "International delivery needs two different countries.";
@@ -246,9 +270,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       setError(`Enter the estimated purchase budget in ${international ? paymentCurrency : "USD"}.`);
       return;
     }
-    const declaredValueCents = international ? parseBigieUsdToCents(declaredValue) : null;
-    if (international && (declaredValueCents == null || !customs || sizeChoice === "UNSURE")) {
-      setError("For another country, enter the value and size, and confirm customs responsibility.");
+    const declared = international ? readDeclaration(declaration, { quantity, weightKg, fallbackCurrency: paymentCurrency }) : null;
+    if (declared && "error" in declared) {
+      setError(declared.error ?? "Complete the customs declaration.");
       return;
     }
     setBusy(true);
@@ -282,23 +306,24 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         paymentCurrency: international ? paymentCurrency : "USD",
         pickupArrangement: international ? "MEETING_POINT" : pickup.kind,
         deliveryArrangement: international ? "MEETING_POINT" : drop.kind,
-        ...(international ? { declaredValueCents, crossBorderAcknowledged: true } : {}),
+        ...(declared && "fields" in declared ? declared.fields : {}),
         location: {
-          label: pickup.area.trim(),
-          area: pickup.area.trim(),
-          line: pickup.detail.trim() || null,
-          city: pickup.city.trim(),
+          label: pickup.area.trim().length >= 2 ? pickup.area.trim() : pickup.city.trim(),
+          area: cleanPlaceText(pickup.area, 120) || null,
+          line: cleanPlaceText(pickup.detail) || null,
+          city: cleanPlaceText(pickup.city, 80),
           country: pickupCode
         },
         destination: {
-          label: drop.area.trim(),
-          area: drop.area.trim(),
-          line: drop.detail.trim() || null,
-          city: drop.city.trim(),
+          label: drop.area.trim().length >= 2 ? drop.area.trim() : drop.city.trim(),
+          area: cleanPlaceText(drop.area, 120) || null,
+          line: cleanPlaceText(drop.detail) || null,
+          city: cleanPlaceText(drop.city, 80),
           country: dropCode
         },
         ...(route.params?.tripId ? { publishedTripId: route.params.tripId } : {})
       });
+      const failedFiles = international ? await uploadDeclarationFiles(session.token, draft.task.id, declaration) : 0;
       const confirmed = await api.bigieConfirmTask(session.token, draft.task.id);
       if (kind === "BUY_AND_DELIVER" && estimatedProductAmountMinor != null) {
         await api.bigieCreatePurchase(session.token, {
@@ -313,6 +338,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
       }
       setDone({
         id: confirmed.task.id,
+        failedFiles,
         pickupPin: confirmed.secrets?.pickupPin ?? "",
         deliveryPin: confirmed.secrets?.deliveryPin ?? "",
         awaiting: confirmed.task.awaitingAvailability === true
@@ -345,6 +371,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
           {done.awaiting ? null : (
             <Text className="text-sm leading-5 text-muted">Keep these codes. The street address stays private until you confirm a delivery person.</Text>
           )}
+          {done.failedFiles ? <Text className="text-sm leading-5 text-danger">Some attachments were not uploaded. You can add a photo from Track delivery.</Text> : null}
           <AppButton label="Track delivery" onPress={() => navigation.navigate("BigieChat", { taskId: done.id })} />
           <AppButton label="My deliveries" variant="secondary" onPress={() => navigation.navigate("BigieRequests")} />
         </View>
@@ -417,6 +444,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
               {scope === "international" ? (
                 <>
+                  <Text className="text-sm leading-5 text-muted">International deliveries go to or from Zimbabwe. {MANUAL_ADDRESS_COPY}</Text>
                   <CountryCityFields countryLabel="Pickup country" cityLabel="Pickup city" country={pickup.country} city={pickup.city} address={pickup.area} onCountry={(country) => setPickup((current) => ({ ...current, country }))} onCity={(city) => setPickup((current) => ({ ...current, city }))} onAddress={(area) => setPickup((current) => ({ ...current, area }))} />
                   <CountryCityFields countryLabel="Delivery country" cityLabel="Delivery city" country={drop.country} city={drop.city} address={drop.area} onCountry={(country) => setDrop((current) => ({ ...current, country }))} onCity={(city) => setDrop((current) => ({ ...current, city }))} onAddress={(area) => setDrop((current) => ({ ...current, area }))} />
                   {corridorMessage ? (
@@ -499,8 +527,9 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                 label={kind === "BUY_AND_DELIVER" ? "What should we buy?" : "What are you sending?"}
                 value={items}
                 onChangeText={setItems}
-                placeholder="Two bags of groceries"
+                placeholder={international ? "List the actual contents, e.g. cotton shirts and books" : "Two bags of groceries"}
               />
+              {international ? <Text className="text-sm leading-5 text-muted">Describe what is inside. Bigies review the contents before accepting and inspect them at collection.</Text> : null}
               <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="1" />
 
               {kind === "BUY_AND_DELIVER" && buyOpen ? (
@@ -522,7 +551,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                   </Pressable>
                 ))}
               </View>
-              {showWeight ? (
+              {international ? null : showWeight ? (
                 <Field label="Weight in kilograms, if known" value={weightKg} onChangeText={setWeightKg} placeholder="Optional" />
               ) : (
                 <Pressable accessibilityRole="button" onPress={() => setShowWeight(true)} className="min-h-[44px] justify-center">
@@ -561,6 +590,8 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
 
               {international ? (
                 <>
+                  <CustomsDeclarationFields draft={declaration} onChange={(next) => { setDeclaration(next); setError(null); }} weightKg={weightKg} onWeight={setWeightKg} fallbackCurrency={paymentCurrency} />
+                  <Text className="text-base font-bold text-ink">Delivery fee currency</Text>
                   <View className="flex-row gap-2">
                     {["USD", "ZAR", "GBP"].map((code) => (
                       <Pressable
@@ -578,14 +609,6 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
                       </Pressable>
                     ))}
                   </View>
-                  <Field label={`Declared value in ${paymentCurrency}`} value={declaredValue} onChangeText={setDeclaredValue} placeholder="40.00" />
-                  <Pressable accessibilityRole="button" onPress={() => setCustoms((current) => !current)} className="min-h-[44px] justify-center">
-                    <Text className="text-base text-ink">
-                      {customs
-                        ? "I declared the contents and value. Restricted goods are not included. I am responsible for customs charges."
-                        : "Tap to confirm the contents, restricted goods, and customs responsibility."}
-                    </Text>
-                  </Pressable>
                 </>
               ) : null}
 
@@ -593,12 +616,12 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
             </>
           )}
 
-          {error ? <Text className="text-sm text-danger">{error}</Text> : null}
         </View>
       </ScrollView>
 
       <View className="border-t border-border bg-white px-5 py-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-        <View style={shellStyle}>
+        <View style={shellStyle} className="gap-2">
+          {error ? <Text accessibilityRole="alert" className="text-sm text-danger">{error}</Text> : null}
           {step === 1 ? (
             <AppButton
               label="Continue"
@@ -621,6 +644,7 @@ export function BigieProductRequestScreen({ route, navigation }: Props) {
         token={session?.token}
         value={addressTarget === "delivery" ? drop : pickup}
         showArrangement={scope === "local"}
+        saved={saved}
         onClose={() => setAddressTarget(null)}
         onSave={(next) => {
           if (addressTarget === "delivery") setDrop(next);
@@ -638,6 +662,7 @@ function AddressSheet({
   token,
   value,
   showArrangement,
+  saved,
   onClose,
   onSave
 }: {
@@ -646,6 +671,7 @@ function AddressSheet({
   token?: string;
   value: PlaceDraft;
   showArrangement: boolean;
+  saved: SavedAddress[];
   onClose: () => void;
   onSave: (value: PlaceDraft) => void;
 }) {
@@ -660,6 +686,7 @@ function AddressSheet({
       setLocateError(null);
     }
   }, [visible, value]);
+  const zimbabwe = showArrangement || draft.country === "ZW";
 
   async function useCurrentLocation() {
     setLocating(true);
@@ -673,8 +700,8 @@ function AddressSheet({
           ...current,
           resolved: location,
           search: location.formattedAddress || current.search,
-          area: location.addressLine1 || location.formattedAddress || current.area || "Current location",
-          city: location.city || current.city,
+          area: cleanPlaceText(location.addressLine1 || location.formattedAddress, 120) || current.area || "Current location",
+          city: knownCity(location.city) || current.city,
           detail: current.detail
         }));
       } catch {
@@ -696,9 +723,30 @@ function AddressSheet({
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: DUTS.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 40), gap: 12 }} keyboardShouldPersistTaps="handled">
           <Text className="text-2xl font-black text-ink">{title}</Text>
+          <Text className="text-sm leading-5 text-muted">{MANUAL_ADDRESS_COPY}</Text>
+          {zimbabwe && saved.length ? (
+            <View className="flex-row flex-wrap gap-2">
+              {saved.slice(0, 6).map((row) => (
+                <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`Use saved address ${row.label}`} onPress={() => setDraft((current) => fromSaved(current, row))} className="min-h-[44px] flex-row items-center gap-2 rounded-full border border-border bg-white px-4">
+                  <Ionicons name="bookmark-outline" size={16} color={DUTS.purple} />
+                  <Text className="text-sm font-bold text-ink">{row.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <Field label="City, town or village" value={draft.city} onChangeText={(city) => setDraft((current) => ({ ...current, city, resolved: null }))} placeholder={zimbabwe ? "Harare, Mvuma or your village" : "City or town"} />
+          <Field label="Suburb or area (optional)" value={draft.area} onChangeText={(area) => setDraft((current) => ({ ...current, area }))} placeholder="Avondale or a shopping centre" />
+          <Field
+            label="Landmark or directions"
+            value={draft.detail}
+            onChangeText={(detail) => setDraft((current) => ({ ...current, detail }))}
+            placeholder="Street or meeting point. Kept private."
+          />
+          {showArrangement ? <Arrangement value={draft.kind} onChange={(kind) => setDraft((current) => ({ ...current, kind }))} /> : null}
+          {zimbabwe ? (
           <AddressAutocomplete
             token={token}
-            label="Search address"
+            label="Or search for a place"
             value={draft.search}
             onChangeText={(search) => setDraft((current) => ({ ...current, search }))}
             selectedLocation={draft.resolved}
@@ -712,26 +760,30 @@ function AddressSheet({
               }))
             }
             onLocationCleared={() => setDraft((current) => ({ ...current, resolved: null }))}
+            onManualAddress={(found) =>
+              setDraft((current) => ({
+                ...current,
+                city: found.city || current.city,
+                area: cleanPlaceText(found.place, 120) || (found.city && !citiesMatch(found.city, current.city) ? "" : current.area),
+                resolved:
+                  found.latitude != null && found.longitude != null
+                    ? { latitude: found.latitude, longitude: found.longitude, formattedAddress: found.formattedAddress, addressLine1: found.place, city: found.city, region: "", postalCode: "", country: "ZW" }
+                    : null
+              }))
+            }
           />
+          ) : null}
           <AppButton label={locating ? "Finding location…" : "Use current location"} variant="secondary" disabled={locating} onPress={() => void useCurrentLocation()} />
           {locateError ? <Text className="text-sm text-danger">{locateError}</Text> : null}
-          {showArrangement ? <Arrangement value={draft.kind} onChange={(kind) => setDraft((current) => ({ ...current, kind }))} /> : null}
-          <Field label="Area" value={draft.area} onChangeText={(area) => setDraft((current) => ({ ...current, area }))} placeholder="Avondale or a shopping centre" />
-          <Field label="City" value={draft.city} onChangeText={(city) => setDraft((current) => ({ ...current, city }))} placeholder="Harare" />
-          <Field
-            label="Landmark or directions"
-            value={draft.detail}
-            onChangeText={(detail) => setDraft((current) => ({ ...current, detail }))}
-            placeholder="Street or meeting point. Kept private."
-          />
           <AppButton
             label="Save location"
             onPress={() => {
-              if (draft.area.trim().length < 2 || draft.city.trim().length < 2) {
-                setLocateError("Add the area and city. A map match is not required.");
+              const next = { ...draft, ...settleManualPlace(draft) };
+              if (next.city.length < 2) {
+                setLocateError("Add the city, town or village. A map match is not required.");
                 return;
               }
-              onSave(draft);
+              onSave(next);
             }}
           />
           <AppButton label="Cancel" variant="secondary" onPress={onClose} />
@@ -831,6 +883,7 @@ function Field({
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        accessibilityLabel={label}
         placeholder={placeholder}
         placeholderTextColor={DUTS.placeholder}
         autoCapitalize={autoCapitalize}

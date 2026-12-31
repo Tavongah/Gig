@@ -36,7 +36,7 @@ import { listDemonstrationCatalog, previewDemonstrationCheckout, reviewerSession
 import { logDutsFlow } from "../../lib/flow-log.js";
 import { AppError } from "../../lib/errors.js";
 import { matchSmartBasket, selectSmartBasket } from "./smart-basket.service.js";
-import { parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
+import { manualCheckoutSchema, parseSmartBasketEnabled, parseMultiShopCheckoutEnabled, parseMaxShopsPerCheckout, parseUnlistedItemRequestEnabled, parseUnlistedItemCodEnabled, parseProductFlavorOptionsEnabled, parseBigieEnabled, parseAuthenticatedCartEnabled, isBigiePublicCustomerAccess, bigieMotorizedEnabled, bigieDocumentUploadsEnabled } from "@gigflow/shared";
 import { configuredMinDeliveryFeeCents } from "../bigie/min-delivery-fee.js";
 
 const geoQuery = z
@@ -542,6 +542,24 @@ customerCommerceRouter.post("/cart/checkout", ...requireCustomer, validateBody(c
         ...req.body
       })
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.post("/cart/manual-delivery", ...requireCustomer, validateBody(manualCheckoutSchema), async (req, res, next) => {
+  try {
+    const { requestManualDelivery } = await import("./manual-delivery.service.js");
+    res.status(201).json(await requestManualDelivery(req.auth!.userId, req.body));
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerCommerceRouter.post("/orders/:id/cancel-request", ...requireCustomer, async (req, res, next) => {
+  try {
+    const { cancelManualRequest } = await import("./manual-delivery.service.js");
+    res.json(await cancelManualRequest(req.auth!.userId, String(req.params.id)));
   } catch (err) {
     next(err);
   }

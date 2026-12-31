@@ -30,6 +30,8 @@ import { bigieRouter } from "./modules/bigie/bigie.routes.js";
 import { countryAdminRouter } from "./modules/country/country-admin.routes.js";
 import { bigieAdminRouter } from "./modules/bigie/bigie-admin.routes.js";
 import { launchAdminRouter } from "./modules/bigie/launch-admin.routes.js";
+import { manualDeliveryAdminRouter } from "./modules/commerce/manual-delivery.routes.js";
+import { customsAdminRouter } from "./modules/bigie/customs.routes.js";
 import { accountRouter } from "./modules/account/account.routes.js";
 import { safetyRouter } from "./modules/safety/safety.routes.js";
 import { raw } from "express";
@@ -133,6 +135,8 @@ export function createApp(io: Server) {
   app.use("/v1/gigs", createGigRouter(io));
   app.use("/v1/workers", workerRouter);
   app.use("/v1", reviewRouter);
+  app.use("/v1/admin/bigie/customs", customsAdminRouter);
+  app.use("/v1/admin/manual-deliveries", manualDeliveryAdminRouter);
   app.use("/v1/admin/bigie", bigieAdminRouter);
   app.use("/v1/admin/bigie", launchAdminRouter);
   app.use("/v1/admin", adminRouter);

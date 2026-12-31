@@ -717,6 +717,7 @@ export async function deleteAuthenticatedAccount(userId: string) {
       reason: "ACCOUNT_DELETED",
       openedByAdminId: userId
     });
+    await (await import("../bigie/customs-retention.js")).detachCustomsForDeletedAccount(tx, userId);
     await tx.emailVerificationToken.deleteMany({ where: { userId } });
     await tx.passwordResetToken.deleteMany({ where: { userId } });
     await tx.user.update({

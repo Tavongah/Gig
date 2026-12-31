@@ -35,6 +35,8 @@ import { DeliveryPriceOffer } from "../../components/bigie/DeliveryPriceOffer";
 import { BigieOptionChips } from "../../components/bigie/BigieOptionChips";
 import { BigieSummaryCard } from "../../components/bigie/BigieSummaryCard";
 import { DutsCard } from "../../components/DutsCard";
+import { DeliveryAssist } from "../../components/bigie/DeliveryAssist";
+import { CustomsDeclarationFields, EMPTY_DECLARATION, readDeclaration, uploadDeclarationFiles, type DeclarationDraft } from "../../components/bigie/CustomsDeclaration";
 import { api, type BigieCustomerOfferDto, type BigieTaskDto } from "../../lib/api";
 import { useBigieFlag } from "../../lib/bigie-flag";
 import { rememberAuthReturnPath } from "../../lib/linking";
@@ -114,6 +116,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
   const [scheduleEnd, setScheduleEnd] = useState("");
   const [parcelQuantity, setParcelQuantity] = useState("");
   const [declaredValue, setDeclaredValue] = useState("");
+  const [declaration, setDeclaration] = useState<DeclarationDraft>(EMPTY_DECLARATION);
+  const [weightKg, setWeightKg] = useState("");
+  const fromCountry = conversation.fields.location?.country;
+  const toCountry = conversation.fields.destination?.country;
+  const crossBorder = Boolean(fromCountry && toCountry && fromCountry !== toCountry);
   const [fragile, setFragile] = useState(false);
   const [secrets, setSecrets] = useState<{ pickupPin: string; deliveryPin: string } | null>(null);
   const taskIdRef = useRef<string | null>(route.params?.taskId ?? null);
@@ -266,6 +273,8 @@ export function BigieChatScreen({ navigation, route }: Props) {
     setScheduleEnd("");
     setParcelQuantity("");
     setDeclaredValue("");
+    setDeclaration(EMPTY_DECLARATION);
+    setWeightKg("");
     setFragile(false);
     pendingRef.current = null;
   }
@@ -359,12 +368,18 @@ export function BigieChatScreen({ navigation, route }: Props) {
         setError("Enter the pickup date as YYYY-MM-DD and both times as HH:MM.");
         return;
       }
-      const quantity = parcelQuantity.trim() ? Number(parcelQuantity) : null;
+      const customs = crossBorder ? readDeclaration(declaration, { quantity: parcelQuantity.trim() || "1", weightKg, fallbackCurrency: "USD" }) : null;
+      if (customs && "error" in customs) {
+        setError(customs.error ?? "Complete the customs declaration.");
+        return;
+      }
+      const customsFields = customs && "fields" in customs ? customs.fields : null;
+      const quantity = !crossBorder && parcelQuantity.trim() ? Number(parcelQuantity) : null;
       if (quantity != null && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
         setError("Quantity needs to be a whole number from 1 to 99.");
         return;
       }
-      const declared = declaredValue.trim() ? Math.round(Number(declaredValue) * 100) : null;
+      const declared = !crossBorder && declaredValue.trim() ? Math.round(Number(declaredValue) * 100) : null;
       if (declared != null && (!Number.isInteger(declared) || declared < 0)) {
         setError("Declared value needs to be a number.");
         return;
@@ -394,8 +409,16 @@ export function BigieChatScreen({ navigation, route }: Props) {
         scheduledEnd: scheduledEndAt,
         ...(quantity != null ? { parcelQuantity: quantity } : {}),
         ...(declared != null ? { declaredValueCents: declared } : {}),
+        ...(customsFields
+          ? {
+              ...customsFields,
+              sizeDeclared: true,
+              weightBand: fields.weightBand ?? (customsFields.approxWeightGrams <= 5000 ? "LIGHT" : customsFields.approxWeightGrams <= 15000 ? "MEDIUM" : "HEAVY")
+            }
+          : {}),
         fragile
       });
+      if (customsFields) await uploadDeclarationFiles(session.token, id, declaration);
       const saved = await api.bigieConfirmTask(session.token, id);
       setConfirmed(saved.task.status !== "DRAFT");
       setTaskView(saved.task);
@@ -631,7 +654,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
               </View>
             ) : null}
             <TextInput value={parcelQuantity} onChangeText={setParcelQuantity} placeholder="Quantity, if more than one" accessibilityLabel="Parcel quantity" keyboardType="number-pad" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
-            <TextInput value={declaredValue} onChangeText={setDeclaredValue} placeholder="Declared value in USD, optional" accessibilityLabel="Declared value" keyboardType="decimal-pad" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+            {crossBorder ? (
+              <CustomsDeclarationFields draft={declaration} onChange={setDeclaration} weightKg={weightKg} onWeight={setWeightKg} fallbackCurrency="USD" />
+            ) : (
+              <TextInput value={declaredValue} onChangeText={setDeclaredValue} placeholder="Declared value in USD, optional" accessibilityLabel="Declared value" keyboardType="decimal-pad" className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink" />
+            )}
             <Pressable accessibilityRole="button" onPress={() => setFragile((current) => !current)} className="min-h-[44px] justify-center">
               <Text className="text-base text-ink">{fragile ? "Fragile: yes" : "Fragile: no"}</Text>
             </Pressable>
@@ -772,6 +799,11 @@ export function BigieChatScreen({ navigation, route }: Props) {
             />
             {ecoCashStatus ? <Text className="text-sm text-ink">EcoCash status: {ecoCashStatus}</Text> : null}
           </DutsCard>
+        ) : null}
+        {taskView && taskView.status !== "DRAFT" ? (
+          <View className="mb-3 gap-3">
+            <DeliveryAssist token={session.token} task={taskView} role="customer" onSaved={() => void refreshPayment().catch(() => undefined)} />
+          </View>
         ) : null}
         {taskView ? (
           <BigieProgressCard

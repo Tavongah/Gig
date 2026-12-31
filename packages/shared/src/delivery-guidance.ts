@@ -1,4 +1,5 @@
 import { calculateDeliveryPrice, distanceKmBetween } from "./delivery.js";
+import { citiesMatch } from "./zimbabwe-address.js";
 
 export type DeliveryReach = "LOCAL" | "CITY_TO_CITY";
 
@@ -7,7 +8,7 @@ export function classifyDeliveryReach(pickupCity?: string | null, destinationCit
   const pickup = pickupCity?.trim().toLowerCase() ?? "";
   const destination = destinationCity?.trim().toLowerCase() ?? "";
   if (!pickup || !destination) return null;
-  return pickup === destination ? "LOCAL" : "CITY_TO_CITY";
+  return pickup === destination || citiesMatch(pickup, destination) ? "LOCAL" : "CITY_TO_CITY";
 }
 
 export type PriceGuidance = {

@@ -226,6 +226,9 @@ async function main() {
           recommendTransport: true,
           customerOfferCents: 2500,
           declaredValueCents: 4000,
+          declaredCurrency: "USD",
+          declaredItemQuantity: 1,
+          approxWeightGrams: 1500,
           crossBorderAcknowledged: true,
           parcelQuantity: 1
         })

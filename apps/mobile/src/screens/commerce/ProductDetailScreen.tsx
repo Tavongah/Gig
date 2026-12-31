@@ -257,7 +257,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
           navigation.navigate("MainTabs", { screen: "Cart" });
           return;
         }
-        if (!browse.exact) {
+        if (!browse.hasDeliveryPlace) {
           navigation.navigate("ShopLocation", { next: "checkout" });
           return;
         }

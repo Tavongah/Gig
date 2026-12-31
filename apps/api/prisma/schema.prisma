@@ -1500,8 +1500,9 @@ model CommerceOrder {
   totalCents           Int
   currency             String                @default("usd")
   deliveryLabel        String
-  deliveryLatitude     Decimal               @db.Decimal(9, 6)
-  deliveryLongitude    Decimal               @db.Decimal(9, 6)
+  /// Null only on a child of a manual-delivery checkout. Never filled with a guessed point.
+  deliveryLatitude     Decimal?              @db.Decimal(9, 6)
+  deliveryLongitude    Decimal?              @db.Decimal(9, 6)
   linkedDeliveryGigId  String?               @unique
   linkedDeliveryGig    Gig?                  @relation(fields: [linkedDeliveryGigId], references: [id], onDelete: SetNull)
   /// Set only when the customer confirms a delivery fee. Null means the stored fee is the older calculated quote.
@@ -1615,8 +1616,12 @@ model CommerceCheckout {
   totalCents             Int
   currency               String                  @default("usd")
   deliveryLabel          String
-  deliveryLatitude       Decimal                 @db.Decimal(9, 6)
-  deliveryLongitude      Decimal                 @db.Decimal(9, 6)
+  /// Null only when manualDelivery is true.
+  deliveryLatitude       Decimal?                @db.Decimal(9, 6)
+  deliveryLongitude      Decimal?                @db.Decimal(9, 6)
+  /// DUTS operations set the delivery fee and arrange delivery. Automatic pricing and dispatch skip these rows.
+  manualDelivery         Boolean                 @default(false)
+  manualDeliveryData     Json?
   /** Package class snapshot. Null on historical checkouts. */
   packageClass           String?
   customerWhatsAppPhone  String?
@@ -2388,6 +2393,14 @@ model BigieTask {
   scheduledEnd               DateTime?
   parcelQuantity             Int?
   declaredValueCents         Int?
+  /// Currency of declaredValueCents. Null on older rows, which were entered in the delivery currency.
+  declaredCurrency           String?
+  /// Number of items inside the package. parcelQuantity stays the count of parcels for trip capacity.
+  declaredItemQuantity       Int?
+  approxWeightGrams          Int?
+  /// Each side confirms the precise meeting places before collection. Cleared when either side edits them.
+  customerLocationConfirmedAt DateTime?
+  helperLocationConfirmedAt   DateTime?
   fragile                    Boolean?
   /// SHA-256 of the task id and the pickup code. Null on historical rows. Not backfilled.
   pickupPin                  String?
@@ -2412,6 +2425,8 @@ model BigieTask {
   localPayments        BigieLocalPayment[]
   opsCase              BigieDeliveryOpsCase?
   messages             BigieDeliveryMessage[]
+  customsRequests      BigieCustomsRequest[]
+  customsDocuments     BigieCustomsDocument[]
   publishedTripId      String?
   paymentCurrency      String?
   earningsCurrency     String?
@@ -3691,3 +3706,110 @@ model BigieWithdrawalRequest {
   @@index([status, createdAt])
 }
 
+
+/// Manual customs assistance. Tracking only: no funds move in DUTS and nothing here feeds earnings or fees.
+model BigieCustomsRequest {
+  id               String                 @id @default(uuid())
+  /// Null after the delivery is deleted. The customs record outlives it.
+  taskId           String?
+  task             BigieTask?             @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  /// Original delivery id, kept for audit after the delivery is deleted.
+  deliveryRef      String
+  helperId         String
+  customerId       String
+  submittedById    String
+  idempotencyKey   String
+  /// FUNDS_NEEDED or ALREADY_PAID.
+  kind             String
+  status           String                 @default("PENDING_REVIEW")
+  amountMinor      Int
+  currency         String
+  details          String?
+  /// Route and package snapshot taken at submission.
+  route            Json
+  packageInfo      Json
+  blocksDelivery   Boolean                @default(false)
+  customerDecision String?
+  resolution       String?
+  resolvedAt       DateTime?
+  /// Separate from payment. Only an administrator's clearance confirmation removes a hold.
+  clearedAt        DateTime?
+  clearedById      String?
+  clearanceBasis   String?
+  clearanceNote    String?
+  /// Set when the delivery or a participant's account is deleted.
+  detachedAt       DateTime?
+  /// Participant roles whose accounts were deleted.
+  erasedParties    String[]               @default([])
+  minimizedAt      DateTime?
+  /// After this time the retention sweep deletes the whole record.
+  retainUntil      DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  documents        BigieCustomsDocument[]
+  events           BigieCustomsEvent[]
+  settlement       BigieCustomsSettlement?
+
+  @@unique([taskId, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([taskId])
+  @@index([retainUntil])
+}
+
+/// Encrypted customs evidence or package attachment. requestId is null for package attachments.
+model BigieCustomsDocument {
+  id           String               @id @default(uuid())
+  taskId       String?
+  task         BigieTask?           @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  requestId    String?
+  request      BigieCustomsRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  kind         String
+  contentType  String
+  byteSize     Int
+  sha256       String
+  content      Bytes
+  uploadedById String
+  reviewStatus String               @default("SUBMITTED")
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime             @default(now())
+
+  @@index([taskId])
+  @@index([requestId])
+  @@index([sha256])
+}
+
+/// Append-only history of a customs request.
+model BigieCustomsEvent {
+  id         String              @id @default(uuid())
+  requestId  String
+  request    BigieCustomsRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actorId    String
+  actorRole  String
+  action     String
+  fromStatus String?
+  toStatus   String?
+  message    String?
+  internal   Boolean             @default(false)
+  detail     Json?
+  createdAt  DateTime            @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+/// One manually completed transfer per customs request. Separate from earnings, fees and commissions.
+model BigieCustomsSettlement {
+  id             String              @id @default(uuid())
+  requestId      String              @unique
+  request        BigieCustomsRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  kind           String
+  amountMinor    Int
+  currency       String
+  reference      String
+  referenceKey   String              @unique
+  paidOn         DateTime
+  documentId     String?
+  idempotencyKey String              @unique
+  recordedById   String
+  createdAt      DateTime            @default(now())
+}

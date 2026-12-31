@@ -6,12 +6,14 @@ import {
   candidateToGeocodedAddress,
   geocodeAddressQuery,
   geocodePlaceId,
+  lookupZimbabwePlace,
   originalDeliveryInstructions,
   resolveGeocodedLocation,
   resolveTypedDeliveryLocation,
   reverseGeocodeCoordinates,
   searchAddressSuggestions
 } from "./geocoding.service.js";
+import { resolveFlexibleAddress } from "./flexible-address.js";
 import { toGeoPointInput } from "./gig-privacy.js";
 
 const geocodeBodySchema = z.object({
@@ -70,6 +72,14 @@ locationRouter.post("/geocode", validateBody(geocodeBodySchema), async (req, res
     }
     const address = await resolveGeocodedLocation(req.body);
     res.json({ address, location: toGeoPointInput(address) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+locationRouter.post("/flexible", validateBody(z.object({ query: z.string().trim().min(2).max(240) })), async (req, res, next) => {
+  try {
+    res.json({ address: await resolveFlexibleAddress(req.body.query, lookupZimbabwePlace) });
   } catch (error) {
     next(error);
   }

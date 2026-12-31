@@ -6,6 +6,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { bigieCategoryLabel, formatCurrencyAmount, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
+import { CustomsBadge } from "../../../components/bigie/CustomsCard";
 import { ErrorMessage } from "../../../components/ErrorMessage";
 import { Screen } from "../../../components/Screen";
 import { useBigieLocalSearch } from "../../../hooks/useBigieLocalSearch";
@@ -102,6 +103,7 @@ export function BigieHelperDeliveriesScreen() {
             >
               <DutsCard className="gap-1 p-5">
                 <Text className="text-sm font-bold text-muted">{label}</Text>
+                <CustomsBadge assistance={task.customsAssistance} />
                 <Text className="text-lg font-black text-ink">{task.publicDescription?.trim() || task.description?.trim() || label}</Text>
                 {task.confirmedPriceCents != null ? (
                   <Text className="text-base font-black text-ink">{formatCurrencyAmount(task.confirmedPriceCents, task.paymentCurrency ?? task.currency ?? "USD")}</Text>

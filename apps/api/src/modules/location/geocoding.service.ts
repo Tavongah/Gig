@@ -442,6 +442,61 @@ async function geocodeCandidatesWithNominatim(query: string): Promise<GeocodeCan
   });
 }
 
+export type FlexibleLookupHit = {
+  formattedAddress: string;
+  place: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  precision: GeocodePrecision;
+};
+
+/** One provider lookup inside Zimbabwe, keeping the provider's own city and precision. */
+export async function lookupZimbabwePlace(query: string): Promise<FlexibleLookupHit | null> {
+  const signal = AbortSignal.timeout(5000);
+  if (hasGoogleMapsKey()) {
+    const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
+    url.searchParams.set("address", query);
+    url.searchParams.set("key", env.GOOGLE_MAPS_API_KEY!);
+    url.searchParams.set("components", "country:ZW");
+    const response = await fetch(url.toString(), { signal });
+    if (!response.ok) return null;
+    const top = ((await response.json()) as GoogleGeocodeResult).results?.[0];
+    if (!top) return null;
+    const parts = top.address_components;
+    return {
+      formattedAddress: top.formatted_address,
+      place: (googlePrecision(top.types) === "landmark" ? top.formatted_address.split(",")[0] : "") || buildAddressLine1(parts) || pickComponent(parts, "sublocality") || pickComponent(parts, "neighborhood"),
+      city: pickComponent(parts, "locality") || pickComponent(parts, "postal_town"),
+      latitude: top.geometry.location.lat,
+      longitude: top.geometry.location.lng,
+      precision: googlePrecision(top.types)
+    };
+  }
+  const url = new URL(`${NOMINATIM_BASE}/search`);
+  url.searchParams.set("q", query);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("countrycodes", "zw");
+  const response = await fetch(url.toString(), { headers: { "User-Agent": USER_AGENT }, signal });
+  if (!response.ok) return null;
+  const top = ((await response.json()) as NominatimResult[])[0];
+  if (!top) return null;
+  const address = top.address ?? {};
+  const precision = nominatimPrecision(top);
+  const first = top.display_name.split(",")[0]?.trim() ?? "";
+  const street = [address.house_number, address.road].filter(Boolean).join(" ");
+  return {
+    formattedAddress: top.display_name,
+    place: precision === "city" || precision === "coarse" || ["village", "hamlet"].includes(String(top.addresstype || top.type)) ? "" : precision === "landmark" || precision === "area" ? first : street || first,
+    city: address.city ?? address.town ?? address.village ?? address.hamlet ?? "",
+    latitude: Number(top.lat),
+    longitude: Number(top.lon),
+    precision
+  };
+}
+
 export async function geocodeAddressCandidates(query: string): Promise<GeocodeCandidate[]> {
   const trimmed = query.trim();
   if (trimmed.length < 3) return [];

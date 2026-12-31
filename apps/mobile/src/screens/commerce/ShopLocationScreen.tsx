@@ -3,15 +3,18 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
   isMsuGweruTypedPilotAddress,
+  MANUAL_CHECKOUT_COPY,
+  splitZimbabweAddress,
   MSU_GWERU_TYPED_PILOT_CENTROID,
   type GeoPointInput
 } from "@gigflow/shared";
 import { AppButton } from "../../components/AppButton";
+import { FormInput } from "../../components/FormInput";
 import { AddressAutocomplete } from "../../components/AddressAutocomplete";
 import { listAddresses } from "../../lib/addresses-store";
 import { api } from "../../lib/api";
 import { useSessionStore } from "../../stores/session.store";
-import { useShopLocationStore } from "../../stores/shop-location.store";
+import { manualFromSaved, manualShopAddress, useShopLocationStore } from "../../stores/shop-location.store";
 import type { RootStackParamList } from "../../navigation/types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ShopLocation">;
@@ -19,6 +22,9 @@ type Props = NativeStackScreenProps<RootStackParamList, "ShopLocation">;
 export function ShopLocationScreen({ navigation, route }: Props) {
   const session = useSessionStore((s) => s.session);
   const setLocation = useShopLocationStore((s) => s.setLocation);
+  const setManualAddress = useShopLocationStore((s) => s.setManualAddress);
+  const [manual, setManual] = useState<{ address: string; city: string } | null>(null);
+  const [manualError, setManualError] = useState("");
   const useDeviceLocation = useShopLocationStore((s) => s.useDeviceLocation);
   const [query, setQuery] = useState("");
   const [resolved, setResolved] = useState<GeoPointInput | null>(null);
@@ -38,6 +44,24 @@ export function ShopLocationScreen({ navigation, route }: Props) {
   function finish() {
     if (nextCheckout) navigation.replace("CommerceCheckout");
     else navigation.goBack();
+  }
+
+  function startManual(text: string) {
+    const split = splitZimbabweAddress(text);
+    setError("");
+    setManualError("");
+    setQuery(text);
+    setResolved(null);
+    // A single phrase is often a landmark, so the customer fills in the town.
+    setManual(split.place ? { address: split.place, city: split.city } : { address: split.city, city: "" });
+  }
+
+  async function saveManual() {
+    if (!manual) return;
+    const address = manualShopAddress(manual.address, manual.city);
+    if (!address) return setManualError("Enter the city, town or village.");
+    await setManualAddress(address);
+    finish();
   }
 
   async function chooseGps() {
@@ -97,7 +121,7 @@ export function ShopLocationScreen({ navigation, route }: Props) {
           });
           finish();
         } else {
-          setError("I couldn't find that address. Add your area and a nearby landmark.");
+          startManual(typed);
         }
       } finally {
         setBusy(false);
@@ -116,7 +140,7 @@ export function ShopLocationScreen({ navigation, route }: Props) {
   }
 
   return (
-    <ScrollView className="flex-1 bg-background px-5" contentContainerStyle={{ paddingBottom: 40, paddingTop: 12 }}>
+    <ScrollView className="flex-1 bg-background px-5" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40, paddingTop: 12 }}>
       <Text className="text-2xl font-black text-ink">Where should we deliver?</Text>
       <Text className="mt-2 text-base text-muted">Use your current location, or type an address. You do not need a map.</Text>
 
@@ -136,16 +160,38 @@ export function ShopLocationScreen({ navigation, route }: Props) {
           value={query}
           onChangeText={(v) => {
             setQuery(v);
+            setManual(null);
             setError("");
           }}
           selectedLocation={resolved}
           onLocationResolved={setResolved}
           onLocationCleared={() => setResolved(null)}
           error={error}
+          onUnmatched={startManual}
         />
-        <View className="mt-4">
-          <AppButton label="Use this address" onPress={() => void saveEntered()} variant="secondary" disabled={busy} />
-        </View>
+        {manual ? (
+          <View className="mt-4 gap-3 rounded-2xl border border-border bg-card p-4">
+            <Text className="text-sm leading-5 text-ink">{MANUAL_CHECKOUT_COPY}</Text>
+            <FormInput label="Address or landmark" value={manual.address} onChangeText={(address) => setManual({ ...manual, address })} maxLength={160} placeholder="For example near the clinic" />
+            <FormInput
+              label="City, town or village"
+              value={manual.city}
+              onChangeText={(city) => {
+                setManual({ ...manual, city });
+                setManualError("");
+              }}
+              maxLength={80}
+              placeholder="For example Mvuma"
+              error={manualError || undefined}
+            />
+            <Text className="text-sm text-muted">Country: Zimbabwe</Text>
+            <AppButton label="Continue with this address" onPress={() => void saveManual()} />
+          </View>
+        ) : (
+          <View className="mt-4">
+            <AppButton label="Use this address" onPress={() => void saveEntered()} variant="secondary" disabled={busy} />
+          </View>
+        )}
       </View>
 
       {session && saved.length > 0 ? (
@@ -156,6 +202,11 @@ export function ShopLocationScreen({ navigation, route }: Props) {
               key={a.id}
               onPress={() => {
                 if (a.latitude == null || a.longitude == null) {
+                  const written = manualFromSaved(a);
+                  if (written) {
+                    void setManualAddress(written).then(finish);
+                    return;
+                  }
                   setError("This saved place has no map pin yet. Type it again or use your current location.");
                   return;
                 }

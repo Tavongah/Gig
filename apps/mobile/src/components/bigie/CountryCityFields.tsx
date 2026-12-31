@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { countryDisplayName, listSearchableCountries } from "@gigflow/shared";
+import { countryDisplayName, countryFromTypedText, listSearchableCountries, searchCountriesZimbabweFirst } from "@gigflow/shared";
 import { DUTS } from "../../lib/theme";
 
 export function CountryCityFields({
@@ -23,22 +23,24 @@ export function CountryCityFields({
   onAddress?: (value: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const countries = listSearchableCountries();
-    if (!needle) return countries.slice(0, 8);
-    return countries.filter((item) => item.name.toLowerCase().includes(needle) || item.code.toLowerCase().includes(needle)).slice(0, 8);
-  }, [query]);
+  const matches = useMemo(() => searchCountriesZimbabweFirst(query), [query]);
+  const shown = country ? `${countryDisplayName(country)} (${country})` : "";
+  function type(value: string) {
+    // Editing a chosen country starts a new search instead of appending to its label.
+    const next = !query && shown && value.startsWith(shown) ? value.slice(shown.length) : !query && shown && shown.startsWith(value) ? "" : value;
+    setQuery(next);
+    const exact = countryFromTypedText(next);
+    if (exact) onCountry(exact);
+    else if (!next.trim() && country) onCountry("");
+  }
 
   return (
     <View className="gap-2">
       <Text className="text-sm font-semibold text-ink">{countryLabel}</Text>
       <TextInput
-        value={query || (country ? `${countryDisplayName(country)} (${country})` : "")}
-        onChangeText={(value) => {
-          setQuery(value);
-          if (value.trim().length === 2) onCountry(value.trim().toUpperCase());
-        }}
+        value={query || shown}
+        onChangeText={type}
+        selectTextOnFocus
         placeholder="Search country"
         accessibilityLabel={countryLabel}
         className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
@@ -65,6 +67,7 @@ export function CountryCityFields({
       <TextInput
         value={city}
         onChangeText={onCity}
+        maxLength={80}
         placeholder={cityLabel}
         accessibilityLabel={cityLabel}
         className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
@@ -73,7 +76,8 @@ export function CountryCityFields({
         <TextInput
           value={address ?? ""}
           onChangeText={onAddress}
-          placeholder="Address or meeting point"
+          placeholder="Address or meeting point (optional)"
+          maxLength={120}
           accessibilityLabel="Address"
           className="min-h-[44px] rounded-2xl border border-border bg-white px-3 text-base text-ink"
         />

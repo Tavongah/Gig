@@ -19,6 +19,8 @@ import {
   type BigiePlaceInput,
   normalizeCountryCode,
   classifyDeliveryReach,
+  isZimbabwe,
+  realCoordinates,
   stripePresentmentSupported
 } from "@gigflow/shared";
 import { prisma } from "../../config/prisma.js";
@@ -27,7 +29,8 @@ import { assertLocalDeliveryAvailable, assertZimbabweLinkedInternational, classi
 import { issueBigiePins } from "./bigie-pins.js";
 import { fulfillmentBlock, NO_BIGIE_AVAILABLE_COPY } from "./coverage.service.js";
 import { AppError } from "../../lib/errors.js";
-import { classifyServiceability, scheduleFields } from "./serviceability.js";
+import { classifyServiceability, scheduleFields, zimbabweCityFallback } from "./serviceability.js";
+import { assertDeclarationComplete, declarationMissingForPaidDelivery, declarationSelect, openCustomsByTask, presentCustomsDeclaration, presentLocationConfirmation } from "./delivery-assist.js";
 import { bigieMaxOpenDrafts, bigieMaxTranscriptEntries } from "./bigie-guard.js";
 import { loadCustodySummary } from "./custody.service.js";
 import { describeInternationalPayment } from "./international-checkout.service.js";
@@ -140,6 +143,8 @@ export function presentBigieTask(task: TaskWithTranscript, includeTranscript: bo
     parcelQuantity: task.parcelQuantity,
     declaredValueCents: task.declaredValueCents,
     crossBorderAcknowledged: task.crossBorderAcknowledged,
+    ...(task.deliveryScope === "INTERNATIONAL" ? { customsDeclaration: presentCustomsDeclaration(task, task.description) } : {}),
+    ...(task.status === "OFFER_ACCEPTED" ? { locationConfirmation: presentLocationConfirmation(task) } : {}),
     fragile: task.fragile,
     pickupConfirmedAt: task.pickupConfirmedAt?.toISOString() ?? null,
     deliveryConfirmedAt: task.deliveryConfirmedAt?.toISOString() ?? null,
@@ -253,7 +258,8 @@ export async function releaseAwaitingInternationalTask(taskId: string) {
       deliveryScope: true,
       awaitingAvailability: true,
       locationCountry: true,
-      destinationCountry: true
+      destinationCountry: true,
+      ...declarationSelect
     }
   });
   if (!task?.awaitingAvailability || task.deliveryScope !== "INTERNATIONAL" || task.status === "CANCELLED" || task.status === "DRAFT") {
@@ -262,6 +268,8 @@ export async function releaseAwaitingInternationalTask(taskId: string) {
   if (!(await internationalFulfilmentOpen(task.customerId, task.locationCountry ?? "", task.destinationCountry ?? ""))) {
     return false;
   }
+  // Requests saved by an older app stay unreleased. The customer submits again with a full declaration.
+  if (await declarationMissingForPaidDelivery(task)) return false;
   const released = await prisma.bigieTask.updateMany({
     where: { id: task.id, awaitingAvailability: true },
     data: { awaitingAvailability: false }
@@ -329,6 +337,7 @@ export async function createBigieDraft(customerId: string, idempotencyKey: strin
 
 function placeColumns(kind: "location" | "destination", place: BigiePlaceInput | null) {
   const country = place ? place.country || (kind === "location" ? "ZW" : null) : null;
+  const point = isZimbabwe(country) ? realCoordinates(place?.lat, place?.lng) : { lat: place?.lat ?? null, lng: place?.lng ?? null };
   return {
     [`${kind}Label`]: place?.label ?? null,
     [`${kind}Area`]: place?.area ?? null,
@@ -336,8 +345,8 @@ function placeColumns(kind: "location" | "destination", place: BigiePlaceInput |
     [`${kind}City`]: place?.city ?? null,
     [`${kind}Region`]: place?.region ?? null,
     [`${kind}Country`]: country,
-    [`${kind}Lat`]: place?.lat ?? null,
-    [`${kind}Lng`]: place?.lng ?? null
+    [`${kind}Lat`]: point?.lat ?? null,
+    [`${kind}Lng`]: point?.lng ?? null
   };
 }
 
@@ -405,6 +414,9 @@ export async function updateBigieDraft(customerId: string, taskId: string, patch
     }
     if (patch.parcelQuantity !== undefined) data.parcelQuantity = patch.parcelQuantity;
     if (patch.declaredValueCents !== undefined) data.declaredValueCents = patch.declaredValueCents;
+    if (patch.declaredCurrency !== undefined) data.declaredCurrency = patch.declaredCurrency;
+    if (patch.declaredItemQuantity !== undefined) data.declaredItemQuantity = patch.declaredItemQuantity;
+    if (patch.approxWeightGrams !== undefined) data.approxWeightGrams = patch.approxWeightGrams;
     if (patch.crossBorderAcknowledged !== undefined) data.crossBorderAcknowledged = patch.crossBorderAcknowledged;
     if (patch.fragile !== undefined) data.fragile = patch.fragile;
     if (patch.requestKind !== undefined) {
@@ -575,6 +587,11 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         );
       }
       if (task.declaredValueCents == null) throw new AppError("Enter the declared value in US dollars.", 400, "DECLARED_VALUE_REQUIRED");
+      if (await declarationMissingForPaidDelivery(task)) assertDeclarationComplete(task);
+      // While paid checkout is off, older apps may still save unpaid demand with the earlier minimum.
+      if (task.declaredCurrency && (!task.declaredItemQuantity || !task.approxWeightGrams)) {
+        throw new AppError("Enter the quantity and approximate weight.", 400, "DECLARATION_INCOMPLETE");
+      }
       if (!task.weightBand || task.sizeDeclared !== true) throw new AppError("Enter the weight and carrying size.", 400, "SIZE_REQUIRED");
       if (!task.description?.trim()) throw new AppError("Describe the parcel contents.", 400, "CONTENTS_REQUIRED");
       await assertZimbabweLinkedInternational(task.locationCountry ?? "", task.destinationCountry ?? "");
@@ -602,6 +619,8 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
     const location = placeFrom(task, "location");
     const destination = placeFrom(task, "destination");
     const serviceability = classifyServiceability(location, destination);
+    const pickupCity = serviceability === "MANUAL" ? zimbabweCityFallback(location) : null;
+    const dropCity = serviceability === "MANUAL" ? zimbabweCityFallback(destination) : null;
     let unmatched = awaitingAvailability;
     if (serviceability !== "MANUAL" && !awaitingAvailability) {
       const coverage = await fulfillmentBlock(
@@ -636,7 +655,12 @@ export async function confirmBigieTask(customerId: string, taskId: string) {
         status: "OPEN_FOR_OFFERS",
         confirmedAt: new Date(),
         deliveryScope: scope.scope,
-        deliveryReach: scope.scope === "INTERNATIONAL" ? "INTERNATIONAL" : classifyDeliveryReach(task.locationCity, task.destinationCity),
+        ...(pickupCity ? { locationCity: pickupCity } : {}),
+        ...(dropCity ? { destinationCity: dropCity } : {}),
+        deliveryReach:
+          scope.scope === "INTERNATIONAL"
+            ? "INTERNATIONAL"
+            : classifyDeliveryReach(pickupCity ?? task.locationCity, dropCity ?? task.destinationCity),
         awaitingAvailability,
         serviceability: serviceability === "MANUAL" ? "MANUAL" : "COORDINATE",
         pickupPin: pins.pickupHash,
@@ -737,6 +761,10 @@ export async function listOwnBigieTasks(customerId: string) {
     prisma,
     tasks.map((task) => task.id)
   );
+  const customs = await openCustomsByTask(
+    prisma,
+    tasks.filter((task) => task.deliveryScope === "INTERNATIONAL").map((task) => task.id)
+  );
   const presented = [];
   for (const task of tasks) {
     if (task.awaitingAvailability) await releaseAwaitingInternationalTask(task.id);
@@ -746,6 +774,7 @@ export async function listOwnBigieTasks(customerId: string) {
     const custody = await loadCustodySummary(prisma, current);
     presented.push(
       withSupportReviews(presentBigieTask(current, false), reviews.get(current.id), {
+        ...(customs.has(current.id) ? { customsAssistance: customs.get(current.id) } : {}),
         packageCustody: custody.packageCustody,
         packageCustodyNote: custody.packageCustodyNote,
         handoverConfirmationMethod: custody.handoverConfirmationMethod,

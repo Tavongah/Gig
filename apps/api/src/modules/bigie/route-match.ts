@@ -7,6 +7,7 @@
  * Trip description text is not an eligibility rule.
  */
 
+import { citiesMatch } from "@gigflow/shared";
 import { walkingUnsuitable } from "./serviceability.js";
 
 export const ROUTE_RESERVED = "ROUTE_RESERVED";
@@ -66,7 +67,7 @@ export type RouteTaskShape = {
 };
 
 export function sameCity(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
+  return left.trim().toLowerCase() === right.trim().toLowerCase() || citiesMatch(left, right);
 }
 
 export function countryCode(value: string | null | undefined): string {

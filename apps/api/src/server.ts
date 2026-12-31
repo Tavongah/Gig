@@ -108,6 +108,12 @@ async function bootstrap(): Promise<void> {
   const { startNotificationScheduler } = await import("./modules/notifications/scheduler-runtime.js");
   startOutboxWorker();
   startNotificationScheduler();
+  const sweepCustoms = () =>
+    void import("./modules/bigie/customs-retention.js")
+      .then(({ sweepCustomsRetention }) => sweepCustomsRetention())
+      .catch((error) => console.error("[customs-retention] sweep failed", error instanceof Error ? error.name : "unknown"));
+  setInterval(sweepCustoms, 60 * 60 * 1000);
+  sweepCustoms();
   if ((process.env.BIGIE_IDENTITY_RETENTION_ENFORCEMENT ?? "") === "enabled") {
     setInterval(() => {
       void import("./modules/bigie/identity.service.js").then(({ sweepExpiredIdentityDocuments }) =>

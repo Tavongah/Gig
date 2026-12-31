@@ -50,6 +50,7 @@ import { quoteInternationalOffers } from "./international-finance.service.js";
 import { confirmBigieCash, declareCustomerCash, disputeCash, readCashForActor } from "./cash-delivery.service.js";
 import { tripRouter } from "./trip.routes.js";
 import { launchRouter } from "./launch.routes.js";
+import { customsRouter } from "./customs.routes.js";
 
 export const bigieRouter = Router();
 
@@ -68,6 +69,7 @@ bigieRouter.use((_req, res, next) => {
 
 bigieRouter.use("/trips", tripRouter);
 bigieRouter.use("/launch", launchRouter);
+bigieRouter.use("/customs", customsRouter);
 bigieRouter.use("/readiness", readinessRouter);
 bigieRouter.use("/finance", financeRouter);
 bigieRouter.use("/purchases", purchaseRouter);

@@ -1056,6 +1056,8 @@ export const api = {
       deliveryInstructions?: string;
       areaLabel?: string;
     }>("/location/geocode", { method: "POST", body: JSON.stringify(payload) }, token),
+  flexibleAddress: (query: string, token?: string) =>
+    request<{ address: import("@gigflow/shared").FlexibleAddressView }>("/location/flexible", { method: "POST", body: JSON.stringify({ query }) }, token),
   reverseGeocode: (latitude: number, longitude: number, token?: string) =>
     request<{ location: import("@gigflow/shared").GeoPointInput }>(
       "/location/reverse-geocode",
@@ -1694,6 +1696,16 @@ export const api = {
       }>;
     }>("/commerce/orders", {}, token),
 
+  requestManualDelivery: (payload: import("@gigflow/shared").ManualCheckoutInput, token: string) =>
+    request<{ acceptedRequest: true; payable: false; checkoutId: string; checkoutNumber: number; status: string; message: string }>(
+      "/commerce/cart/manual-delivery",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  cancelManualDelivery: (orderId: string, token: string) =>
+    request<{ ok: true }>(`/commerce/orders/${orderId}/cancel-request`, { method: "POST", body: "{}" }, token),
+
   approveCommerceQuote: (
     orderId: string,
     body: { approvalId: string; quoteVersion: number },
@@ -1719,6 +1731,10 @@ export const api = {
   commerceOrder: (orderId: string, token: string) =>
     request<{
       payable?: false;
+      manualDelivery?: boolean;
+      canCancel?: boolean;
+      deliveryLabel?: string;
+      serviceFeeCents?: number;
       message?: string;
       priceProposed?: boolean;
       customerApproved?: boolean;
@@ -2224,6 +2240,31 @@ export const api = {
       token
     ),
 
+  bigieConfirmLocation: (token: string, taskId: string, body: import("@gigflow/shared").BigieLocationConfirmInput) =>
+    request<{ locationConfirmation: import("@gigflow/shared").LocationConfirmation; pickup: string | null; delivery: string | null }>(
+      `/bigie/customs/tasks/${taskId}/location`,
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+  bigieCustoms: (token: string, taskId: string) =>
+    request<{ role: "CUSTOMER" | "HELPER"; canReport: boolean; uploadsAvailable: boolean; requests: CustomsRequestDto[]; supportMessages?: Array<{ id: string; body: string; createdAt: string }> }>(`/bigie/customs/tasks/${taskId}`, {}, token),
+  bigieReportCustoms: (token: string, taskId: string, body: import("@gigflow/shared").CustomsRequestCreateInput) =>
+    request<{ request: CustomsRequestDto }>(`/bigie/customs/tasks/${taskId}`, { method: "POST", body: JSON.stringify(body) }, token),
+  bigieAddCustomsDocument: (token: string, id: string, body: CustomsFileDto & { kind: "ASSESSMENT" | "RECEIPT" | "SUPPORTING" }) =>
+    request<{ request: CustomsRequestDto }>(`/bigie/customs/requests/${id}/documents`, { method: "POST", body: JSON.stringify(body) }, token),
+  bigieReplyCustoms: (token: string, id: string, message: string) =>
+    request<{ request: CustomsRequestDto }>(`/bigie/customs/requests/${id}/reply`, { method: "POST", body: JSON.stringify({ message }) }, token),
+  bigieRespondCustoms: (token: string, id: string, decision: "CONFIRM" | "DECLINE") =>
+    request<{ request: CustomsRequestDto }>(`/bigie/customs/requests/${id}/response`, { method: "POST", body: JSON.stringify({ decision }) }, token),
+  bigieCustomsDocument: (token: string, id: string) =>
+    request<{ contentType: string; dataUrl: string }>(`/bigie/customs/documents/${id}?format=data`, {}, token),
+  bigieCustomsPdfPage: (token: string, id: string, page: number) =>
+    request<{ page: number; pages: number; width: number; height: number; dataUrl: string }>(`/bigie/customs/documents/${id}?format=page&page=${page}`, {}, token),
+  bigiePackageDocuments: (token: string, taskId: string) =>
+    request<{ documents: import("@gigflow/shared").CustomsDocumentView[] }>(`/bigie/customs/tasks/${taskId}/package`, {}, token),
+  bigieAddPackageDocument: (token: string, taskId: string, body: CustomsFileDto & { kind: "PACKAGE_PHOTO" | "PACKAGE_DOCUMENT" }) =>
+    request<{ document: import("@gigflow/shared").CustomsDocumentView }>(`/bigie/customs/tasks/${taskId}/package`, { method: "POST", body: JSON.stringify(body) }, token),
+
   bigieConfirmReceipt: (token: string, taskId: string) =>
     request<Record<string, unknown>>(`/bigie/tasks/${taskId}/confirm-receipt`, { method: "POST", body: JSON.stringify({}) }, token),
 
@@ -2426,7 +2467,16 @@ export interface BigieOfferDto {
   updatedAt?: string;
 }
 
-export interface BigieJobDto {
+type CustomsRequestDto = import("@gigflow/shared").CustomsRequestView;
+type CustomsFileDto = import("@gigflow/shared").CustomsFileInput;
+
+interface BigieAssistDto {
+  customsDeclaration?: import("@gigflow/shared").CustomsDeclaration | null;
+  customsAssistance?: import("@gigflow/shared").CustomsAssistance | null;
+  locationConfirmation?: import("@gigflow/shared").LocationConfirmation | null;
+}
+
+export interface BigieJobDto extends BigieAssistDto {
   id: string;
   status?: BigieTaskDto["status"];
   availability: "open" | "accepted" | "cancelled" | "unavailable";
@@ -2541,7 +2591,7 @@ export interface BigieTripDto {
   bookings?: Array<{ id: string; status: string; settlementStatus: string; dispatchReady?: boolean; agreedPriceCents: number | null; currency: string }>;
 }
 
-export interface BigieTaskDto {
+export interface BigieTaskDto extends BigieAssistDto {
   id: string;
   status: "DRAFT" | "OPEN_FOR_OFFERS" | "OFFER_ACCEPTED" | "IN_PROGRESS" | "AWAITING_CUSTOMER_CONFIRMATION" | "COMPLETED" | "CANCELLED";
   listing: "draft" | "open" | "closed";

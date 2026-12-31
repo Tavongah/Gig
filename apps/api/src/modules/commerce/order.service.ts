@@ -249,8 +249,8 @@ export async function assertBasketTotalsCurrent(input: {
   merchantId: string;
   lines: BasketLine[];
   deliveryLabel: string;
-  deliveryLatitude: number;
-  deliveryLongitude: number;
+  deliveryLatitude: number | null;
+  deliveryLongitude: number | null;
   locationMode?: string | null;
   deliveryPrecision?: string | null;
   typedAddress?: string | null;
@@ -343,6 +343,9 @@ export async function assertBasketTotalsCurrent(input: {
     return { lines, totals: { ...decision.totals, currency: "usd" } };
   }
 
+  if (input.deliveryLatitude == null || input.deliveryLongitude == null) {
+    throw new AppError("DUTS must confirm the delivery fee for this address.", 409, "MANUAL_DELIVERY_REQUIRED");
+  }
   let merchantLat = input.merchantLat;
   let merchantLng = input.merchantLng;
   if (!Number.isFinite(merchantLat) || !Number.isFinite(merchantLng)) {
@@ -444,8 +447,8 @@ export async function createConfirmedCommerceOrder(input: {
   merchantId: string;
   lines: BasketLine[];
   deliveryLabel: string;
-  deliveryLatitude: number;
-  deliveryLongitude: number;
+  deliveryLatitude: number | null;
+  deliveryLongitude: number | null;
   locationMode?: string | null;
   deliveryPrecision?: string | null;
   typedAddress?: string | null;
@@ -533,8 +536,16 @@ export async function createConfirmedCommerceOrder(input: {
   if (!merchant.isActive || !merchant.acceptsOrders) {
     throw new AppError("This shop is not available right now.", 409, "MERCHANT_CLOSED");
   }
+  const manualDelivery = input.deliveryLatitude == null || input.deliveryLongitude == null;
+  if (manualDelivery) {
+    // Only an approved manual quote may create an order without coordinates. Operations arrange delivery.
+    const parent = input.checkoutId && input.totals && input.db
+      ? await db.commerceCheckout.findFirst({ where: { id: input.checkoutId, manualDelivery: true, approvedAt: { not: null } }, select: { id: true } })
+      : null;
+    if (!parent) throw new AppError("DUTS must confirm the delivery fee for this address.", 409, "MANUAL_DELIVERY_REQUIRED");
+  }
   const { throwCoverageBlock, fulfillmentBlock } = await import("../bigie/coverage.service.js");
-  throwCoverageBlock(
+  if (input.deliveryLatitude != null && input.deliveryLongitude != null) throwCoverageBlock(
     await fulfillmentBlock(
       {
         deliveryLabel: input.deliveryLabel,
@@ -904,6 +915,13 @@ export async function merchantMarkReadyForPickup(
       include: { items: true, merchant: true, customer: true, commerceCustomer: true, linkedDeliveryGig: true }
     });
     return { order: updated, delivery: { delivery: null, secrets: null, idempotentReplay: false as const } };
+  }
+
+  if (
+    order.deliveryLatitude == null &&
+    (["READY_FOR_PICKUP", "COURIER_ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"] as string[]).includes(order.status)
+  ) {
+    return { order, delivery: { delivery: null, secrets: null, idempotentReplay: true as const } };
   }
 
   // Idempotent: READY (or later) with an existing linked gig must not create a second delivery.

@@ -25,6 +25,7 @@ import { BigieSupportStatus } from "../../components/bigie/BigieSupportStatus";
 import { AppButton } from "../../components/AppButton";
 import { BigieErrorBanner } from "../../components/bigie/BigieErrorBanner";
 import { DutsCard } from "../../components/DutsCard";
+import { DeliveryAssist } from "../../components/bigie/DeliveryAssist";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { FormInput } from "../../components/FormInput";
@@ -177,6 +178,7 @@ export function HelperAcceptedScreen({ navigation }: Props) {
                   {task.timingMode === "SCHEDULED" ? <Text className="text-sm text-muted">Scheduled pickup</Text> : null}
                   {task.pickupConfirmation === "confirmed" ? <Text className="text-sm text-muted">Pickup confirmed</Text> : null}
                   {task.deliveryConfirmation === "confirmed" ? <Text className="text-sm text-muted">Delivery confirmed</Text> : null}
+                  <DeliveryAssist token={session.token} task={task} role="helper" readOnly={!approved} onSaved={() => void list.refetch()} />
                   {approved && (task.pickupConfirmation === "required" || task.deliveryConfirmation === "required") ? (
                     <FormInput
                       label="Pickup or delivery code"

@@ -15,6 +15,20 @@ COMPOSE_FILE="$ROOT/deploy/digitalocean/docker-compose.prod.yml"
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 
+# Restoring an older backup can drop customs holds and retained financial records.
+psql_at() {
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
+    psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-gigflow}" -d "${POSTGRES_DB:-gigflow}" -Atc "$1" </dev/null
+}
+if [[ "$(psql_at "SELECT to_regclass('public.\"BigieCustomsRequest\"') IS NOT NULL")" == "t" ]]; then
+  customs="$(psql_at 'SELECT count(*) FROM "BigieCustomsRequest"')"
+  if [[ "$customs" != "0" && "${ACK_CUSTOMS_RESTORE:-}" != "YES" ]]; then
+    echo "Refusing: ${customs} customs records exist. A restore can remove active holds and retained financial records."
+    echo "Take a fresh backup, then set ACK_CUSTOMS_RESTORE=YES only with owner approval."
+    exit 1
+  fi
+fi
+
 read -r -p "This will REPLACE the production database. Type RESTORE to continue: " CONFIRM
 [[ "$CONFIRM" == "RESTORE" ]] || exit 1
 

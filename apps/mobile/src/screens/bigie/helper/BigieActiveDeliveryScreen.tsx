@@ -14,6 +14,7 @@ import {
 } from "@gigflow/shared";
 import { AppButton } from "../../../components/AppButton";
 import { DutsCard } from "../../../components/DutsCard";
+import { DeliveryAssist } from "../../../components/bigie/DeliveryAssist";
 import { ErrorMessage } from "../../../components/ErrorMessage";
 import { FormInput } from "../../../components/FormInput";
 import { Screen } from "../../../components/Screen";
@@ -201,14 +202,14 @@ export function BigieActiveDeliveryScreen({ route }: Props) {
               {line}
             </Text>
           ))}
-          {pickupArea ? <Text className="text-base text-ink">{pickupArea}</Text> : null}
+          {pickupArea && !pickupStreet.includes(pickupArea) ? <Text className="text-base text-ink">{pickupArea}</Text> : null}
           <Text className="text-sm font-bold text-muted">Drop-off</Text>
           {dropoffStreet.map((line) => (
             <Text key={line} className="text-base text-ink">
               {line}
             </Text>
           ))}
-          {dropoffArea ? <Text className="text-base text-ink">{dropoffArea}</Text> : null}
+          {dropoffArea && !dropoffStreet.includes(dropoffArea) ? <Text className="text-base text-ink">{dropoffArea}</Text> : null}
           {task.contactNumber ? <Text className="text-base text-ink">{task.contactNumber}</Text> : null}
           {task.privateInstructions ? <Text className="text-sm leading-5 text-muted">{task.privateInstructions}</Text> : null}
           {[itemLabel(task.itemCategory), sizeLabel(task.parcelSize), weightLabel(task.weightBand), task.parcelQuantity ? `Quantity ${task.parcelQuantity}` : null, task.fragile === true ? "Fragile" : null]
@@ -224,6 +225,8 @@ export function BigieActiveDeliveryScreen({ route }: Props) {
             </Text>
           ))}
         </DutsCard>
+
+        <DeliveryAssist token={session.token} task={task} role="helper" readOnly={!approved} onSaved={() => void refresh()} />
 
         <ErrorMessage message={error} />
 

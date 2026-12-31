@@ -110,7 +110,7 @@ async function main() {
           recommendTransport: true,
           customerOfferCents: 100,
           declaredValueCents: 4000,
-          crossBorderAcknowledged: true,
+          declaredCurrency: "USD", declaredItemQuantity: 1, approxWeightGrams: 1500, crossBorderAcknowledged: true,
           parcelQuantity: 1
         })
       });

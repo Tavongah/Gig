@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { BIGIE_AGREED_AMOUNT_COPY, bigieCategoryLabel, formatCurrencyAmount, type BigieCategory, type BigieOtherKind } from "@gigflow/shared";
 import { DutsCard } from "../../components/DutsCard";
+import { CustomsBadge } from "../../components/bigie/CustomsCard";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { Screen } from "../../components/Screen";
@@ -144,6 +145,7 @@ export function BigieRequestsScreen({ navigation }: Props) {
               onPress={() => navigation.navigate("BigieChat", { taskId: task.id })}
             >
               <DutsCard className="gap-2 p-4">
+                <CustomsBadge assistance={task.customsAssistance} />
                 <Text className="text-xs font-bold uppercase tracking-wider" style={{ color: DUTS.purple }}>
                   {task.status === "DRAFT"
                     ? "Draft"

@@ -9,6 +9,7 @@ export function useShopBrowse() {
   const token = session?.token;
   const userId = session?.user.id;
   const exact = useShopLocationStore((s) => s.location);
+  const manual = useShopLocationStore((s) => s.manualAddress);
   const exactHydrated = useShopLocationStore((s) => s.hydrated);
   const hydrateExact = useShopLocationStore((s) => s.hydrate);
   const area = useShopAreaStore((s) => s.area);
@@ -34,6 +35,8 @@ export function useShopBrowse() {
     ready,
     area,
     exact,
+    manual: isGuest ? null : manual,
+    hasDeliveryPlace: Boolean(exact || (!isGuest && manual)),
     geo,
     queryKey: exact
       ? (["exact", exact.latitude, exact.longitude] as const)

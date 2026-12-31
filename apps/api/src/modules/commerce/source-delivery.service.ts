@@ -40,8 +40,8 @@ type CheckoutRow = {
   commerceCustomerId: string | null;
   customerId: string | null;
   deliveryLabel: string;
-  deliveryLatitude: Prisma.Decimal;
-  deliveryLongitude: Prisma.Decimal;
+  deliveryLatitude: Prisma.Decimal | null;
+  deliveryLongitude: Prisma.Decimal | null;
   deliveryFeeCents: number;
   packageClass: string | null;
   customerWhatsAppPhone: string | null;
@@ -59,7 +59,8 @@ type CheckoutRow = {
   commerceCustomer: { id: string; userId: string | null; displayName: string | null; whatsappPhone: string | null } | null;
 };
 
-function cityFor(row: { deliveryLabel: string; deliveryLatitude: Prisma.Decimal; deliveryLongitude: Prisma.Decimal }) {
+function cityFor(row: { deliveryLabel: string; deliveryLatitude: Prisma.Decimal | null; deliveryLongitude: Prisma.Decimal | null }) {
+  if (row.deliveryLatitude == null || row.deliveryLongitude == null) return null;
   return resolveSupportedPackagePricingCity({
     deliveryLabel: row.deliveryLabel,
     typedAddress: row.deliveryLabel,
@@ -86,7 +87,7 @@ function toPlanRow(row: CheckoutRow): SourceBackfillRow | null {
 
 async function loadOpenRequests(): Promise<CheckoutRow[]> {
   return prisma.commerceCheckout.findMany({
-    where: { status: CommerceCheckoutStatus.AWAITING_FULFILLMENT, validationFixture: false },
+    where: { status: CommerceCheckoutStatus.AWAITING_FULFILLMENT, validationFixture: false, manualDelivery: false },
     include: {
       lines: {
         select: { catalogProductId: true, quantity: true, productNameSnapshot: true, unitPriceCents: true }
@@ -136,7 +137,7 @@ export async function publishSourceDeliveryForCheckout(
       commerceCustomer: { select: { id: true, userId: true, displayName: true, whatsappPhone: true } }
     }
   });
-  if (!checkout || checkout.validationFixture) return { gigId: null, action: "skip" };
+  if (!checkout || checkout.validationFixture || checkout.manualDelivery || checkout.deliveryLatitude == null || checkout.deliveryLongitude == null) return { gigId: null, action: "skip" };
   if (checkout.status !== CommerceCheckoutStatus.AWAITING_FULFILLMENT) return { gigId: checkout.linkedDeliveryGigId, action: "skip" };
   if (checkout.orders.length > 0 || checkout.fulfillmentOwner === "SHOP") return { gigId: null, action: "skip" };
   if (checkout.paymentMethod !== "CASH") return { gigId: null, action: "skip" };
